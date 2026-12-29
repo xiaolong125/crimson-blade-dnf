@@ -4,19 +4,95 @@ import { ROOMS } from "./data/rooms.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup } from "./fx.js";
 import { game } from "./state.js";
 
-export function applyHeroHitbox(opts) {
-  const hero = game.hero;
-  const f = hero.facing;
-  const xMin = f > 0 ? hero.x - (opts.back || 8) : hero.x - opts.reach;
-  const xMax = f > 0 ? hero.x + opts.reach : hero.x + (opts.back || 8);
-  const zTol = opts.zTol || 26;
-  const atkBonus = game.epicBuffTimer > 0 ? 1.35 : 1.0;
+// Situational damage from equipment
+function bonusMul(e, backAttack) {
+  const h = game.hero, m = h.mods;
+  let mul = 1;
+  if (backAttack) mul += m.back;
+  if (e.h > 2) mul += m.air;
+  if (h.hp <= h.maxHp * 0.35) mul += m.lowHp;
+  return mul;
+}
 
-  // Hit props
+function onDamageDealt(dmg) {
+  const h = game.hero;
+  if (h.buffs.lifesteal > 0) h.hp = Math.min(h.maxHp, h.hp + dmg * 0.12);
+}
+
+// Resolves one hit on one enemy: damage, stagger, numbers, sparks. dir is the way the blow travels.
+export function strikeEnemy(e, opts, dir) {
+  const hero = game.hero;
+  const backAttack = (e.facing === dir);
+  const counter = (e.state === "windup" || e.state === "attack" || e.state === "roar" || e.state === "rush");
+  const crit = Math.random() < (0.24 + (backAttack ? 0.15 : 0));
+  let dmg = Math.round(hero.atk * (opts.mult || 1.0) * bonusMul(e, backAttack) * (0.93 + Math.random() * 0.14));
+  if (backAttack) dmg = Math.round(dmg * 1.15);
+  if (counter) dmg = Math.round(dmg * 1.2);
+  if (crit) dmg = Math.round(dmg * 1.45);
+
+  e.hp = Math.max(0, e.hp - dmg);
+  e.flash = 0.05; // hit-stop freezes this timer, so the white frame already lasts longer than 50ms
+  e.shakeT = 0.16;
+  game.lastTarget = e;
+  game.lastTargetTimer = 4.5;
+  game.score += dmg * 2;
+  registerCombo(1);
+  onDamageDealt(dmg);
+  if (opts.status) applyStatus(e, opts.status);
+
+  // MP gain on normal strikes
+  if (opts.mpGain) hero.mp = Math.min(hero.maxMp, hero.mp + opts.mpGain);
+
+  // Knockback & juggle physics (Boss / Super Armor resists stun!)
+  const armor = e.superArmor && !opts.breakArmor;
+  if (!armor) {
+    e.state = "hurt";
+    e.stateTime = 0;
+    e.facing = -dir;
+    const kb = (opts.kbX || 70) * (e.type === "boss" ? 0.45 : 1.0);
+    e.vx = opts.pull ? Math.sign(hero.x - e.x) * opts.pull : dir * kb;
+    if (opts.launch && (e.type !== "boss" || e.hp <= 0)) {
+      e.vh = -opts.launch;
+      if (e.h < 2) e.h = 2;
+    } else if (e.h > 2) {
+      // Juggle re-lift keeps airborne enemies floating cleanly!
+      e.vh = Math.min(e.vh, -(opts.juggleLift || 155));
+    }
+  } else {
+    addPopup(e.x, e.z - e.h - 56, "霸体!", "#ffd24c", 0.9);
+  }
+
+  const tag = crit ? `CRIT ${dmg}!` : `${dmg}`;
+  addPopup(e.x, e.z - e.h - 46, tag, crit ? "#ffd347" : "#ffffff", crit ? 1.25 : 1.0);
+  if (counter) addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
+  else if (backAttack) addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
+
+  const fxColor = crit ? "#ffd347" : "#ff5263";
+  burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
+  spawnImpact(e.x - dir * 6, e.z, e.h + 28, dir, fxColor, !!opts.heavy || crit);
+
+  const killed = e.hp <= 0;
+  if (killed) onEnemyKilled(e);
+  return { crit, killed };
+}
+
+// Screen-level impact, applied once per swing no matter how many targets it caught
+export function impactFeedback(results, opts, dir) {
+  if (!results.length) return;
+  // Crits and kills bite a little longer; capped so crowd hits never feel like lag
+  const crit = results.some((r) => r.crit), killed = results.some((r) => r.killed);
+  const stop = (opts.hitStop || 0.05) * (crit ? 1.35 : 1) + (killed ? 0.03 : 0);
+  game.hitStop = Math.max(game.hitStop, Math.min(0.16, stop));
+  addShake(opts.shake || (opts.heavy ? 5.5 : 2.6));
+  game.kickX = -dir * (opts.heavy ? 6 : 2.5);
+  sfx.hit(!!opts.heavy, crit);
+}
+
+function hitProps(hitIds, inRange) {
   for (const p of game.props) {
-    if (!p.alive || hero.hitIds.has(p.id)) continue;
-    if (p.x >= xMin - 12 && p.x <= xMax + 12 && Math.abs(p.z - hero.z) <= zTol + 6) {
-      hero.hitIds.add(p.id);
+    if (!p.alive || hitIds.has(p.id)) continue;
+    if (inRange(p)) {
+      hitIds.add(p.id);
       p.hp -= 1;
       p.flash = 0.12;
       p.shakeT = 0.14;
@@ -39,83 +115,70 @@ export function applyHeroHitbox(opts) {
       }
     }
   }
+}
 
-  // Hit enemies
-  let landed = false, anyCrit = false, anyKill = false;
+export function applyHeroHitbox(opts) {
+  const hero = game.hero;
+  const f = hero.facing;
+  const xMin = f > 0 ? hero.x - (opts.back || 8) : hero.x - opts.reach;
+  const xMax = f > 0 ? hero.x + opts.reach : hero.x + (opts.back || 8);
+  const zTol = opts.zTol || 26;
+
+  hitProps(hero.hitIds, (p) => p.x >= xMin - 12 && p.x <= xMax + 12 && Math.abs(p.z - hero.z) <= zTol + 6);
+
+  const results = [];
   for (const e of game.enemies) {
     if (e.hp <= 0 || hero.hitIds.has(e.id)) continue;
-    if (e.x >= xMin - 14 && e.x <= xMax + 14 && Math.abs(e.z - hero.z) <= zTol) {
-      if (e.h > (opts.maxAir || 78)) continue;
-      hero.hitIds.add(e.id);
-      landed = true;
-
-      const backAttack = (e.facing === hero.facing);
-      const counter = (e.state === "windup" || e.state === "attack" || e.state === "roar" || e.state === "rush");
-      const crit = Math.random() < (0.24 + (backAttack ? 0.15 : 0));
-      let dmg = Math.round(hero.atk * (opts.mult || 1.0) * atkBonus * (0.93 + Math.random() * 0.14));
-      if (backAttack) dmg = Math.round(dmg * 1.15);
-      if (counter) dmg = Math.round(dmg * 1.2);
-      if (crit) { dmg = Math.round(dmg * 1.45); anyCrit = true; }
-
-      e.hp = Math.max(0, e.hp - dmg);
-      e.flash = 0.05; // hit-stop freezes this timer, so the white frame already lasts longer than 50ms
-      e.shakeT = 0.16;
-      game.lastTarget = e;
-      game.lastTargetTimer = 4.5;
-      game.score += dmg * 2;
-      registerCombo(1);
-
-      // MP gain on normal strikes
-      if (opts.mpGain) hero.mp = Math.min(hero.maxMp, hero.mp + opts.mpGain);
-
-      // Knockback & juggle physics (Boss / Super Armor resists stun!)
-      const armor = e.superArmor && !opts.breakArmor;
-      if (!armor) {
-        e.state = "hurt";
-        e.stateTime = 0;
-        e.facing = -hero.facing;
-        const kb = (opts.kbX || 70) * (e.type === "boss" ? 0.45 : 1.0);
-        e.vx = hero.facing * kb;
-        if (opts.launch && (e.type !== "boss" || e.hp <= 0)) {
-          e.vh = -opts.launch;
-          if (e.h < 2) e.h = 2;
-        } else if (e.h > 2) {
-          // Juggle re-lift keeps airborne enemies floating cleanly!
-          e.vh = Math.min(e.vh, -(opts.juggleLift || 155));
-        }
-      } else {
-        addPopup(e.x, e.z - e.h - 56, "霸体!", "#ffd24c", 0.9);
-      }
-
-      const tag = crit ? `CRIT ${dmg}!` : `${dmg}`;
-      addPopup(e.x, e.z - e.h - 46, tag, crit ? "#ffd347" : "#ffffff", crit ? 1.25 : 1.0);
-      if (counter) addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
-      else if (backAttack) addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
-
-      const fxColor = crit ? "#ffd347" : "#ff5263";
-      burstParticles(e.x - hero.facing * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
-      spawnImpact(e.x - hero.facing * 6, e.z, e.h + 28, hero.facing, fxColor, !!opts.heavy || crit);
-
-      if (e.hp <= 0) {
-        anyKill = true;
-        onEnemyKilled(e);
-      }
-    }
+    if (e.x < xMin - 14 || e.x > xMax + 14 || Math.abs(e.z - hero.z) > zTol) continue;
+    if (e.h > (opts.maxAir || 78)) continue;
+    hero.hitIds.add(e.id);
+    // Radial swings push outwards, so targets behind the hero are not mistaken for back attacks
+    results.push(strikeEnemy(e, opts, opts.radial ? (e.x >= hero.x ? 1 : -1) : f));
   }
+  impactFeedback(results, opts, f);
+  return results.length > 0;
+}
 
-  if (landed) {
-    // Crits and kills bite a little longer; capped so crowd hits never feel like lag
-    const stop = (opts.hitStop || 0.05) * (anyCrit ? 1.35 : 1) + (anyKill ? 0.03 : 0);
-    game.hitStop = Math.max(game.hitStop, Math.min(0.16, stop));
-    addShake(opts.shake || (opts.heavy ? 5.5 : 2.6));
-    game.kickX = -f * (opts.heavy ? 6 : 2.5);
-    sfx.hit(!!opts.heavy, anyCrit);
+// Hits everything inside an ellipse on the floor. Shared by projectiles and ground eruptions.
+export function applyZoneHit(x, z, rx, rz, opts, dir, hitIds) {
+  const inside = (o, pad) => Math.abs(o.x - x) <= rx + pad && Math.abs(o.z - z) <= rz;
+  hitProps(hitIds, (p) => inside(p, 8));
+  const results = [];
+  for (const e of game.enemies) {
+    if (e.hp <= 0 || hitIds.has(e.id) || !inside(e, 10) || e.h > (opts.maxAir || 78)) continue;
+    hitIds.add(e.id);
+    results.push(strikeEnemy(e, opts, dir));
   }
-  return landed;
+  impactFeedback(results, opts, dir);
+  return results.length > 0;
+}
+
+// status: { burn: seconds } and/or { slow: seconds }. Reapplying refreshes instead of stacking.
+function applyStatus(e, status) {
+  for (const k in status) e.status[k] = Math.max(e.status[k] || 0, status[k]);
+}
+
+const BURN_TICK = 0.5;
+export function updateStatus(e, dt) {
+  const st = e.status;
+  if (st.slow > 0) st.slow = Math.max(0, st.slow - dt);
+  if (!(st.burn > 0) || e.hp <= 0) return;
+  st.burn = Math.max(0, st.burn - dt);
+  st.burnTick = (st.burnTick || 0) + dt;
+  if (Math.random() < 0.3) burstParticles(e.x, e.z, e.h + 24, 1, "#ff8c2e", 30, -120);
+  if (st.burnTick < BURN_TICK) return;
+  st.burnTick -= BURN_TICK;
+  const dmg = Math.max(1, Math.round(game.hero.atk * 0.12));
+  e.hp = Math.max(0, e.hp - dmg);
+  onDamageDealt(dmg);
+  addPopup(e.x, e.z - e.h - 40, `${dmg}`, "#ff9b42", 0.8);
+  if (e.hp <= 0) onEnemyKilled(e);
 }
 
 export function onEnemyKilled(e) {
   game.kills += 1;
+  const h = game.hero;
+  if (h.mods.killMp) h.mp = Math.min(h.maxMp, h.mp + h.mods.killMp);
   e.state = "dead";
   e.deadTimer = 0.55;
   e.vx = -e.facing * 110;
@@ -125,7 +188,7 @@ export function onEnemyKilled(e) {
   burstParticles(e.x, e.z, e.h + 18, e.type === "boss" ? 26 : 12, "#b48cff", 55, -170); // soul embers drift up
 
   if (e.type === "boss") {
-    // EPIC DNF SLOW-MO KO + GOLDEN EPIC BEAM!
+    // Slow-mo KO + golden loot beam
     game.slowMoTimer = 0.95;
     game.timeScale = 0.22;
     game.screenFlash = 0.45;
@@ -142,9 +205,11 @@ export function onEnemyKilled(e) {
   }
 }
 
-export function damageHero(amount, fromX, knockX = 95, knockUp = 0) {
+export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = null) {
   const hero = game.hero;
   if (hero.invuln > 0 || hero.hp <= 0) return;
+  const stone = hero.buffs.stone > 0;
+  if (stone) amount = Math.round(amount * 0.6);
   hero.hp = Math.max(0, hero.hp - amount);
   hero.flash = 0.14;
   hero.invuln = 0.65;
@@ -157,12 +222,19 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0) {
   addPopup(hero.x, hero.z - hero.h - 52, `-${amount}`, "#ff4757", 1.15);
   burstParticles(hero.x, hero.z, hero.h + 26, 12, "#ff4757", 105);
 
-  if (!hero.superArmor || hero.hp <= 0) {
+  if ((!hero.superArmor && !stone) || hero.hp <= 0) {
     hero.state = "hurt";
     hero.stateTime = 0;
     const dir = hero.x >= fromX ? 1 : -1;
     hero.vx = dir * knockX;
     if (knockUp > 0) { hero.vh = -knockUp; hero.h = Math.max(hero.h, 2); }
+  }
+  if (attacker && hero.mods.thorns && hero.hp > 0 && attacker.hp > 0) {
+    const back = Math.round(amount * hero.mods.thorns);
+    attacker.hp = Math.max(0, attacker.hp - back);
+    attacker.flash = 0.05;
+    addPopup(attacker.x, attacker.z - attacker.h - 46, `${back}`, "#8fe08a", 0.9);
+    if (attacker.hp <= 0) onEnemyKilled(attacker);
   }
   if (hero.hp <= 0) {
     game.mode = "gameover";

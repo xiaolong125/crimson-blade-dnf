@@ -5,6 +5,7 @@ import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { ctx } from "./screen.js";
+import { renderProjectile } from "./projectiles.js";
 import { game } from "./state.js";
 
 const hurtVignette = document.createElement("canvas");
@@ -38,6 +39,10 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
     ctx.globalAlpha *= opts.tint;
     ctx.drawImage(sp.redTint, Math.round(-sp.ax), Math.round(-sp.ay));
   }
+  if (opts.cold > 0 && !opts.flash) {
+    ctx.globalAlpha *= opts.cold;
+    ctx.drawImage(sp.coldTint, Math.round(-sp.ax), Math.round(-sp.ay));
+  }
   ctx.restore();
 }
 
@@ -51,6 +56,7 @@ export function getHeroSprite() {
   if (act) {
     const s = act.sprite;
     if (typeof s === "string") return set[s];
+    if (s.cycle) return set[s.cycle[Math.floor(h.stateTime / s.every) % s.cycle.length]];
     if (s.rise) return set[h.vh < 0 ? s.rise : s.fall];
     return set[h.stateTime < s.until ? s.first : s.then];
   }
@@ -331,7 +337,7 @@ export function render() {
         const sy = Math.round(pk.z - bob);
 
         if (pk.kind === "epic") {
-          // ICONIC DNF GOLDEN EPIC BEAM!
+          // Golden loot beam
           const pulse = 0.65 + 0.35 * Math.sin(game.time * 8);
           ctx.save();
           ctx.globalAlpha = 0.28 * pulse;
@@ -395,6 +401,7 @@ export function render() {
           jitterX: jx,
           alpha,
           rot,
+          cold: e.status.slow > 0 ? 0.35 : 0,
           tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
         });
         // Small overhead HP bar for damaged non-boss mobs
@@ -409,6 +416,21 @@ export function render() {
     });
   }
 
+  for (const a of game.allies) {
+    drawables.push({
+      z: a.z,
+      draw: () => {
+        renderShadow(a.x, a.z, 17, 6, 0);
+        const bob = a.state === "chase" ? Math.abs(Math.sin(game.time * 9)) * 2.5 : 0;
+        // Blinks for its last second as a warning
+        const fading = a.life < 1 && Math.floor(game.time * 12) % 2 === 0;
+        drawSprite(a.state === "attack" ? IMG.skeleton.atk : IMG.skeleton.idle, a.x, a.z, bob, a.facing,
+          { flash: a.flash > 0, cold: 0.5, alpha: fading ? 0.35 : 0.9 });
+      },
+    });
+  }
+  for (const p of game.projectiles) drawables.push({ z: p.z, draw: () => renderProjectile(p) });
+
   if (game.hero) {
     const h = game.hero;
     drawables.push({
@@ -417,9 +439,11 @@ export function render() {
         renderShadow(h.x, h.z, 19, 6, h.h);
         const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && h.state !== "awaken";
         const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
-        drawSprite(getHeroSprite(), h.x, h.z, h.h, h.facing, {
+        const spin = ACTIONS[h.state]?.spin;
+        const facing = spin && Math.floor(h.stateTime / spin) % 2 ? -h.facing : h.facing;
+        drawSprite(getHeroSprite(), h.x, h.z, h.h, facing, {
           flash: h.flash > 0,
-          gold: h.superArmor && h.flash <= 0,
+          gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
           squash: h.landT > 0 ? h.landT * 1.4 : swingPop,
         });
@@ -490,6 +514,6 @@ export function render() {
     ctx.fillRect(0, 0, W, H);
   }
 
-  if (game.hero && (game.mode === "play" || game.mode === "pause")) renderHUD();
+  if (game.hero && ["play", "pause", "equip"].includes(game.mode)) renderHUD();
   renderOverlay();
 }

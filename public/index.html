@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<title>赤鬼刃客 · 暗影地下城 (DNF Hi-bit Action)</title>
+<title>赤鬼刃客 · 暗影地下城 (Hi-bit Action)</title>
 <style>
   :root {
     --bg: #0b0a10;
@@ -210,6 +210,45 @@
   #tb-hp { border-color: #ff5e6c; color: #ff9aa3; background: rgba(66, 18, 28, 0.76); }
   #tb-mp { border-color: #58b8ff; color: #9ad4ff; background: rgba(18, 36, 68, 0.76); }
 
+  /* Equipment panel */
+  #equip { position: fixed; inset: 0; z-index: 60; background: rgba(6, 5, 10, 0.72); display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #equip[hidden] { display: none; }
+  #equip .box {
+    width: min(720px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+  }
+  #equip header { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-size: 17px; }
+  #equip nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #equip nav button, #equip .item {
+    font: inherit; font-size: 13px; color: var(--text); background: #1d1a2b; text-align: left;
+    border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; cursor: pointer;
+  }
+  #equip nav small { display: block; color: var(--muted); font-size: 11px; }
+  #equip nav .on { border-color: var(--gold); background: #2a2438; }
+  #equip .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+  #equip .item b { font-size: 14px; }
+  #equip .item i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 8px; }
+  #equip .item span { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+  #equip .item .skill { color: var(--text); }
+  #equip .item.cursor { border-color: #9a8cc4; background: #29243c; }
+  #equip .item.worn { box-shadow: inset 3px 0 0 var(--gold); }
+  #equip .item.worn b::after { content: "已装备"; color: var(--gold); font-size: 11px; font-weight: 400; margin-left: 8px; }
+  #equip kbd { background: #342c4c; border-radius: 3px; padding: 0 5px; font-size: 11px; }
+  #equip footer { font-size: 13px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 8px; }
+  #equip footer em { color: var(--gold); font-style: normal; }
+  #equip footer small { display: block; color: var(--muted); font-size: 11px; }
+
+  @media (max-height: 540px) {
+    #equip .box { padding: 8px 10px; gap: 6px; }
+    #equip header { font-size: 14px; }
+    #equip header .btn { padding: 3px 9px; }
+    #equip nav button { padding: 3px 8px; }
+    #equip .list { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+    #equip .item { padding: 5px 8px; }
+    #equip footer { line-height: 1.4; font-size: 12px; padding-top: 5px; }
+    #equip footer small { display: none; }
+  }
+
   /* Mobile responsive layout (compact topbar, full-bleed canvas) */
   @media (max-width: 920px), (max-height: 540px), (pointer: coarse) {
     #topbar {
@@ -238,20 +277,22 @@
 <body>
   <div id="topbar">
     <div class="brand">
-      <span class="badge">HI-BIT DNF</span>
+      <span class="badge">HI-BIT 动作</span>
       <span>赤鬼刃客 · 暗影地下城</span>
     </div>
     <div class="controls-inline">
       <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动(双击冲刺)</span>
-      <span><kbd>J</kbd>/<kbd>X</kbd> 3段斩(可长按)</span>
+      <span><kbd>J</kbd>/<kbd>X</kbd> 普攻(可长按)</span>
       <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
-      <span><kbd>K</kbd>/<kbd>Z</kbd> 上挑</span>
-      <span><kbd>U</kbd>/<kbd>Q</kbd> 崩山击</span>
-      <span><kbd>I</kbd>/<kbd>E</kbd> 三段斩</span>
-      <span><kbd>O</kbd>/<kbd>R</kbd> 血气怒涛</span>
+      <span><kbd>K</kbd>/<kbd>Z</kbd> 升月斩</span>
+      <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技</span>
+      <span><kbd>I</kbd>/<kbd>E</kbd> 遗物技能</span>
+      <span><kbd>O</kbd>/<kbd>R</kbd> 觉醒</span>
       <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝药</span>
+      <span><kbd>B</kbd> 装备</span>
     </div>
     <div class="top-btns">
+      <button class="btn" id="btn-equip" title="更换装备 (B)">装备</button>
       <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏手柄</button>
       <button class="btn" id="btn-mute" title="静音切换 (M)">🔊 音效</button>
       <button class="btn" id="btn-restart" title="重新开始">↻ 重开</button>
@@ -262,6 +303,7 @@
   <div id="stage-wrap">
     <canvas id="game" width="480" height="270"></canvas>
   </div>
+  <div id="equip" hidden></div>
   <div id="footer-hint">Agent Sprite Forge Hi-bit 像素管线制作 · 固定 60Hz 动作帧 / 140ms 输入缓冲 / 动作柔化取消 / 2.5D Z轴清版判定 · 支持手机触屏</div>
 
   <div id="touch-ui" aria-label="虚拟触屏手柄">
@@ -274,9 +316,9 @@
     </div>
     <div id="pad-right">
       <div class="tbtn" id="tb-awaken" data-act="awaken">觉醒<span class="cd-txt"></span></div>
-      <div class="tbtn" id="tb-weapon" data-act="weapon">崩山<span class="cd-txt"></span></div>
-      <div class="tbtn" id="tb-relic" data-act="relic">三段<span class="cd-txt"></span></div>
-      <div class="tbtn" id="tb-launcher" data-act="launcher">上挑<span class="cd-txt"></span></div>
+      <div class="tbtn" id="tb-weapon" data-act="weapon">裂地<span class="cd-txt"></span></div>
+      <div class="tbtn" id="tb-relic" data-act="relic">旋风<span class="cd-txt"></span></div>
+      <div class="tbtn" id="tb-launcher" data-act="launcher">升月<span class="cd-txt"></span></div>
       <div class="tbtn" id="tb-jump" data-act="jump">跳</div>
       <div class="tbtn" id="tb-atk" data-act="attack">斩</div>
     </div>

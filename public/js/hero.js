@@ -1,12 +1,15 @@
+import { summonSkeleton } from "./allies.js";
 import { sfx } from "./audio.js";
-import { applyHeroHitbox } from "./combat.js";
+import { applyHeroHitbox, applyZoneHit } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
-import { ACTIONS, SKILLS } from "./data/skills.js";
+import { ACTIONS } from "./data/skills.js";
+import { skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { getHeroSprite } from "./render.js";
+import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
 import { loadRoom } from "./world.js";
 
@@ -25,7 +28,16 @@ const EFFECTS = {
   touchdown: () => landHero(),
   rehit: (h) => h.hitIds.clear(),
   turn: (h, ix) => { if (ix !== 0) { h.facing = ix; h.vx = Math.abs(h.vx) * ix; } },
-  pillars: (h, count) => spawnPillars(count),
+  pillars: (h) => spawnPillars(h.pillars),
+  projectile: (h, kind, opts) => spawnProjectile(kind, opts),
+  eruption: (h, dx, opts) => {
+    const x = h.x + h.facing * dx;
+    spawnShock(x, h.z, 46);
+    applyZoneHit(x, h.z, 27, 32, opts, h.facing, new Set());
+  },
+  summon: () => summonSkeleton(),
+  buff: (h, name, seconds) => { h.buffs[name] = seconds; },
+  blink: (h, range) => blinkBehind(h, range),
 };
 
 function runFx(list, ix) {
@@ -64,15 +76,16 @@ function startAttack(step, ix) {
 
 // Consumes a buffered press for a skill slot; on success pays the cost and enters the skill.
 function consumeSkill(slot, ix) {
-  const h = game.hero, id = h.slots[slot], sk = SKILLS[id];
+  const h = game.hero, id = h.slots[slot];
   if (!(buffer[slot] > 0)) return false;
   // Cooldown ends before the buffered press expires: keep the press queued instead of eating it
   if (h.cds[id] > 0 && h.cds[id] <= buffer[slot]) return false;
   buffer[slot] = 0;
   if (h.cds[id] > 0) { addPopup(h.x, h.z - 58, "冷却中", "#b8aecf", 0.85); return false; }
-  if (h.mp < sk.mp) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
-  h.mp -= sk.mp;
-  h.cds[id] = sk.cd;
+  const cost = skillCost(h, id);
+  if (h.mp < cost) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
+  h.mp -= cost;
+  h.cds[id] = skillCooldown(h, slot);
   if (ix !== 0) h.facing = ix;
   startAction(id);
   return true;
@@ -103,6 +116,27 @@ function spawnPillars(count) {
       hitIds: new Set(),
     });
   }
+}
+
+// Teleports behind the nearest enemy, facing its back; with nobody in range it is a short dash
+function blinkBehind(h, range) {
+  const room = ROOMS[game.roomIdx];
+  const dist = (e) => Math.abs(e.x - h.x) + Math.abs(e.z - h.z);
+  const near = game.enemies.filter((e) => e.hp > 0 && e.h < 40 && dist(e) <= range);
+  game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, life: 0.35, maxLife: 0.35 });
+  burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
+  if (near.length) {
+    const e = near.reduce((m, n) => (dist(n) < dist(m) ? n : m));
+    h.x = e.x - e.facing * 36;
+    h.z = e.z;
+    h.facing = e.facing;
+  } else {
+    h.x += h.facing * 90;
+  }
+  h.x = Math.max(24, Math.min(room.width - 24, h.x));
+  // The room edge may have pushed us back through the target: always end up facing it
+  if (near.length) h.facing = near.reduce((m, n) => (dist(n) < dist(m) ? n : m)).x >= h.x ? 1 : -1;
+  burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
 }
 
 // Blood motes converging on the blade
@@ -172,6 +206,8 @@ export function updateHero(dt) {
   if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
   if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
   if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
+  for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
+  if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
   // Passive MP regen
   h.mp = Math.min(h.maxMp, h.mp + 4.5 * dt);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);

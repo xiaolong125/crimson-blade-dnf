@@ -1,4 +1,4 @@
-// Speeds are px/s as [x, z]. `slots` maps input slots to skill ids in skills.js.
+// Speeds are px/s as [x, z]. `slots` are the class-fixed skills; weapon and relic come from `loadout`.
 export const CLASSES = {
   swordsman: {
     name: "赤鬼刃客",
@@ -11,6 +11,7 @@ export const CLASSES = {
       maxSwings: 3, dur: 0.20, slashes: ["air", "atk2", "air"],
       hit: { from: 0.04, to: 0.18, reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 },
     },
-    slots: { launcher: "upper", weapon: "slam", relic: "dash3", awaken: "awaken" },
+    slots: { launcher: "upper", awaken: "awaken" },
+    loadout: { weapon: "rusty_greatsword", relic: "whirl_axe", armor: null, ring: null },
   },
 };

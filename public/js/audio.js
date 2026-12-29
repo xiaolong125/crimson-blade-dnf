@@ -89,7 +89,7 @@ class SoundEngine {
     this._tone("triangle", 620, 1080, 0.16, 0.09, 0.08);
   }
   epicBeam() {
-    // Classic DNF Epic Shine chime!
+    // Epic drop chime
     [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
       this._tone("sine", f, f * 1.01, 0.48, 0.11, i * 0.06);
       this._tone("triangle", f * 2, f * 2, 0.32, 0.04, i * 0.06);

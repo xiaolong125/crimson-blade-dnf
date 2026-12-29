@@ -1,26 +1,30 @@
+import { updateAllies } from "./allies.js";
 import { sfx } from "./audio.js";
 import { onEnemyKilled } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { updateEnemies } from "./enemies.js";
+import { applyLoadout } from "./equipment.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, updateFx } from "./fx.js";
 import { updateHero } from "./hero.js";
 import { tickBuffers } from "./input.js";
+import { updateProjectiles } from "./projectiles.js";
 import { game } from "./state.js";
 
 export function createHero(classId = "swordsman") {
   const cls = CLASSES[classId];
-  return {
+  game.loadout ??= { ...cls.loadout };
+  const h = {
     classId,
-    slots: { ...cls.slots }, // input slot -> skill id; equipment will rewrite this
+    loadout: game.loadout,
     x: 92, z: 210, h: 0,
     vx: 0, vz: 0, vh: 0,
     facing: 1,
     hp: cls.hp, maxHp: cls.hp, lagHp: cls.hp,
     mp: cls.mp, maxMp: cls.mp,
     hpPots: 2, mpPots: 2,
-    atk: cls.atk,
+    buffs: { lifesteal: 0, stone: 0 },
     state: "idle", // idle, run, jump, air_atk, hurt, or an id from ACTIONS
     stateTime: 0,
     animTimer: 0,
@@ -33,8 +37,10 @@ export function createHero(classId = "swordsman") {
     airSpeed: cls.airWalk, airSwings: 0,
     landT: 0, ghostTimer: 0,
     hitIds: new Set(),
-    cds: Object.fromEntries(Object.values(cls.slots).map((id) => [id, 0])),
+    cds: {},
   };
+  applyLoadout(h); // adds maxHp, atk, mods, slots, pillars
+  return h;
 }
 
 let nextEntityId = 1;
@@ -50,7 +56,7 @@ export function spawnEnemy(spec) {
       rangeX: 40, rangeZ: 18,
       state: "idle", stateTime: 0, aiCd: 0.4 + Math.random() * 0.6,
       flash: 0, shakeT: 0, superArmor: false,
-      bars: 1, didHit: false, deadTimer: 0,
+      bars: 1, didHit: false, deadTimer: 0, status: {},
     };
   }
   if (spec.type === "skeleton") {
@@ -66,7 +72,7 @@ export function spawnEnemy(spec) {
       rangeX: 48, rangeZ: 22,
       state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.6,
       flash: 0, shakeT: 0, superArmor: false,
-      bars: elite ? 2 : 1, didHit: false, deadTimer: 0,
+      bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
     };
   }
   // Boss: Obsidian Minotaur Lord
@@ -81,7 +87,7 @@ export function spawnEnemy(spec) {
     bars: 5, didHit: false, deadTimer: 0,
     enraged: false, summonedAdds: false,
     attackPattern: 0, rushDir: -1,
-    telegraph: null,
+    telegraph: null, status: {},
   };
 }
 
@@ -98,6 +104,8 @@ export function loadRoom(idx) {
     hp: p.kind === "chest" ? 2 : 1,
     flash: 0, shakeT: 0, alive: true,
   }));
+  game.allies = [];
+  game.projectiles = [];
   game.pickups = [];
   game.slashes = [];
   game.shocks = [];
@@ -317,6 +325,8 @@ export function tick(dt) {
   tickBuffers(dt);
   updateHero(sdt);
   updateEnemies(sdt);
+  updateAllies(sdt);
+  updateProjectiles(sdt);
   updateWorldEffects(sdt);
   updateFx(sdt);
 }

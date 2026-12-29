@@ -1,5 +1,7 @@
 import { sfx } from "./audio.js";
 import { SKILLS } from "./data/skills.js";
+import { skillCost } from "./equipment.js";
+import { handleEquipKey, openEquip } from "./menu.js";
 import { canvas } from "./screen.js";
 import { game } from "./state.js";
 import { startNewGame } from "./world.js";
@@ -34,6 +36,16 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.repeat) {
     sfx.muted = !sfx.muted;
     updateMuteBtn();
+    return;
+  }
+  if (game.mode === "equip") {
+    e.preventDefault();
+    handleEquipKey(e.code);
+    return;
+  }
+  if ((e.code === "KeyB" || e.code === "Tab") && game.mode === "play") {
+    e.preventDefault();
+    if (!e.repeat) openEquip();
     return;
   }
   if (e.code === "KeyP" || e.code === "Escape") {
@@ -71,11 +83,13 @@ window.addEventListener("keyup", (e) => {
 
 // keyup never arrives once the window loses focus; without this the hero keeps
 // running / auto-attacking after alt-tab.
-window.addEventListener("blur", () => {
+export function releaseInput() {
   for (const k in keys) keys[k] = false;
+  for (const k in buffer) buffer[k] = 0;
   held.dashTap = false;
   held.attack = false;
-});
+}
+window.addEventListener("blur", releaseInput);
 
 canvas.addEventListener("mousedown", () => {
   sfx.unlock();
@@ -226,8 +240,9 @@ export function syncTouchUI() {
     if (!el) continue;
     const cd = h.cds[id];
     const sk = SKILLS[id];
+    el.firstChild.nodeValue = sk.short;
     el.classList.toggle("on-cd", cd > 0);
-    el.classList.toggle("disabled", cd <= 0 && h.mp < sk.mp);
+    el.classList.toggle("disabled", cd <= 0 && h.mp < skillCost(h, id));
     const span = el.querySelector(".cd-txt");
     if (span && cd > 0) span.textContent = cd.toFixed(1);
   }

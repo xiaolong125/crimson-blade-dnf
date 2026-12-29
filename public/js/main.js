@@ -3,6 +3,7 @@ import { sfx } from "./audio.js";
 import { STEP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
 import { syncTouchUI, updateMuteBtn } from "./input.js";
+import { closeEquip, toggleEquip } from "./menu.js";
 import { render } from "./render.js";
 import { game } from "./state.js";
 import { createHero, loadRoom, startNewGame, tick } from "./world.js";
@@ -33,7 +34,8 @@ document.getElementById("btn-touch").onclick = () => {
 
 document.getElementById("btn-mute").onclick = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
 
-document.getElementById("btn-restart").onclick = () => { sfx.unlock(); startNewGame(); };
+document.getElementById("btn-equip").onclick = (e) => { sfx.unlock(); e.currentTarget.blur(); toggleEquip(); };
+document.getElementById("btn-restart").onclick = () => { sfx.unlock(); closeEquip(); startNewGame(); };
 
 document.getElementById("btn-full").onclick = () => {
   const wrap = document.getElementById("stage-wrap");
@@ -44,7 +46,7 @@ document.getElementById("btn-full").onclick = () => {
 window.addEventListener("error", () => { game.errorCount += 1; });
 
 // Read-only testability snapshot
-window.__DNF_DEBUG__ = {
+window.__GAME_DEBUG__ = {
   getState: () => ({
     mode: game.mode,
     roomIdx: game.roomIdx,
@@ -59,6 +61,7 @@ window.__DNF_DEBUG__ = {
     hero: game.hero ? {
       x: Math.round(game.hero.x), z: Math.round(game.hero.z), h: Math.round(game.hero.h),
       hp: Math.round(game.hero.hp), mp: Math.round(game.hero.mp),
+      slots: game.hero.slots, atk: game.hero.atk, maxHp: game.hero.maxHp,
       state: game.hero.state, facing: game.hero.facing,
     } : null,
     enemies: game.enemies.map(e => ({ id: e.id, type: e.type, x: Math.round(e.x), z: Math.round(e.z), hp: e.hp, state: e.state })),

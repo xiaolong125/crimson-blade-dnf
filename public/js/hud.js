@@ -3,6 +3,7 @@ import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
+import { skillCooldown, skillCost } from "./equipment.js";
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
 
@@ -38,7 +39,7 @@ export function renderHUD() {
     }
   }
 
-  // Active Enemy / Boss Multi-Bar HP Gauge (Top-Center, classic DNF!)
+  // Active Enemy / Boss Multi-Bar HP Gauge (Top-Center, classic arcade style)
   const boss = game.enemies.find(e => e.type === "boss");
   const target = boss || (game.lastTargetTimer > 0 && game.lastTarget && game.lastTarget.hp > 0 ? game.lastTarget : null);
   if (target) {
@@ -113,7 +114,7 @@ export function renderHUD() {
   }
 
   // ========================
-  // CLASSIC DNF BOTTOM HUD BAR (y: 244..270)
+  // BOTTOM HUD BAR (y: 244..270)
   // ========================
   const hy = H - 28;
   ctx.fillStyle = "rgba(12, 10, 18, 0.92)";
@@ -124,6 +125,17 @@ export function renderHUD() {
   // HP Bar (Red) & MP Bar (Blue)
   ctx.fillStyle = "#f2eafc"; ctx.font = "bold 8px monospace";
   ctx.fillText(`${CLASSES[h.classId].name} LV.50`, 8, hy + 9);
+
+  // Active buffs, just above the bar
+  const BUFFS = { lifesteal: ["血誓", "#ff5e6c"], stone: ["石像", "#ffcf40"] };
+  let bx0 = 8;
+  for (const k in BUFFS) {
+    if (!(h.buffs[k] > 0)) continue;
+    ctx.fillStyle = "rgba(12, 10, 18, 0.8)"; ctx.fillRect(bx0, hy - 13, 44, 11);
+    ctx.fillStyle = BUFFS[k][1]; ctx.font = "bold 8px monospace";
+    ctx.fillText(`${BUFFS[k][0]} ${h.buffs[k].toFixed(1)}`, bx0 + 3, hy - 5);
+    bx0 += 47;
+  }
 
   // HP
   ctx.fillStyle = "#28141c"; ctx.fillRect(8, hy + 12, 112, 6);
@@ -147,7 +159,7 @@ export function renderHUD() {
   const slots = [{ label: "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
   for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
     const id = h.slots[slot], sk = SKILLS[id];
-    slots.push({ label: sk.icon, key, cd: h.cds[id], maxCd: sk.cd, mp: sk.mp, col: sk.color });
+    slots.push({ label: sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color });
   }
   const sx0 = 148;
   slots.forEach((s, idx) => {
@@ -240,10 +252,10 @@ export function renderOverlay() {
     ctx.fillStyle = "#b9b0cc";
     ctx.font = "8px monospace";
     ctx.fillText("移动: WASD / 方向键 (双击或Shift冲刺)    跳跃: Space / C", W / 2, 136);
-    ctx.fillText("3段普攻: J / X    上挑浮空: K / Z    崩山击: U / Q", W / 2, 150);
-    ctx.fillText("三段斩: I / E    血气怒涛: O / R    红蓝药: 1 / 2", W / 2, 164);
+    ctx.fillText("普攻连段: J / X    升月斩: K / Z    武器战技: U / Q", W / 2, 150);
+    ctx.fillText("遗物技能: I / E    觉醒: O / R    红蓝药: 1 / 2", W / 2, 164);
     ctx.fillStyle = "#ff8590";
-    ctx.fillText("★ 普攻可随时柔化取消接技能，挑空怪物可接空中连斩！", W / 2, 179);
+    ctx.fillText("★ 按 B 打开装备：换武器和遗物，技能也会跟着变！", W / 2, 179);
 
     const pulse = 0.72 + 0.28 * Math.sin(game.time * 5.5);
     ctx.globalAlpha = pulse;
@@ -283,7 +295,7 @@ export function renderOverlay() {
     ctx.font = "bold 18px monospace";
     ctx.fillText(win ? "DUNGEON CLEAR · 地下城通关!" : "YOU DIED · 冒险失败", W / 2, 68);
 
-    // Classic DNF Rank calculation
+    // Rank calculation
     const rankScore = (win ? 50 : 0) + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4) + (game.runTime < 120 ? 15 : 5);
     const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
     if (win) {

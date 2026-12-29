@@ -1,0 +1,43 @@
+// Equipment. `mods` keys are the ones listed in NO_MODS (equipment.js); fractions are bonuses (0.15 = +15%).
+
+export const RARITY = {
+  common: { name: "普通", color: "#c9c2d6" },
+  rare: { name: "稀有", color: "#58b8ff" },
+  epic: { name: "史诗", color: "#ffcf40" },
+};
+
+export const WEAPONS = {
+  rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, skill: "slam", desc: "攻守均衡的旧剑" },
+  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, skill: "dash3", desc: "攻击略低，换来高速突进" },
+  crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, skill: "fire_wave", extraPillars: 2, desc: "觉醒额外召出 2 根剑柱" },
+};
+
+export const RELICS = {
+  whirl_axe: { name: "旋风斧印", rarity: "common", skill: "whirl" },
+  bone_horn: { name: "骸骨号角", rarity: "rare", skill: "summon_bones" },
+  thorn_seed: { name: "荆棘种子", rarity: "common", skill: "thorn_burst" },
+  blood_grail: { name: "血誓圣杯", rarity: "rare", skill: "blood_oath" },
+  shadow_cloak: { name: "暗影披风", rarity: "rare", skill: "shadow_step" },
+  stone_heart: { name: "石像之心", rarity: "common", skill: "stone_skin" },
+};
+
+export const ARMORS = {
+  knight_plate: { name: "骑士甲", rarity: "rare", mods: { hp: 0.25 }, desc: "生命上限 +25%" },
+  mage_robe: { name: "法袍", rarity: "common", mods: { mpCost: 0.15 }, desc: "技能蓝耗 -15%" },
+  thorn_mail: { name: "荆棘甲", rarity: "rare", mods: { thorns: 1.5 }, desc: "受到近战伤害时，反弹 150%" },
+};
+
+export const RINGS = {
+  assassin_ring: { name: "刺客之戒", rarity: "rare", mods: { back: 0.15 }, desc: "背击伤害 +15%" },
+  sky_ring: { name: "逐空之戒", rarity: "rare", mods: { air: 0.2 }, desc: "对浮空敌人伤害 +20%" },
+  soul_drinker: { name: "饮魔之戒", rarity: "common", mods: { killMp: 6 }, desc: "击杀回复 6 点蓝" },
+  desperate_ring: { name: "绝境之戒", rarity: "epic", mods: { lowHp: 0.25 }, desc: "生命低于 35% 时伤害 +25%" },
+  haste_ring: { name: "疾咒之戒", rarity: "common", mods: { weaponCd: 0.15 }, desc: "武器战技冷却 -15%" },
+};
+
+export const EQUIP_SLOTS = {
+  weapon: { name: "武器", key: "U", items: WEAPONS },
+  relic: { name: "遗物", key: "I", items: RELICS },
+  armor: { name: "护甲", items: ARMORS },
+  ring: { name: "戒指", items: RINGS },
+};

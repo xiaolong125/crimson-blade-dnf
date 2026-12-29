@@ -23,6 +23,11 @@ F={
    staff=((49,1),(58,79)),skirt=[(25,45),(42,45),(49,58),(57,75),(48,79),(36,77),(23,80),(9,76),(5,67),(15,56)]),
  "run0":dict(eye=(60, 13),head=(58,9),face=(52,9,64,20),hair=(49,0,68,17),hands=[(26,36,4.5),(70,28,6)],sword=[[(-1,66),(-1,58),(18,36),(24,32),(33,40),(24,48),(8,66)]],
    staff=((3,61),(37,24)),skirt=[(41,38),(57,37),(66,48),(71,60),(60,63),(48,59),(34,63),(19,63),(17,56),(30,47)]),
+ # Seated side-saddle on the levitating staff: upper body from the run frame, legs replaced by a tucked robe
+ "ride":dict(src="run0",eye=(60,13),head=(58,9),face=(52,9,64,20),hair=(49,0,68,17),hands=[(70,28,6)],
+   sword=[[(-1,66),(-1,58),(18,36),(24,26),(33,40),(24,48),(8,66)],[(-1,42),(80,42),(80,74),(-1,74)]],
+   staff=((92,46),(6,54)),staff_first=True,skirt=[(41,36),(57,36),(66,42),(69,49),(60,56),(44,58),(26,60),(6,68),(-6,66),(8,56),(28,46)],
+   foot=[(58,54),(66,53),(71,60),(66,63),(58,60)]),
  "atk1":dict(eye=(38, 12),head=(37,9),face=(30,9,43,20),hair=(27,0,45,17),hands=[(43,23,4.5),(43,32,3.5)],sword=[[(43,13),(84,13),(84,28),(46,30),(44,28)]],
    staff=((79,20),(20,27)),skirt=[(22,35),(40,35),(49,46),(56,63),(44,66),(30,63),(16,67),(3,62),(3,52),(14,42)]),
  "upper":dict(eye=(28, 25),head=(25,23),face=(19,23,32,33),hair=(16,15,34,31),hands=[(46,34,5)],sword=[[(40,26),(58,-1),(65,-1),(65,10),(54,30),(56,37),(50,36),(48,29)]],
@@ -34,7 +39,7 @@ def poly(size,pts):
     m=Image.new("1",size);ImageDraw.Draw(m).polygon([(x+P,y+P) for x,y in pts],fill=1,outline=1);return m.load()
 def inside(b,x,y):return b[0]<=x<=b[2] and b[1]<=y<=b[3]
 def build(name):
-    f=F[name];src=Image.open(S+name+".png").convert("RGBA");w,h=src.width+2*P,src.height+2*P
+    f=F[name];src=Image.open(S+f.get("src",name)+".png").convert("RGBA");w,h=src.width+2*P,src.height+2*P
     im=Image.new("RGBA",(w,h));px=im.load();s=src.load()
     sw=[poly((w,h),q) for q in f["sword"]]
     for y in range(src.height):
@@ -54,6 +59,11 @@ def build(name):
             px[X,Y]=c+(255,)
     ex,ey=f["eye"]
     for dx,dy,c in ((0,0,(28,26,62)),(0,1,(28,26,62)),(-1,0,(240,240,250)),(-1,1,(120,150,220)),(-2,-2,(120,122,146)),(-1,-2,(120,122,146)),(0,-2,(120,122,146))):px[ex+P+dx,ey+P+dy]=c+(255,)
+    if f.get("foot"):
+        fm=poly((w,h),f["foot"])
+        for y in range(h):
+            for x in range(w):
+                if fm[x,y]:px[x,y]=pick(ROBE,.12+.3*((x+y)%5==0))+(255,)
     # skirt with folds and gold hem
     m=poly((w,h),f["skirt"])
     ys=[y for y in range(h) if any(m[x,y] for x in range(w))];y0,y1=min(ys),max(ys)
@@ -120,7 +130,7 @@ def build(name):
         for x in range(1,w-1):
             if px[x,y][3]==0 and any(px[x+i,y+j][3] for i,j in((1,0),(-1,0),(0,1),(0,-1))):op[x,y]=OUT+(255,)
     return o,src
-Z=Image.new("RGB",(4*600,560),(70,78,74))
+Z=Image.new("RGB",(5*600,560),(70,78,74))
 for i,n in enumerate(F):
     o,src=build(n);bb=o.getbbox();c=o.crop(bb);c.save(f"{OUT_DIR}/mage-{n}.png")
     from pathlib import Path

@@ -40,7 +40,7 @@ const PAL_FLAME = [[255, 214, 120], [255, 252, 228], [255, 140, 46], [150, 38, 2
 const PAL_ENEMY = [[196, 178, 236], [240, 236, 255], [138, 112, 196], [62, 44, 104]];
 
 // r/w: outer radius & max thickness, sq: vertical squash, a0->a1: sweep angles,
-// ox/oy: arc centre relative to the owner's feet
+// ox/oy: arc centre relative to the owner's feet, ring: the tail never catches up, leaving a full loop
 export const SLASH_KINDS = {
   atk1:   { r: 58, w: 26, sq: 0.52, a0: -2.3, a1: 1.3,  ox: 6,  oy: 30, pal: PAL_CRIMSON },
   atk2:   { r: 60, w: 24, sq: 0.80, a0: 1.3,  a1: -2.0, ox: 4,  oy: 34, pal: PAL_CRIMSON },
@@ -48,6 +48,8 @@ export const SLASH_KINDS = {
   upper:  { r: 54, w: 18, sq: 1.00, a0: 1.0,  a1: -2.2, ox: 4,  oy: 34, pal: PAL_FLAME },
   air:    { r: 56, w: 22, sq: 0.80, a0: -2.2, a1: 1.1,  ox: 8,  oy: 28, pal: PAL_CRIMSON },
   dash:   { r: 62, w: 32, sq: 0.36, a0: -2.6, a1: 1.1,  ox: 4,  oy: 26, pal: PAL_CRIMSON },
+  whirl:  { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1,  ox: 0,  oy: 24, pal: PAL_CRIMSON, ring: true },
+  wave:   { r: 40, w: 18, sq: 1.00, a0: -1.4, a1: 1.4,  ox: 0,  oy: 0,  pal: PAL_FLAME },
   enemy:  { r: 34, w: 9,  sq: 0.70, a0: -2.0, a1: 1.0,  ox: 6,  oy: 22, pal: PAL_ENEMY },
 };
 
@@ -60,7 +62,7 @@ function bakeSlashFrames() {
     for (let f = 0; f < SLASH_FRAME_COUNT; f++) {
       const p = (f + 1) / SLASH_FRAME_COUNT;
       const head = Math.min(1, 0.35 + p * 1.1);
-      const tail = Math.pow(Math.max(0, (p - 0.25) / 0.85), 1.2);
+      const tail = k.ring ? 0 : Math.pow(Math.max(0, (p - 0.25) / 0.85), 1.2);
       const c = document.createElement("canvas");
       c.width = c.height = SLASH_SIZE;
       const x = c.getContext("2d");
@@ -102,6 +104,7 @@ export function loadAllAssets() {
         flash: makeTintedCanvas(im, "#ffffff"),
         gold: makeOutlineCanvas(im, "#ffcf40"),
         redTint: makeTintedCanvas(im, "#ff3b4a"),
+        coldTint: makeTintedCanvas(im, "#58d5ff"),
       };
       res();
     };

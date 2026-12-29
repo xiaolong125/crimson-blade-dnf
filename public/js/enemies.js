@@ -1,10 +1,42 @@
 import { sfx } from "./audio.js";
-import { damageHero } from "./combat.js";
+import { hurtAlly } from "./allies.js";
+import { damageHero, updateStatus } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { game } from "./state.js";
 import { spawnEnemy, spawnWave } from "./world.js";
+
+// Enemies go for whoever is closest, which is what makes summons useful as bait
+function pickTarget(e) {
+  let best = game.hero, bestD = Infinity;
+  for (const t of [game.hero, ...game.allies]) {
+    const d = Math.abs(t.x - e.x) + Math.abs(t.z - e.z) * 2;
+    if (d < bestD) { best = t; bestD = d; }
+  }
+  return best;
+}
+
+// Turning takes a moment: instant tracking would make getting behind an enemy pointless.
+// Returns whether the enemy is facing dx yet; it must be before starting an attack.
+function turnTowards(e, dx, dt, delay) {
+  const want = dx >= 0 ? 1 : -1;
+  e.turnT = e.facing === want ? 0 : (e.turnT || 0) + dt;
+  if (e.turnT >= delay) { e.facing = want; e.turnT = 0; }
+  return e.facing === want;
+}
+
+// Damages everyone friendly inside the attack, not only the current target
+function strikeFriends(e, inRange, amount, fromX, knockX, knockUp) {
+  let hit = false;
+  for (const t of [game.hero, ...game.allies]) {
+    if (!inRange(t)) continue;
+    hit = true;
+    if (t === game.hero) damageHero(amount, fromX, knockX, knockUp, e);
+    else hurtAlly(t, amount);
+  }
+  return hit;
+}
 
 export function updateEnemies(dt) {
   const h = game.hero;
@@ -12,10 +44,14 @@ export function updateEnemies(dt) {
 
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i];
-    e.stateTime += dt;
+    updateStatus(e, dt);
+    // Slow stretches the enemy's own clock, so wind-ups get longer along with movement
+    const slowed = e.status.slow > 0 && e.state !== "hurt" && e.state !== "dead";
+    const edt = slowed ? dt * (e.type === "boss" ? 0.75 : 0.5) : dt;
+    e.stateTime += edt;
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
     if (e.shakeT > 0) e.shakeT = Math.max(0, e.shakeT - dt);
-    if (e.aiCd > 0) e.aiCd = Math.max(0, e.aiCd - dt);
+    if (e.aiCd > 0) e.aiCd = Math.max(0, e.aiCd - edt);
 
     // Airborne / bounce physics
     if (e.h > 0 || e.vh < 0) {
@@ -53,16 +89,20 @@ export function updateEnemies(dt) {
       continue;
     }
 
-    const dx = h.x - e.x;
-    const dz = h.z - e.z;
+    const target = pickTarget(e);
+    const dx = target.x - e.x;
+    const dz = target.z - e.z;
     const absX = Math.abs(dx);
     const absZ = Math.abs(dz);
 
     if (e.type === "boss") {
-      updateBossAI(e, dt, dx, dz, absX, absZ, r);
+      updateBossAI(e, edt, dx, dz, absX, absZ, r);
     } else {
-      updateMobAI(e, dt, dx, dz, absX, absZ);
+      updateMobAI(e, edt, dx, dz, absX, absZ);
     }
+
+    // Thorns can kill mid-attack; the attack's own state change must not revive the corpse
+    if (e.hp <= 0) e.state = "dead";
 
     e.x = Math.max(26, Math.min(r.width - 26, e.x));
     e.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, e.z));
@@ -86,11 +126,10 @@ export function updateEnemies(dt) {
 }
 
 function updateMobAI(e, dt, dx, dz, absX, absZ) {
-  const h = game.hero;
   if (e.state === "idle" || e.state === "chase") {
     e.superArmor = false;
-    e.facing = dx >= 0 ? 1 : -1;
-    if (absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0) {
+    const aligned = turnTowards(e, dx, dt, 0.22);
+    if (aligned && absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0) {
       e.state = "windup";
       e.stateTime = 0;
       e.didHit = false;
@@ -99,8 +138,7 @@ function updateMobAI(e, dt, dx, dz, absX, absZ) {
     } else {
       e.state = "chase";
       // Approach hero's flank neatly without stacking identically
-      const desiredX = h.x - e.facing * (e.rangeX - 8);
-      const tx = desiredX - e.x;
+      const tx = dx - Math.sign(dx || e.facing) * (e.rangeX - 8);
       const len = Math.hypot(tx, dz) || 1;
       e.vx = (tx / len) * e.speed;
       e.vz = (dz / len) * (e.speed * 0.65);
@@ -120,10 +158,8 @@ function updateMobAI(e, dt, dx, dz, absX, absZ) {
     e.vx *= Math.pow(0.05, dt);
     e.x += e.vx * dt;
     if (!e.didHit && e.stateTime >= 0.04 && e.stateTime <= 0.18) {
-      if (Math.abs(h.x - (e.x + e.facing * 20)) <= e.rangeX * 0.85 && Math.abs(h.z - e.z) <= 22 && h.h < 34) {
-        e.didHit = true;
-        damageHero(e.atk, e.x, 85, 0);
-      }
+      e.didHit = strikeFriends(e, (t) => Math.abs(t.x - (e.x + e.facing * 20)) <= e.rangeX * 0.85 && Math.abs(t.z - e.z) <= 22 && t.h < 34,
+        e.atk, e.x, 85, 0);
     }
     if (e.stateTime >= 0.36) {
       e.superArmor = false;
@@ -135,7 +171,6 @@ function updateMobAI(e, dt, dx, dz, absX, absZ) {
 }
 
 function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
-  const h = game.hero;
   if (!e.enraged && e.hp <= e.maxHp * 0.42) {
     e.enraged = true;
     sfx.bossRoar();
@@ -151,10 +186,10 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
   if (e.state === "idle" || e.state === "chase") {
     e.superArmor = false;
     e.telegraph = null;
-    e.facing = dx >= 0 ? 1 : -1;
+    const aligned = turnTowards(e, dx, dt, 0.35);
     const speedMul = e.enraged ? 1.25 : 1.0;
 
-    if (e.aiCd <= 0) {
+    if (e.aiCd <= 0 && aligned) {
       if (absX <= 84 && absZ <= 30) {
         // Overhead Earthshaker Smash
         e.state = "roar";
@@ -196,9 +231,7 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
       spawnShock(sx, e.z, 72);
       burstParticles(sx, e.z, 6, 28, "#ff9933", 155, 300);
       burstParticles(sx, e.z, 4, 18, "#ff3c4d", 125, 250);
-      if (Math.abs(h.x - sx) <= 60 && Math.abs(h.z - e.z) <= 28 && h.h < 32) {
-        damageHero(e.atk, e.x, 140, 150);
-      }
+      strikeFriends(e, (t) => Math.abs(t.x - sx) <= 60 && Math.abs(t.z - e.z) <= 28 && t.h < 32, e.atk, e.x, 140, 150);
     }
   }
   else if (e.state === "smash") {
@@ -222,9 +255,9 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
     e.vx = e.rushDir * (e.enraged ? 260 : 215);
     e.x += e.vx * dt;
     if (Math.random() < 0.5) burstParticles(e.x - e.rushDir * 28, e.z, 4, 2, "#d88a3b", 60, 140);
-    if (!e.didHit && Math.abs(h.x - e.x) <= 44 && Math.abs(h.z - e.z) <= 24 && h.h < 42) {
-      e.didHit = true;
-      damageHero(e.atk + 4, e.x - e.rushDir * 10, 165, 160);
+    if (!e.didHit) {
+      e.didHit = strikeFriends(e, (t) => Math.abs(t.x - e.x) <= 44 && Math.abs(t.z - e.z) <= 24 && t.h < 42,
+        e.atk + 4, e.x - e.rushDir * 10, 165, 160);
     }
     const hitWall = (e.x <= 34 && e.rushDir < 0) || (e.x >= room.width - 34 && e.rushDir > 0);
     if (hitWall || e.stateTime >= 0.78) {

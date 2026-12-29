@@ -32,7 +32,10 @@ export const game = {
   epicCollected: false,
   epicBuffTimer: 0,
   hero: null,
+  loadout: null, // worn items; outlives a run, so restarting keeps the build
   enemies: [],
+  allies: [],
+  projectiles: [],
   props: [],
   pickups: [],
   slashes: [],
