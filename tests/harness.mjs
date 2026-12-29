@@ -14,7 +14,7 @@ const { buffer, held, keys } = await import("../public/js/input.js");
 const world = await import("../public/js/world.js");
 const { render } = await import("../public/js/render.js");
 const { closeMenu } = await import("../public/js/menu.js");
-const { resetCurrent } = await import("../public/js/save.js");
+const { resetCurrent, switchClass } = await import("../public/js/save.js");
 const { ROOMS } = await import("../public/js/data/rooms.js");
 export const roomIndex = (key) => ROOMS.findIndex((r) => r.key === key);
 while (game.mode === "loading") await new Promise((r) => setTimeout(r, 5));
@@ -33,7 +33,7 @@ export function dummy(dx = 40, type = "goblin") {
   game.enemies = [e];
   return e;
 }
-export function fresh({ dx = 40 } = {}) {
+export function fresh({ dx = 40, classId = "swordsman" } = {}) {
   for (const k in keys) keys[k] = false;
   for (const k in buffer) buffer[k] = 0;
   Object.assign(held, { dashTap: false, attack: false, attackTime: 0 });
@@ -41,6 +41,7 @@ export function fresh({ dx = 40 } = {}) {
   env.reseed(7);
   closeMenu();
   game.saveNotice = ""; game.saveBlocked = false;
+  switchClass(classId);
   resetCurrent();
   world.startRun();
   world.loadRoom(roomIndex("corridor")); // first combat room

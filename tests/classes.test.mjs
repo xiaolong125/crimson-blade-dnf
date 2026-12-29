@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CLASSES } from "../public/js/data/classes.js";
+import { equip } from "../public/js/equipment.js";
+import { canEquip } from "../public/js/progress.js";
+import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/save.js";
+import { down, dummy, fresh, game, render, step, tap, world } from "./harness.mjs";
+
+const dealt = (e) => 9999 - e.hp;
+
+test("三职业选人界面：键盘切换与进入游戏生效", () => {
+  fresh();
+  world.openCharacterSelect();
+  assert.equal(game.mode, "title");
+  assert.equal(currentClassId(), "swordsman");
+  render();
+
+  down("ArrowRight");
+  assert.equal(currentClassId(), "striker");
+  render();
+
+  down("Digit3");
+  assert.equal(currentClassId(), "ranger");
+  render();
+
+  down("Enter");
+  assert.equal(game.mode, "play");
+  assert.equal(game.hero.classId, "ranger");
+});
+
+test("三职业存档彼此独立，刷新后各自保留", () => {
+  fresh({ classId: "swordsman" });
+  game.progress.souls = 111;
+  writeSave();
+
+  switchClass("striker");
+  game.progress.souls = 222;
+  world.startRun();
+  equip(game.hero, "weapon", "thunder_gloves");
+  writeSave();
+
+  switchClass("ranger");
+  game.progress.souls = 333;
+  world.startRun();
+  equip(game.hero, "weapon", "crimson_revolver");
+  writeSave();
+
+  game.progress = null;
+  loadSave();
+  assert.equal(currentClassId(), "ranger");
+  assert.equal(game.progress.souls, 333);
+  assert.equal(game.progress.loadout.weapon, "crimson_revolver");
+
+  switchClass("striker");
+  assert.equal(game.progress.souls, 222);
+  assert.equal(game.progress.loadout.weapon, "thunder_gloves");
+
+  switchClass("swordsman");
+  assert.equal(game.progress.souls, 111);
+});
+
+test("职业武器限制：不能装备其他职业专属武器", () => {
+  assert.equal(canEquip("swordsman", "weapon", "brass_gauntlets"), false);
+  assert.equal(canEquip("striker", "weapon", "rusty_greatsword"), false);
+  assert.equal(canEquip("ranger", "weapon", "thunder_gloves"), false);
+  assert.equal(canEquip("striker", "weapon", "thunder_gloves"), true);
+  assert.equal(canEquip("ranger", "weapon", "crimson_revolver"), true);
+});
+
+test("雷鸣拳皇：四段普攻连招、升龙拳、觉醒柱全部生效", () => {
+  const h = fresh({ classId: "striker", dx: 36 });
+  const e = game.enemies[0];
+  const seen = new Set();
+  down("KeyJ");
+  step(120, () => seen.add(h.state));
+  assert.ok(seen.has("str_atk1") && seen.has("str_atk2") && seen.has("str_atk3") && seen.has("str_atk4"), `seen: ${[...seen]}`);
+  assert.ok(dealt(e) > 0);
+
+  const h2 = fresh({ classId: "striker", dx: 42 });
+  const e2 = game.enemies[0];
+  tap("KeyK");
+  step(40);
+  assert.ok(dealt(e2) > 0);
+  assert.equal(h2.state, "idle");
+
+  const h3 = fresh({ classId: "striker", dx: 55 });
+  const e3 = game.enemies[0];
+  tap("KeyO");
+  step(120);
+  render();
+  assert.ok(dealt(e3) > 0);
+  assert.equal(h3.state, "idle");
+});
+
+test("绯影枪侠：远程子弹命中、空中射击、前后乱射与觉醒生效", () => {
+  // Distant enemy hit by normal bullet
+  const h = fresh({ classId: "ranger", dx: 155 });
+  const e = game.enemies[0];
+  tap("KeyJ");
+  step(50);
+  render();
+  assert.ok(dealt(e) > 0, "普攻子弹应命中远处敌人");
+
+  // Air shot fires bullet
+  const hAir = fresh({ classId: "ranger", dx: 130 });
+  const eAir = game.enemies[0];
+  tap("Space");
+  step(5);
+  tap("KeyJ");
+  step(50);
+  assert.ok(dealt(eAir) > 0, "跳射应命中远处敌人");
+
+  // Wild fire hits both front and back enemies
+  const hWild = fresh({ classId: "ranger", dx: 120 });
+  equip(hWild, "weapon", "wild_pistols");
+  const front = game.enemies[0];
+  const back = world.spawnEnemy({ type: "goblin", x: hWild.x - 95, z: hWild.z });
+  back.hp = back.maxHp = 9999; back.speed = 0; back.aiCd = 999;
+  game.enemies.push(back);
+  tap("KeyU");
+  step(90);
+  render();
+  assert.ok(dealt(front) > 0 && dealt(back) > 0, "双枪乱射应命中前后敌人");
+
+  // Awakening hits enemy and cleanly returns to idle
+  const hAwk = fresh({ classId: "ranger", dx: 60 });
+  const eAwk = game.enemies[0];
+  tap("KeyO");
+  step(120);
+  render();
+  assert.ok(dealt(eAwk) > 0);
+  assert.equal(hAwk.state, "idle");
+});
+
+test("三职业史诗掉落名称与渲染元数据完整", () => {
+  for (const id of ["swordsman", "striker", "ranger"]) {
+    const cls = CLASSES[id];
+    assert.ok(cls.epicName && cls.atkIcon && cls.role && cls.accent && cls.pillarPal?.length === 4, id);
+  }
+});

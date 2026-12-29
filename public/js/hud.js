@@ -5,9 +5,17 @@ import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { skillCooldown, skillCost } from "./equipment.js";
 import { level } from "./progress.js";
-import { hasProgress } from "./save.js";
+import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./save.js";
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
+
+export const CLASS_ORDER = ["swordsman", "striker", "ranger"];
+
+// Shared hitboxes for the 3-hero title screen so rendering and click/tap stay in sync
+export const TITLE_LAYOUT = {
+  cards: CLASS_ORDER.map((id, i) => ({ id, x: 14 + i * 154, y: 44, w: 144, h: 152 })),
+  startBtn: { x: 120, y: 222, w: 240, h: 28 },
+};
 
 export function renderHUD() {
   const h = game.hero;
@@ -162,7 +170,7 @@ export function renderHUD() {
   ctx.fillStyle = h.winded ? "#8a8f86" : "#5fc46a"; ctx.fillRect(8, hy + 24, Math.round(112 * (h.stamina / h.maxStamina)), 3);
 
   // 5 Skill Hotkeys (Center)
-  const slots = [{ label: "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
+  const slots = [{ label: CLASSES[h.classId]?.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
   for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
     const id = h.slots[slot], sk = SKILLS[id];
     slots.push({ label: sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color });
@@ -234,44 +242,129 @@ export function renderHUD() {
 
 export function renderOverlay() {
   if (game.mode === "title") {
-    ctx.fillStyle = "rgba(8, 6, 14, 0.58)";
+    const selectedId = currentClassId();
+    const selectedCls = CLASSES[selectedId] || CLASSES.swordsman;
+
+    ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
     ctx.fillRect(0, 0, W, H);
     ctx.textAlign = "center";
     ctx.fillStyle = "#e03c48";
-    ctx.font = "bold 10px monospace";
-    ctx.fillText("AGENT SPRITE FORGE · HI-BIT PIXEL EDITION", W / 2, 52);
+    ctx.font = "bold 8px monospace";
+    ctx.fillText("AGENT SPRITE FORGE · HI-BIT PIXEL EDITION", W / 2, 16);
 
     ctx.fillStyle = "#180a10";
-    ctx.font = "bold 26px monospace";
-    ctx.fillText("赤鬼刃客 · 暗影地下城", W / 2 + 2, 84);
+    ctx.font = "bold 17px monospace";
+    ctx.fillText("暗影地下城 · 选择你的职业", W / 2 + 1, 35);
     ctx.fillStyle = "#ffd347";
-    ctx.fillText("赤鬼刃客 · 暗影地下城", W / 2, 82);
+    ctx.fillText("暗影地下城 · 选择你的职业", W / 2, 34);
 
-    // Draw hero preview on left of title box
-    ctx.fillStyle = "rgba(18, 14, 28, 0.88)";
-    ctx.fillRect(88, 100, 304, 88);
-    ctx.strokeStyle = "#e03c48";
-    ctx.strokeRect(88.5, 100.5, 303, 87);
-    ctx.fillStyle = "#eee6fa";
-    ctx.font = "9px monospace";
-    ctx.fillText("经典 2.5D 横版地下城清版动作 · 三幕闯关 + 牛头领主 Boss 战", W / 2, 118);
+    // 3 Hero Cards
+    const frameKey = Math.floor(game.time * 4) % 2 === 0 ? "idle0" : "idle1";
+    const statLabels = [["攻", "atk"], ["速", "spd"], ["距", "rng"]];
+    for (let i = 0; i < TITLE_LAYOUT.cards.length; i++) {
+      const card = TITLE_LAYOUT.cards[i];
+      const cls = CLASSES[card.id];
+      const selected = card.id === selectedId;
+      const saved = charProgress(card.id);
+      const hasSaved = hasCharProgress(card.id);
+      const cx = card.x + card.w / 2;
+
+      ctx.fillStyle = selected ? (cls.accentBg || "rgba(42, 20, 32, 0.94)") : "rgba(16, 13, 26, 0.88)";
+      ctx.fillRect(card.x, card.y, card.w, card.h);
+      ctx.strokeStyle = selected ? "#ffd347" : "#443a5c";
+      ctx.lineWidth = selected ? 2 : 1;
+      ctx.strokeRect(card.x + 0.5, card.y + 0.5, card.w - 1, card.h - 1);
+      ctx.lineWidth = 1;
+
+      if (selected) {
+        ctx.fillStyle = cls.accent || "#e03c48";
+        ctx.fillRect(card.x + 2, card.y + 2, card.w - 4, 3);
+      }
+
+      // Slot key [1]/[2]/[3] + saved level badge
+      ctx.textAlign = "left";
+      ctx.fillStyle = selected ? "#ffd347" : "#8a80a3";
+      ctx.font = "bold 8px monospace";
+      ctx.fillText(`[${i + 1}]`, card.x + 6, card.y + 15);
+      if (hasSaved && saved) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#9fe8ff";
+        ctx.fillText(`LV.${level(saved)}`, card.x + card.w - 6, card.y + 15);
+      } else if (selected) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ffd347";
+        ctx.fillText("已选择", card.x + card.w - 6, card.y + 15);
+      }
+
+      // Ground shadow + animated Hi-bit sprite preview
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(cx, card.y + 72, 22, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const sp = IMG[cls.sprites]?.[frameKey] || IMG[cls.sprites]?.idle0;
+      if (sp) {
+        const feetY = card.y + 73;
+        const maxH = 62;
+        const sc = Math.min(1, maxH / Math.max(1, sp.h));
+        const dw = Math.round(sp.w * sc);
+        const dh = Math.round(sp.h * sc);
+        ctx.drawImage(sp.img, Math.round(cx - sp.ax * sc), Math.round(feetY - sp.ay * sc), dw, dh);
+      }
+
+      // Name & role
+      ctx.textAlign = "center";
+      ctx.fillStyle = selected ? "#ffd347" : "#f0e8fc";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText(cls.name, cx, card.y + 90);
+      ctx.fillStyle = cls.accent || "#ff8590";
+      ctx.font = "8px monospace";
+      ctx.fillText(cls.role || "", cx, card.y + 101);
+
+      // Stat bars (攻 / 速 / 距)
+      const stats = cls.stats || { atk: 4, spd: 4, rng: 4 };
+      ctx.textAlign = "left";
+      for (let s = 0; s < statLabels.length; s++) {
+        const [lbl, key] = statLabels[s];
+        const sy = card.y + 109 + s * 10;
+        ctx.fillStyle = "#b7adc9";
+        ctx.font = "7px monospace";
+        ctx.fillText(lbl, card.x + 12, sy + 6);
+        ctx.fillStyle = "#261f36";
+        ctx.fillRect(card.x + 26, sy + 1, 102, 5);
+        ctx.fillStyle = selected ? (cls.accent || "#e03c48") : "#6a5d8a";
+        ctx.fillRect(card.x + 26, sy + 1, Math.round(102 * (Math.min(5, stats[key]) / 5)), 5);
+      }
+
+      // Bottom tagline or saved souls/clears
+      ctx.textAlign = "center";
+      ctx.fillStyle = hasSaved ? "#9fe8ff" : "#9c92b3";
+      ctx.font = "7px monospace";
+      const foot = hasSaved && saved
+        ? `持有 ${saved.souls} 魂 · 通关 ${saved.clears} 次`
+        : (cls.desc || "").slice(0, 18);
+      ctx.fillText(foot, cx, card.y + 146);
+    }
+
+    // Controls summary line
+    ctx.textAlign = "center";
     ctx.fillStyle = "#b9b0cc";
     ctx.font = "8px monospace";
-    ctx.fillText("移动: WASD / 方向键 (双击或Shift冲刺)    跳跃: Space / C", W / 2, 136);
-    ctx.fillText("普攻连段: J / X    升月斩: K / Z    武器战技: U / Q", W / 2, 150);
-    ctx.fillText("遗物技能: I / E    觉醒: O / R    红蓝瓶: 1 / 2", W / 2, 164);
-    ctx.fillStyle = "#ff8590";
-    ctx.fillText("闪避: L / V    篝火互动: F    装备: B    死亡会掉魂，记得回去捡", W / 2, 179);
+    ctx.fillText("←/→ 或 1/2/3 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U/I/O技能 · F篝火 · B装备", W / 2, 212);
 
-    const pulse = 0.72 + 0.28 * Math.sin(game.time * 5.5);
+    // Start / Continue CTA button
+    const btn = TITLE_LAYOUT.startBtn;
+    const pulse = 0.78 + 0.22 * Math.sin(game.time * 5.5);
     ctx.globalAlpha = pulse;
-    ctx.fillStyle = "#d93644";
-    ctx.fillRect(156, 202, 168, 28);
+    ctx.fillStyle = selectedCls.accent || "#d93644";
+    ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
     ctx.strokeStyle = "#ffd347";
-    ctx.strokeRect(156.5, 202.5, 167, 27);
+    ctx.strokeRect(btn.x + 0.5, btn.y + 0.5, btn.w - 1, btn.h - 1);
     ctx.fillStyle = "#fff";
-    ctx.font = "bold 12px monospace";
-    ctx.fillText(hasProgress() ? "点击画面 或 按 ENTER 继续" : "点击画面 或 按 ENTER 开始", W / 2, 220);
+    ctx.font = "bold 11px monospace";
+    const cta = hasProgress()
+      ? `以「${selectedCls.name}」继续冒险 (ENTER)`
+      : `以「${selectedCls.name}」开始战斗 (ENTER)`;
+    ctx.fillText(cta, W / 2, btn.y + 18);
     ctx.globalAlpha = 1;
     ctx.textAlign = "left";
   }
@@ -334,8 +427,9 @@ export function renderOverlay() {
     ctx.fillText(`受击次数:  ${game.hitsTaken} 次 · 死亡 ${game.deaths} 次`, 114, 152);
     ctx.fillStyle = "#ffd347";
     ctx.fillText(`总得分:    ${game.score}  |  持有 ${game.progress.souls} 魂`, 114, 170);
+    const vCls = CLASSES[game.hero?.classId] || CLASSES.swordsman;
     ctx.fillStyle = "#ffcf40";
-    ctx.fillText("★ 战利品: [史诗] 赤炎魔剑", 114, 186);
+    ctx.fillText(`★ 战利品: ${vCls.epicName || "[史诗] 赤炎魔剑"} (${vCls.name})`, 114, 186);
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#d93644";

@@ -11,10 +11,10 @@ import { updateHero } from "./hero.js";
 import { tickBuffers } from "./input.js";
 import { FIRST_BONFIRE } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
-import { writeSave } from "./save.js";
+import { currentClassId, switchClass, writeSave } from "./save.js";
 import { game } from "./state.js";
 
-export function createHero(classId = "swordsman") {
+export function createHero(classId = currentClassId()) {
   const cls = CLASSES[classId];
   const p = game.progress;
   const h = {
@@ -162,6 +162,32 @@ function arriveAtBonfire(key) {
   refill(game.hero);
 }
 
+// Switch active playable class (persisting each hero's independent progress)
+export function selectClass(classId) {
+  if (!switchClass(classId)) return false;
+  if (game.mode === "title") {
+    game.hero = createHero(classId);
+    game.hero.x = 76;
+    game.hero.z = 212;
+  }
+  return true;
+}
+
+export function openCharacterSelect() {
+  game.mode = "title";
+  game.hero = createHero(currentClassId());
+  game.roomIdx = 0;
+  game.camX = 0;
+  game.enemies = [];
+  game.projectiles = [];
+  game.allies = [];
+  game.slashes = [];
+  game.shocks = [];
+  game.impacts = [];
+  game.ghosts = [];
+  game.pillars = [];
+}
+
 // (Re)enters the world at the last bonfire: from the title, after dying, and after a clear
 export function startRun() {
   const p = game.progress;
@@ -226,9 +252,10 @@ function updateWorldEffects(dt) {
     const p = game.pillars[i];
     if (p.delay > 0) { p.delay -= dt; continue; }
     if (p.age === 0) {
+      const pPal = CLASSES[h.classId]?.pillarPal;
       sfx.hit(true);
       addShake(4.5);
-      burstParticles(p.x, p.z, 14, 16, "#ff3c5c", 130, 220);
+      burstParticles(p.x, p.z, 14, 16, pPal ? pPal[2] : "#ff3c5c", 130, 220);
     }
     p.age += dt;
     if (p.age <= 0.25) {
@@ -312,10 +339,11 @@ function updateWorldEffects(dt) {
         addPopup(pk.x, pk.z - 40, `取回 ${pk.value} 魂`, "#9fe8ff", 1.2);
         writeSave();
       } else if (pk.kind === "epic") {
+        const epicName = CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑";
         game.epicCollected = true;
         game.score += 10000;
         sfx.epicBeam();
-        addPopup(pk.x, pk.z - 40, "获得 [史诗] 赤炎魔剑!", "#ffd347", 1.3);
+        addPopup(pk.x, pk.z - 40, `获得 ${epicName}!`, "#ffd347", 1.3);
         game.mode = "victory";
         game.overlayAt = game.time;
         game.progress.clears += 1;

@@ -34,6 +34,63 @@ export const ATTACKS = {
     hits: [{ from: 0.12, to: 0.24, reach: 70, zTol: 30, mult: 1.62, kbX: 155, launch: 175, heavy: true, hitStop: 0.105, shake: 6, mpGain: 8 }],
     cancelAt: 0.22, recoverAt: 0.28, end: 0.36,
   },
+
+  // ---- 雷鸣拳皇 4段极速连拳
+  str_atk1: {
+    sprite: "atk1", lunge: 62, drag: 0.02,
+    start: [["sfx", "punch", 1.1], ["slash", "thunderAtk"]],
+    hits: [{ from: 0.03, to: 0.12, reach: 48, zTol: 28, mult: 0.88, kbX: 36, juggleLift: 165, hitStop: 0.038, mpGain: 5 }],
+    cancelAt: 0.08, chain: true, recoverAt: 0.13, end: 0.18,
+  },
+  str_atk2: {
+    sprite: "atk2", lunge: 72, drag: 0.02,
+    start: [["sfx", "punch", 1.24], ["slash", "thunderKick"]],
+    hits: [{ from: 0.04, to: 0.13, reach: 50, zTol: 28, mult: 0.98, kbX: 40, juggleLift: 175, hitStop: 0.042, mpGain: 5 }],
+    cancelAt: 0.09, chain: true, recoverAt: 0.15, end: 0.20,
+  },
+  str_atk3: {
+    sprite: "windup", lunge: 80, drag: 0.02,
+    start: [["sfx", "punch", 0.95], ["slash", "thunderKick"]],
+    hits: [{ from: 0.04, to: 0.15, reach: 58, zTol: 28, mult: 1.15, kbX: 52, juggleLift: 180, hitStop: 0.048, mpGain: 6 }],
+    cancelAt: 0.11, chain: true, recoverAt: 0.17, end: 0.23,
+  },
+  str_atk4: {
+    sprite: "slam", lunge: 102, drag: 0.03,
+    start: [["sfx", "slam"], ["slash", "thunderAtk"], ["shock", 36, 48], ["burst", 36, 24, 16, "#5cc8ff", 140, 220]],
+    hits: [{ from: 0.04, to: 0.18, reach: 64, zTol: 30, mult: 1.56, kbX: 165, launch: 185, heavy: true, hitStop: 0.09, shake: 5.5, mpGain: 8 }],
+    cancelAt: 0.16, recoverAt: 0.22, end: 0.30,
+  },
+
+  // ---- 绯影枪侠 双枪连射 + 帅气回旋踢
+  rng_atk1: {
+    sprite: "atk1", lunge: -16, drag: 0.03,
+    start: [
+      ["sfx", "gunshot", false],
+      ["burst", 26, 34, 6, "#ffd347", 85, 90],
+      ["projectile", "bullet", { mult: 0.96, kbX: 44, juggleLift: 155, hitStop: 0.03, mpGain: 5 }],
+    ],
+    hits: [{ from: 0.02, to: 0.10, reach: 40, zTol: 26, mult: 0.85, kbX: 50, hitStop: 0.035, mpGain: 4 }],
+    cancelAt: 0.10, chain: true, recoverAt: 0.15, end: 0.21,
+  },
+  rng_atk2: {
+    sprite: "atk2", lunge: -20, drag: 0.03,
+    start: [
+      ["sfx", "gunshot", false],
+      ["burst", 28, 34, 8, "#ffd347", 95, 90],
+      ["projectile", "bullet", { mult: 0.86, kbX: 44, juggleLift: 160, hitStop: 0.03, mpGain: 4 }],
+    ],
+    events: [{ at: 0.06, fx: [
+      ["sfx", "gunshot", false],
+      ["projectile", "bullet", { mult: 0.86, kbX: 48, juggleLift: 160, hitStop: 0.03, mpGain: 3 }],
+    ] }],
+    cancelAt: 0.13, chain: true, recoverAt: 0.18, end: 0.24,
+  },
+  rng_atk3: {
+    sprite: "windup", lunge: 58, drag: 0.03,
+    start: [["sfx", "punch", 1.2], ["slash", "rangerKick"]],
+    hits: [{ from: 0.04, to: 0.18, reach: 60, zTol: 30, mult: 1.32, kbX: 165, launch: 165, heavy: true, hitStop: 0.065, shake: 4.5, mpGain: 7 }],
+    cancelAt: 0.16, recoverAt: 0.22, end: 0.29,
+  },
 };
 
 export const SKILLS = {
@@ -93,6 +150,126 @@ export const SKILLS = {
       { at: 0.42, fx: [["sfx", "slam"], ["slash", "upper"], ["shake", 5], ["projectile", "fireWave", { mult: 1.3, kbX: 150, launch: 170, heavy: true, hitStop: 0.06, status: { burn: 3 } }]] },
     ],
     end: 0.62,
+  },
+
+  // ---- 雷鸣拳皇 专属技能
+  str_upper: {
+    name: "升龙勾拳", short: "升龙", icon: "升", desc: "爆发腾空勾拳，超高挑空接浮空连打", cd: 1.5, mp: 7, color: "#ffd347",
+    sprite: "upper", drag: 0.04,
+    start: [["push", 90], ["leap", 155], ["sfx", "launch"], ["slash", "thunderKick"]],
+    hits: [{ from: 0.04, to: 0.18, reach: 56, zTol: 28, mult: 1.25, kbX: 48, launch: 265, hitStop: 0.065, shake: 4 }],
+    jumpCancelAt: 0.16, cancelAt: 0.19, end: 0.30,
+  },
+  str_inch: {
+    name: "崩雷寸拳", short: "寸拳", icon: "寸", desc: "霸体瞬步寸拳重击，可破霸体并震飞", cd: 4.0, mp: 16, color: "#4aa3ff",
+    sprite: "slam", armor: true, ghosts: true, drag: 0.015,
+    start: [["push", 230], ["sfx", "punch", 0.8], ["popup", 62, "崩雷寸拳!", "#66d9ff", 1.1]],
+    events: [{ at: 0.09, fx: [
+      ["sfx", "slam"], ["shake", 8.5], ["slash", "thunderAtk"], ["shock", 38, 76],
+      ["burst", 38, 24, 24, "#5cc8ff", 170, 180], ["burst", 38, 24, 16, "#ffd347", 145, 160],
+    ] }],
+    hits: [{ from: 0.09, to: 0.22, reach: 96, back: 18, zTol: 36, mult: 2.35, kbX: 195, launch: 215, heavy: true, breakArmor: true, hitStop: 0.125, shake: 8.5 }],
+    end: 0.42,
+  },
+  str_kick: {
+    name: "旋风飞踢", short: "飞踢", icon: "踢", desc: "霸体腾空飞踢穿怪，多段连击击飞", cd: 4.8, mp: 18, color: "#5ef2c8",
+    sprite: "dash", armor: true, ghosts: true, drag: 0.02,
+    dash: { until: 0.42, speed: 275, steerZ: 50, trail: { chance: 0.65, fx: ["burst", -10, 24, 2, "#5cc8ff", 55, 80] } },
+    start: [["sfx", "punch", 1.2], ["slash", "thunderKick"], ["popup", 62, "旋风飞踢!", "#7ef7d6", 1.05]],
+    events: [
+      { at: 0.14, fx: [["rehit"], ["turn"], ["sfx", "punch", 1.3], ["slash", "thunderAtk"]] },
+      { at: 0.28, fx: [["rehit"], ["turn"], ["sfx", "slam"], ["slash", "thunderKick"]] },
+    ],
+    hits: [
+      { from: 0, to: 0.42, reach: 60, back: 16, zTol: 28, mult: 0.95, kbX: 75, hitStop: 0.032 },
+      { from: 0.28, to: 0.42, reach: 62, back: 16, zTol: 28, mult: 1.4, kbX: 145, launch: 195, heavy: true, hitStop: 0.075 },
+    ],
+    end: 0.50,
+  },
+  str_bolt: {
+    name: "雷光波动拳", short: "雷波", icon: "波", desc: "连续轰出三道贯穿雷电冲击波并减速", cd: 5.5, mp: 20, color: "#5cc8ff",
+    sprite: { cycle: ["atk1", "slam"], every: 0.07 }, armor: true, drag: 0.02,
+    start: [["popup", 62, "雷光波动拳!", "#80e0ff", 1.1]],
+    events: [
+      { at: 0.10, fx: [["sfx", "punch", 1.0], ["slash", "thunderAtk"], ["projectile", "thunderWave", { mult: 0.92, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
+      { at: 0.24, fx: [["sfx", "punch", 1.1], ["slash", "thunderAtk"], ["projectile", "thunderWave", { mult: 0.92, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
+      { at: 0.38, fx: [["sfx", "slam"], ["slash", "thunderKick"], ["shake", 5], ["projectile", "thunderWave", { mult: 1.35, kbX: 150, launch: 175, heavy: true, hitStop: 0.06, status: { slow: 3 } }]] },
+    ],
+    end: 0.58,
+  },
+  str_awaken: {
+    name: "雷鸣极意", short: "雷极", icon: "雷", desc: "钴蓝雷霆光柱连环轰击前方战区", cd: 11.5, mp: 34, color: "#ffcf40",
+    sprite: { first: "windup", until: 0.18, then: "upper" }, armor: true, invuln: 0.85, drag: 0,
+    start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["popup", 68, "雷鸣极意!!", "#7ce2ff", 1.3]],
+    chargeUntil: 0.18,
+    events: [{ at: 0.18, fx: [["sfx", "slam"], ["shake", 10], ["flash", 0.2], ["pillars"]] }],
+    end: 0.70,
+  },
+
+  // ---- 绯影枪侠 专属技能
+  rng_slide: {
+    name: "滑铲浮空", short: "滑铲", icon: "铲", desc: "贴地高速滑铲，将沿途敌人全部踢飞浮空", cd: 2.0, mp: 8, color: "#ff9b42",
+    sprite: "upper", ghosts: true, drag: 0.18, steerZ: 35,
+    start: [["push", 245], ["sfx", "swing", 1.35], ["burst", -8, 3, 10, "#ff9b42", 75, 180]],
+    hits: [{ from: 0.03, to: 0.24, reach: 56, back: 12, zTol: 28, mult: 1.2, kbX: 68, launch: 240, hitStop: 0.05, shake: 3.5 }],
+    jumpCancelAt: 0.20, cancelAt: 0.22, end: 0.32,
+  },
+  rng_pierce: {
+    name: "穿甲连射", short: "穿甲", icon: "穿", desc: "跪姿连发三枚高伤贯穿穿甲弹，击穿整条直线", cd: 4.2, mp: 16, color: "#ffd347",
+    sprite: "slam", armor: true, drag: 0.04,
+    start: [["push", -32], ["popup", 62, "穿甲连射!", "#ffd347", 1.1]],
+    events: [
+      { at: 0.06, fx: [["sfx", "gunshot", true], ["shake", 3], ["burst", 30, 30, 10, "#ffd347", 110, 90], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
+      { at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 3], ["burst", 30, 30, 10, "#ffd347", 110, 90], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
+      { at: 0.30, fx: [["sfx", "gunshot", true], ["shake", 5], ["burst", 30, 30, 14, "#ff5e6c", 130, 90], ["projectile", "pierceBullet", { mult: 1.55, kbX: 140, launch: 165, heavy: true, breakArmor: true, hitStop: 0.06 }]] },
+    ],
+    end: 0.44,
+  },
+  rng_wild: {
+    name: "移动乱射", short: "乱射", icon: "乱", desc: "霸体高速滑步同时向前后双侧倾泻弹雨", cd: 5.2, mp: 20, color: "#ff5e8a",
+    sprite: "dash", armor: true, ghosts: true, drag: 0.02,
+    dash: { until: 0.54, speed: 178, steerZ: 60, trail: { chance: 0.5, fx: ["burst", 0, 26, 2, "#ff5e8a", 60, 80] } },
+    start: [["popup", 62, "移动乱射!", "#ff80aa", 1.05]],
+    events: [0.04, 0.14, 0.24, 0.34, 0.44].map((at) => ({
+      at,
+      fx: [
+        ["sfx", "gunshot", false],
+        ["projectile", "bullet", { mult: 0.82, kbX: 48, hitStop: 0.02 }],
+        ["backProjectile", "bullet", { mult: 0.72, kbX: 48, hitStop: 0.02 }],
+      ],
+    })),
+    end: 0.60,
+  },
+  rng_fan: {
+    name: "炽炎弹幕", short: "炎弹", icon: "炎", desc: "连发灼烧穿甲弹幕，引燃沿途全部敌人", cd: 5.6, mp: 20, color: "#ff8c2e",
+    sprite: { cycle: ["atk2", "slam"], every: 0.08 }, armor: true, drag: 0.03,
+    start: [["popup", 62, "炽炎弹幕!", "#ffb35c", 1.1]],
+    events: [0.06, 0.16, 0.26, 0.36].map((at, idx) => ({
+      at,
+      fx: [
+        ["sfx", "gunshot", idx === 3],
+        ["shake", idx === 3 ? 5 : 2],
+        ["burst", 28, 30, 8, "#ff8c2e", 110, 90],
+        ["projectile", "fireBullet", { mult: idx === 3 ? 1.45 : 0.98, kbX: idx === 3 ? 140 : 60, launch: idx === 3 ? 155 : 0, heavy: idx === 3, hitStop: idx === 3 ? 0.05 : 0.025, status: { burn: 3 } }],
+      ],
+    })),
+    end: 0.52,
+  },
+  rng_awaken: {
+    name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌 360° 双枪弹雨风暴横扫全场", cd: 12.0, mp: 35, color: "#d66bff",
+    sprite: "dash", armor: true, invuln: 0.92, drag: 0,
+    start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["popup", 68, "绯红死亡左轮!!", "#ff80ff", 1.3]],
+    events: [0.14, 0.24, 0.34, 0.44, 0.54, 0.64].map((at, idx) => ({
+      at,
+      fx: [
+        ["sfx", "gunshot", true],
+        ["shake", 4],
+        ["burst", 0, 30, 10, "#ffd347", 140, 100],
+        ["projectile", "pierceBullet", { mult: 1.15, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
+        ["backProjectile", "pierceBullet", { mult: 1.05, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
+      ],
+    })),
+    end: 0.82,
   },
 
   // ---- relic skills

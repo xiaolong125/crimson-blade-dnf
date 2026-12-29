@@ -1,12 +1,55 @@
 import { sfx } from "./audio.js";
+import { H, W } from "./config.js";
+import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
 import { skillCost } from "./equipment.js";
+import { CLASS_ORDER, TITLE_LAYOUT } from "./hud.js";
 import { handleMenuKey, openMenu } from "./menu.js";
+import { currentClassId } from "./save.js";
 import { canvas } from "./screen.js";
 import { game } from "./state.js";
-import { continueFromOverlay } from "./world.js";
+import { continueFromOverlay, selectClass } from "./world.js";
 
 const isOverlay = () => ["title", "victory", "gameover"].includes(game.mode);
+export const isRotatedLandscape = () => document.body.classList.contains("rotated-landscape");
+
+function canvasPointFromClient(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const rw = rect.width || 1, rh = rect.height || 1;
+  if (isRotatedLandscape()) {
+    const right = rect.right ?? (rect.left + rw);
+    return {
+      x: ((clientY - rect.top) / rh) * W,
+      y: ((right - clientX) / rw) * H,
+    };
+  }
+  return {
+    x: ((clientX - rect.left) / rw) * W,
+    y: ((clientY - rect.top) / rh) * H,
+  };
+}
+
+function handleCanvasTap(clientX, clientY) {
+  if (game.mode === "title") {
+    if (typeof clientX === "number" && typeof clientY === "number") {
+      const pt = canvasPointFromClient(clientX, clientY);
+      for (const card of TITLE_LAYOUT.cards) {
+        if (pt.x >= card.x && pt.x <= card.x + card.w && pt.y >= card.y && pt.y <= card.y + card.h) {
+          if (card.id !== currentClassId()) {
+            selectClass(card.id);
+            sfx.coin();
+            return;
+          }
+          continueFromOverlay();
+          return;
+        }
+      }
+    }
+    continueFromOverlay();
+    return;
+  }
+  if (isOverlay()) continueFromOverlay();
+}
 
 export const keys = {};
 
@@ -59,6 +102,28 @@ window.addEventListener("keydown", (e) => {
     }
     return;
   }
+  if (game.mode === "title" && !e.repeat) {
+    const idx = CLASS_ORDER.indexOf(currentClassId());
+    if (e.code === "ArrowLeft" || e.code === "KeyA") {
+      selectClass(CLASS_ORDER[(idx - 1 + CLASS_ORDER.length) % CLASS_ORDER.length]);
+      sfx.coin();
+      return;
+    }
+    if (e.code === "ArrowRight" || e.code === "KeyD") {
+      selectClass(CLASS_ORDER[(idx + 1) % CLASS_ORDER.length]);
+      sfx.coin();
+      return;
+    }
+    if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+      const pick = CLASS_ORDER[Number(e.code.slice(-1)) - 1];
+      if (pick) { selectClass(pick); sfx.coin(); }
+      return;
+    }
+    if (e.code === "Enter" || e.code === "Space" || e.code === "KeyJ") {
+      continueFromOverlay();
+      return;
+    }
+  }
   if (e.code === "Enter" && !e.repeat) {
     if (isOverlay()) { continueFromOverlay(); return; }
   }
@@ -93,16 +158,17 @@ export function releaseInput() {
 }
 window.addEventListener("blur", releaseInput);
 
-canvas.addEventListener("mousedown", () => {
+canvas.addEventListener("mousedown", (e) => {
   sfx.unlock();
-  if (isOverlay()) continueFromOverlay();
+  handleCanvasTap(e?.clientX, e?.clientY);
 });
 
 canvas.addEventListener("touchstart", (e) => {
   e.preventDefault();
   sfx.unlock();
   enableTouchUI();
-  if (isOverlay()) continueFromOverlay();
+  const t = e.changedTouches?.[0];
+  handleCanvasTap(t?.clientX, t?.clientY);
 }, { passive: false });
 
 function enableTouchUI() {
@@ -131,8 +197,10 @@ function updateJoyFromPoint(clientX, clientY) {
   const rect = joyBase.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
-  const dx = clientX - cx;
-  const dy = clientY - cy;
+  const rawDx = clientX - cx;
+  const rawDy = clientY - cy;
+  const dx = isRotatedLandscape() ? rawDy : rawDx;
+  const dy = isRotatedLandscape() ? -rawDx : rawDy;
   const dist = Math.hypot(dx, dy);
   const clamped = Math.min(JOY_MAX, dist);
   const ang = Math.atan2(dy, dx);
@@ -151,7 +219,7 @@ function updateJoyFromPoint(clientX, clientY) {
   joyBase.classList.toggle("sprint", touchStick.sprint);
 }
 
-function resetJoy() {
+export function resetJoy() {
   touchStick.active = false;
   touchStick.id = null;
   touchStick.ix = 0; touchStick.iz = 0; touchStick.sprint = false;
@@ -224,8 +292,11 @@ document.querySelectorAll("#touch-ui .tbtn").forEach((btn) => {
 });
 
 export function syncTouchUI() {
+  document.body.classList.toggle("in-play", game.mode === "play");
   if (!game.hero || !document.body.classList.contains("touch-on")) return;
   const h = game.hero;
+  const atkBtn = document.getElementById("tb-atk");
+  if (atkBtn) atkBtn.textContent = CLASSES[h.classId]?.atkIcon || "斩";
   document.getElementById("tb-hp").textContent = `红瓶x${h.hpPots}`;
   document.getElementById("tb-mp").textContent = `蓝瓶x${h.mpPots}`;
   document.getElementById("tb-hp").classList.toggle("disabled", h.hpPots <= 0);
@@ -255,5 +326,10 @@ export function tickBuffers(dt) {
 }
 
 export function updateMuteBtn() {
-  document.getElementById("btn-mute").textContent = sfx.muted ? "🔇 静音" : "🔊 音效";
+  const txt = sfx.muted ? "🔇 静音" : "🔊 音效";
+  const shortTxt = sfx.muted ? "🔇" : "🔊";
+  const btn = document.getElementById("btn-mute");
+  if (btn) btn.textContent = txt;
+  const fsBtn = document.getElementById("fs-mute");
+  if (fsBtn) fsBtn.textContent = shortTxt;
 }

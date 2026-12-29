@@ -53,6 +53,22 @@ export function writeSave() {
   }
 }
 
+export const currentClassId = () => save?.current || "swordsman";
+export const charProgress = (classId) => save?.chars?.[classId] || null;
+export const hasCharProgress = (classId) => {
+  const p = charProgress(classId);
+  return !!p && (p.souls > 0 || p.clears > 0 || p.visited.length > 1 || Object.values(p.levels).some((n) => n > 0));
+};
+
+export function switchClass(classId) {
+  if (!save || !Object.hasOwn(CLASSES, classId)) return false;
+  if (!save.chars[classId]) save.chars[classId] = newProgress(classId);
+  save.current = classId;
+  use(save);
+  writeSave();
+  return true;
+}
+
 export const hasProgress = () => {
   const p = game.progress;
   return p.souls > 0 || p.clears > 0 || p.visited.length > 1 || Object.values(p.levels).some((n) => n > 0);

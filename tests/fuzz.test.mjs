@@ -4,6 +4,7 @@ import { EQUIP_SLOTS } from "../public/js/data/items.js";
 import { ACTIONS } from "../public/js/data/skills.js";
 import { ROOMS } from "../public/js/data/rooms.js";
 import { equip } from "../public/js/equipment.js";
+import { canEquip } from "../public/js/progress.js";
 import { down, fresh, game, render, step, up, world } from "./harness.mjs";
 
 test("每个动作都能自行结束回到待机", async () => {
@@ -28,7 +29,7 @@ test("随机输入 5 分钟、随机换装：不报错、无非法数值、列�
     if (i % 2400 === 2399) { world.startRun(); world.loadRoom(Math.floor(i / 2400) % ROOMS.length); }
     if (i % 120 === 0) {
       const slots = Object.keys(EQUIP_SLOTS), slot = slots[Math.floor(rnd() * slots.length)];
-      const ids = Object.keys(EQUIP_SLOTS[slot].items);
+      const ids = Object.keys(EQUIP_SLOTS[slot].items).filter((id) => canEquip(game.hero.classId, slot, id));
       equip(game.hero, slot, ids[Math.floor(rnd() * ids.length)]);
       game.hero.mp = game.hero.maxMp;
     }
@@ -42,4 +43,28 @@ test("随机输入 5 分钟、随机换装：不报错、无非法数值、列�
     assert.ok(game.hero.stamina >= 0 && game.hero.stamina <= game.hero.maxStamina && Number.isInteger(game.progress.souls), `progress @${i}`);
   }
   assert.ok(modes.has("gameover"), "长跑应当包含死亡流程");
+});
+
+test("雷鸣拳皇与绯影枪侠随机输入压力测试：不报错、无非法数值、无泄漏", () => {
+  const K = ["KeyJ", "KeyK", "KeyU", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1", "KeyL"];
+  for (const classId of ["striker", "ranger"]) {
+    let s = classId === "striker" ? 131 : 277;
+    const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    fresh({ classId });
+    for (let i = 0; i < 4500; i++) {
+      if (rnd() < 0.32) { const k = K[Math.floor(rnd() * K.length)]; (rnd() < 0.5 ? down : up)(k); }
+      if (i % 1500 === 1499) { world.startRun(); world.loadRoom(Math.floor(i / 1500) % ROOMS.length); }
+      if (i % 120 === 0) {
+        const slots = Object.keys(EQUIP_SLOTS), slot = slots[Math.floor(rnd() * slots.length)];
+        const ids = Object.keys(EQUIP_SLOTS[slot].items).filter((id) => canEquip(classId, slot, id));
+        equip(game.hero, slot, ids[Math.floor(rnd() * ids.length)]);
+        game.hero.mp = game.hero.maxMp;
+      }
+      game.hero.hp = Math.max(game.hero.hp, 70);
+      step(1);
+      if (i % 5 === 0) render();
+      for (const k of ["x", "z", "h", "vx", "vh", "hp", "mp"]) assert.ok(Number.isFinite(game.hero[k]), `${classId}:${k}@${i}`);
+      assert.ok(game.particles.length < 600 && game.slashes.length < 60 && game.projectiles.length < 28 && game.allies.length < 2, `${classId} leak @${i}`);
+    }
+  }
 });

@@ -299,13 +299,14 @@ function renderSoulPile(sx, sy) {
 }
 
 function renderPillars() {
+  const pal = CLASSES[game.hero?.classId]?.pillarPal || ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"];
   for (const p of game.pillars) {
     const sx = Math.round(p.x - game.camX);
     const sy = Math.round(p.z);
     ctx.save();
     if (p.delay > 0) {
       ctx.globalAlpha = 0.5;
-      ctx.fillStyle = "#ff2e5c";
+      ctx.fillStyle = pal[1];
       ctx.beginPath(); ctx.ellipse(sx, sy, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       continue;
@@ -315,8 +316,7 @@ function renderPillars() {
     const base = 40 * (t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65);
     const seed = Math.floor(game.time * 30);
     ctx.globalAlpha = Math.min(1, (1 - t) * 1.8);
-    // Flickering tapered blade: dark rim, crimson body, white-hot core
-    for (const [col, m] of [["#7a0c34", 1], ["#ff2e5c", 0.72], ["#ff9ab4", 0.42], ["#fff5e6", 0.2]]) {
+    for (const [col, m] of [[pal[0], 1], [pal[1], 0.72], [pal[2], 0.42], [pal[3], 0.2]]) {
       ctx.fillStyle = col;
       for (let y = 0; y < height; y += 4) {
         const taper = 1 - Math.pow(y / height, 2.4);
@@ -327,10 +327,10 @@ function renderPillars() {
     }
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = (1 - t) * 0.3;
-    ctx.fillStyle = "#ff2e5c";
+    ctx.fillStyle = pal[1];
     ctx.beginPath(); ctx.ellipse(sx, sy, 34 + t * 22, 12 + t * 8, 0, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1 - t;
-    ctx.strokeStyle = "#ff80aa"; ctx.lineWidth = 2;
+    ctx.strokeStyle = pal[2]; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(sx, sy, 22 + t * 26, 8 + t * 9, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }

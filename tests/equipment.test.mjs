@@ -23,7 +23,7 @@ function average(setup, key, frames, n = 60) {
 test("换武器和遗物，U / I 立刻变成对应技能", () => {
   for (const [slot, key, items] of [["weapon", "KeyU", WEAPONS], ["relic", "KeyI", RELICS]]) {
     for (const id in items) {
-      const h = fresh(); wear(h, { [slot]: id }); tap(key); step(1);
+      const h = fresh({ classId: items[id].classId || "swordsman" }); wear(h, { [slot]: id }); tap(key); step(1);
       assert.equal(h.state, items[id].skill, id);
     }
   }
@@ -33,7 +33,7 @@ test("所有技能都会结束，进攻类技能都能打到人", () => {
   const support = new Set(["blood_oath", "stone_skin"]);
   for (const [slot, key, items] of [["weapon", "KeyU", WEAPONS], ["relic", "KeyI", RELICS]]) {
     for (const id in items) {
-      const h = fresh(); wear(h, { [slot]: id }); const e = dummy(52);
+      const h = fresh({ classId: items[id].classId || "swordsman" }); wear(h, { [slot]: id }); const e = dummy(52);
       const mp = h.mp; tap(key); step(1); assert.ok(h.mp < mp);
       step(150); render();
       assert.equal(h.state, "idle", id);

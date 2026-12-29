@@ -31,7 +31,8 @@ const EFFECTS = {
   rehit: (h) => h.hitIds.clear(),
   turn: (h, ix) => { if (ix !== 0) { h.facing = ix; h.vx = Math.abs(h.vx) * ix; } },
   pillars: (h) => spawnPillars(h.pillars),
-  projectile: (h, kind, opts) => spawnProjectile(kind, opts),
+  projectile: (h, kind, opts) => spawnProjectile(kind, opts, 1),
+  backProjectile: (h, kind, opts) => spawnProjectile(kind, opts, -1),
   eruption: (h, dx, opts) => {
     const x = h.x + h.facing * dx;
     spawnShock(x, h.z, 46);
@@ -340,8 +341,15 @@ export function updateHero(dt) {
       h.state = "air_atk";
       h.stateTime = 0;
       h.hitIds.clear();
-      sfx.swing(1.18);
-      spawnSlash(h, cls.air.slashes[h.airSwings - 1]);
+      if (cls.air.projectile) {
+        sfx.gunshot(false);
+        h.vh = Math.min(h.vh, -85);
+        spawnProjectile(cls.air.projectile.kind, cls.air.projectile.opts, 1);
+        burstParticles(h.x + h.facing * 22, h.z, h.h + 28, 6, "#ffd347", 80, 90);
+      } else {
+        sfx.swing(1.18);
+        spawnSlash(h, cls.air.slashes[h.airSwings - 1]);
+      }
     }
     if (h.state === "air_atk" && h.stateTime >= cls.air.hit.from && h.stateTime <= cls.air.hit.to) {
       const hit = applyHeroHitbox(cls.air.hit);

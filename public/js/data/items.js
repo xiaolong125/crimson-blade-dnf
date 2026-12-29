@@ -7,9 +7,18 @@ export const RARITY = {
 };
 
 export const WEAPONS = {
+  // 赤鬼刃客
   rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, skill: "slam", desc: "攻守均衡的旧剑" },
   gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, skill: "dash3", desc: "攻击略低，换来高速突进" },
   crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, skill: "fire_wave", extraPillars: 2, desc: "觉醒额外召出 2 根剑柱" },
+  // 雷鸣拳皇
+  brass_gauntlets: { name: "黄铜重拳套", rarity: "common", classId: "striker", atk: 0, skill: "str_inch", desc: "刚猛破防的霸体寸拳" },
+  cyclone_greaves: { name: "疾风战胫", rarity: "rare", classId: "striker", atk: -1, skill: "str_kick", desc: "高速腾空连环飞踢穿怪" },
+  thunder_gloves: { name: "雷帝破极拳套", rarity: "epic", classId: "striker", atk: 5, skill: "str_bolt", extraPillars: 2, desc: "觉醒额外召出 2 道雷柱" },
+  // 绯影枪侠
+  twin_revolvers: { name: "银管双轮", rarity: "common", classId: "ranger", atk: 0, skill: "rng_pierce", desc: "跪姿三连高伤穿甲狙击" },
+  wild_pistols: { name: "绯影连发枪", rarity: "rare", classId: "ranger", atk: -1, skill: "rng_wild", desc: "霸体移动同时前后倾泻弹幕" },
+  crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_fan", extraPillars: 2, desc: "炽炎灼烧弹幕，觉醒更猛烈" },
 };
 
 export const RELICS = {

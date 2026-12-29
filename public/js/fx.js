@@ -1,4 +1,5 @@
 import { sfx } from "./audio.js";
+import { CLASSES } from "./data/classes.js";
 import { game } from "./state.js";
 
 export function addShake(amount) {
@@ -78,7 +79,7 @@ export function spawnPickup(kind, x, z, value = 0) {
     vh: -150 - Math.random() * 60,
     value,
     age: 0,
-    label: kind === "epic" ? "[史诗] 赤炎魔剑" : null,
+    label: kind === "epic" ? (CLASSES[game.hero?.classId]?.epicName || "[史诗] 赤炎魔剑") : null,
   };
   game.pickups.push(p);
   if (kind === "epic") {
