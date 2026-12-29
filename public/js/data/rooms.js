@@ -4,14 +4,17 @@
 // `weather` is an effect from WEATHER in scenery.js that fills the air: snow or embers.
 export const ROOMS = [
   {
-    key: "camp", label: "营", title: "营地", safe: true,
+    key: "camp", label: "营", title: "营地", safe: true, area: 1,
+    leftPortal: "frost_camp", leftLabel: "← 寒霜古墓",
     name: "余烬营地",
     sub: "在篝火旁按 F 休息、升级和更换装备",
     width: 480,
     tint: "rgba(70, 34, 10, 0.20)",
     torchColor: ["#ff7a24", "#ffc84a", "#fff4b8"],
     bonfire: { x: 236, z: 206 },
-    props: [],
+    props: [
+      { kind: "dummy", x: 356, z: 212 },
+    ],
     waves: [],
   },
   {
@@ -69,34 +72,6 @@ export const ROOMS = [
     ],
   },
   {
-    key: "crypt", label: "3", title: "STAGE 1-3",
-    name: "冰封墓穴",
-    sub: "STAGE 1-3 · FROZEN CRYPT",
-    width: 760,
-    plate: "crypt", weather: "snow",
-    tint: null,
-    torchColor: ["#1fa6c8", "#6fe6f2", "#eaffff"],
-    props: [
-      { kind: "barrel", x: 200, z: 182 },
-      { kind: "crate", x: 455, z: 236 },
-      { kind: "barrel", x: 620, z: 184 },
-    ],
-    waves: [
-      [
-        { type: "skeleton", x: 380, z: 188 },
-        { type: "skeleton", x: 440, z: 234 },
-        { type: "goblin", x: 480, z: 208 },
-        { type: "goblin", x: 530, z: 192 },
-      ],
-      [
-        { type: "skeleton", x: 660, z: 210, elite: true },
-        { type: "skeleton", x: 700, z: 186 },
-        { type: "skeleton", x: 260, z: 230 },
-        { type: "goblin", x: 620, z: 236 },
-      ],
-    ],
-  },
-  {
     key: "altar", label: "祭", title: "祭坛", safe: true,
     name: "无光祭坛",
     sub: "前方是领主的殿堂",
@@ -104,13 +79,15 @@ export const ROOMS = [
     tint: "rgba(18, 34, 86, 0.30)",
     torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
     bonfire: { x: 236, z: 206 },
-    props: [],
+    props: [
+      { kind: "dummy", x: 356, z: 212 },
+    ],
     waves: [],
   },
   {
-    key: "throne", label: "B", title: "STAGE 1-4", boss: true,
+    key: "throne", label: "B", title: "STAGE 1-3", boss: true,
     name: "深渊领主殿",
-    sub: "STAGE 1-4 · OBSIDIAN THRONE",
+    sub: "STAGE 1-3 · OBSIDIAN THRONE",
     width: 560,
     tint: "rgba(92, 12, 22, 0.22)", weather: "embers",
     torchColor: ["#e62e3d", "#ff8c38", "#fff0a8"],
@@ -121,6 +98,163 @@ export const ROOMS = [
     waves: [
       [
         { type: "boss", x: 425, z: 210 },
+      ],
+    ],
+  },
+
+  // ========================
+  // AREA 2: 寒霜古墓 (FROST CRYPT)
+  // ========================
+  {
+    key: "frost_camp", label: "霜", title: "前哨", safe: true, area: 2, plate: "frost_plate", weather: "snow",
+    leftPortal: "camp", leftLabel: "← 余烬营地",
+    name: "极寒前哨",
+    sub: "第二区域 · 寒霜古墓（左回营地 · 右入冰封长廊）",
+    width: 480,
+    tint: "rgba(10, 28, 62, 0.16)",
+    torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
+    bonfire: { x: 236, z: 206 },
+    props: [
+      { kind: "dummy", x: 356, z: 212 },
+    ],
+    waves: [],
+  },
+  {
+    key: "frost_hall", label: "1", title: "STAGE 2-1", area: 2, plate: "frost_plate", weather: "snow",
+    name: "冰封长廊",
+    sub: "STAGE 2-1 · FROZEN GALLERY",
+    width: 780,
+    tint: "rgba(10, 30, 68, 0.12)",
+    torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
+    props: [
+      { kind: "barrel", x: 190, z: 182 },
+      { kind: "crate", x: 400, z: 236 },
+      { kind: "barrel", x: 610, z: 184 },
+    ],
+    waves: [
+      [
+        { type: "frost_knight", x: 380, z: 196 },
+        { type: "wraith", x: 495, z: 226 },
+        { type: "wraith", x: 520, z: 186 },
+      ],
+      [
+        { type: "frost_knight", x: 640, z: 218 },
+        { type: "frost_knight", x: 270, z: 192 },
+        { type: "wraith", x: 700, z: 188 },
+        { type: "goblin", x: 670, z: 236 },
+      ],
+    ],
+    waveVariants: [
+      [
+        [
+          { type: "frost_knight", x: 380, z: 196 },
+          { type: "wraith", x: 495, z: 226 },
+          { type: "wraith", x: 520, z: 186 },
+        ],
+        [
+          { type: "frost_knight", x: 640, z: 218 },
+          { type: "frost_knight", x: 270, z: 192 },
+          { type: "wraith", x: 700, z: 188 },
+          { type: "goblin", x: 670, z: 236 },
+        ],
+      ],
+      [
+        [
+          { type: "wraith", x: 440, z: 184 },
+          { type: "frost_knight", x: 410, z: 228 },
+          { type: "goblin", x: 470, z: 204 },
+        ],
+        [
+          { type: "frost_knight", x: 660, z: 192 },
+          { type: "wraith", x: 260, z: 226 },
+          { type: "wraith", x: 710, z: 234 },
+          { type: "skeleton", x: 620, z: 214 },
+        ],
+      ],
+    ],
+  },
+  {
+    key: "frost_vault", label: "2", title: "STAGE 2-2", area: 2, plate: "crypt",
+    name: "霜骨密室",
+    sub: "STAGE 2-2 · GLACIAL VAULT",
+    width: 780,
+    tint: "rgba(18, 22, 72, 0.18)",
+    torchColor: ["#58b8ff", "#a4e8ff", "#ffffff"],
+    props: [
+      { kind: "crate", x: 205, z: 184 },
+      { kind: "chest", x: 420, z: 182 },
+      { kind: "barrel", x: 620, z: 234 },
+    ],
+    waves: [
+      [
+        { type: "frost_knight", x: 390, z: 192 },
+        { type: "frost_knight", x: 465, z: 232 },
+        { type: "wraith", x: 535, z: 196 },
+        { type: "wraith", x: 560, z: 228 },
+      ],
+      [
+        { type: "frost_knight", x: 655, z: 208, elite: true },
+        { type: "wraith", x: 710, z: 184 },
+        { type: "wraith", x: 260, z: 228 },
+        { type: "frost_knight", x: 615, z: 234 },
+      ],
+    ],
+    waveVariants: [
+      [
+        [
+          { type: "frost_knight", x: 390, z: 192 },
+          { type: "frost_knight", x: 465, z: 232 },
+          { type: "wraith", x: 535, z: 196 },
+          { type: "wraith", x: 560, z: 228 },
+        ],
+        [
+          { type: "frost_knight", x: 655, z: 208, elite: true },
+          { type: "wraith", x: 710, z: 184 },
+          { type: "wraith", x: 260, z: 228 },
+          { type: "frost_knight", x: 615, z: 234 },
+        ],
+      ],
+      [
+        [
+          { type: "skeleton", x: 395, z: 200 },
+          { type: "wraith", x: 485, z: 184 },
+          { type: "wraith", x: 510, z: 234 },
+          { type: "frost_knight", x: 540, z: 210 },
+        ],
+        [
+          { type: "frost_knight", x: 660, z: 204, elite: true },
+          { type: "skeleton", x: 615, z: 184 },
+          { type: "wraith", x: 715, z: 232 },
+          { type: "frost_knight", x: 265, z: 216 },
+        ],
+      ],
+    ],
+  },
+  {
+    key: "frost_altar", label: "祭", title: "寒祭", safe: true, area: 2, plate: "crypt", weather: "snow",
+    name: "寒渊祭坛",
+    sub: "前方是永冻霜骸领主的冰封王座",
+    width: 480,
+    tint: "rgba(12, 34, 82, 0.24)",
+    torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
+    bonfire: { x: 236, z: 206 },
+    props: [],
+    waves: [],
+  },
+  {
+    key: "frost_throne", label: "B", title: "STAGE 2-3", boss: true, area: 2, plate: "frost_plate", weather: "snow",
+    name: "霜龙王座",
+    sub: "STAGE 2-3 · THRONE OF PERMAFROST",
+    width: 580,
+    tint: "rgba(12, 24, 68, 0.20)",
+    torchColor: ["#4aa3ff", "#b8f4ff", "#ffffff"],
+    props: [
+      { kind: "barrel", x: 110, z: 178 },
+      { kind: "barrel", x: 480, z: 178 },
+    ],
+    waves: [
+      [
+        { type: "frost_boss", x: 440, z: 210 },
       ],
     ],
   },

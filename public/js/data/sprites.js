@@ -3,6 +3,7 @@ export const SPRITES = {
   scene: {
     plate: { w: 480, h: 270 },
     crypt: { w: 480, h: 270 },
+    frost_plate: { w: 480, h: 270 },
   },
   swordsman: {
     idle0: { w: 68, h: 84, ax: 30.5, ay: 83.0 },
@@ -19,6 +20,10 @@ export const SPRITES = {
     slam: { w: 85, h: 73, ax: 32.0, ay: 72.0 },
     upper: { w: 64, h: 85, ax: 24.0, ay: 84.0 },
     dash: { w: 85, h: 66, ax: 28.5, ay: 65.0 },
+    prep1: { w: 103, h: 82, ax: 56.0, ay: 81.0 },
+    rec1: { w: 104, h: 74, ax: 52.0, ay: 73.0 },
+    prep2: { w: 94, h: 72, ax: 50.0, ay: 71.0 },
+    rec2: { w: 78, h: 84, ax: 36.0, ay: 83.0 },
   },
   striker: {
     idle0: { w: 48, h: 72, ax: 23.5, ay: 71.0 },
@@ -35,6 +40,10 @@ export const SPRITES = {
     slam: { w: 72, h: 72, ax: 32.5, ay: 71.0 },
     upper: { w: 40, h: 72, ax: 18.5, ay: 71.0 },
     dash: { w: 71, h: 56, ax: 34.5, ay: 55.0 },
+    prep1: { w: 52, h: 72, ax: 26.0, ay: 71.0 },
+    rec1: { w: 50, h: 72, ax: 25.0, ay: 71.0 },
+    prep2: { w: 47, h: 72, ax: 22.0, ay: 71.0 },
+    rec2: { w: 56, h: 72, ax: 28.0, ay: 71.0 },
   },
   ranger: {
     idle0: { w: 61, h: 72, ax: 23.5, ay: 71.0 },
@@ -70,17 +79,39 @@ export const SPRITES = {
   },
   goblin: {
     idle: { w: 47, h: 56, ax: 22.0, ay: 55.0 },
+    walk: { w: 61, h: 56, ax: 30.0, ay: 55.0 },
     atk: { w: 76, h: 54, ax: 29.0, ay: 53.0 },
+    hurt: { w: 48, h: 55, ax: 22.0, ay: 54.0 },
   },
   skeleton: {
     idle: { w: 79, h: 75, ax: 42.0, ay: 74.0 },
+    walk: { w: 68, h: 75, ax: 35.0, ay: 74.0 },
     atk: { w: 83, h: 72, ax: 42.0, ay: 71.0 },
+    hurt: { w: 63, h: 74, ax: 30.0, ay: 73.0 },
+  },
+  wraith: {
+    idle: { w: 51, h: 63, ax: 22.0, ay: 62.0 },
+    walk: { w: 73, h: 64, ax: 34.0, ay: 63.0 },
+    atk: { w: 64, h: 63, ax: 26.0, ay: 62.0 },
+    hurt: { w: 57, h: 61, ax: 28.0, ay: 60.0 },
+  },
+  frost_knight: {
+    idle: { w: 95, h: 76, ax: 34.0, ay: 75.0 },
+    walk: { w: 101, h: 74, ax: 36.0, ay: 73.0 },
+    atk: { w: 117, h: 72, ax: 40.0, ay: 71.0 },
+    hurt: { w: 75, h: 74, ax: 30.0, ay: 73.0 },
   },
   boss: {
     idle: { w: 120, h: 109, ax: 46.0, ay: 108.0 },
     roar: { w: 105, h: 121, ax: 56.0, ay: 120.0 },
     smash: { w: 110, h: 107, ax: 56.0, ay: 106.0 },
     rush: { w: 117, h: 102, ax: 52.0, ay: 101.0 },
+  },
+  frost_boss: {
+    idle: { w: 115, h: 111, ax: 56.0, ay: 110.0 },
+    roar: { w: 107, h: 118, ax: 50.0, ay: 117.0 },
+    smash: { w: 130, h: 108, ax: 54.0, ay: 107.0 },
+    rush: { w: 128, h: 104, ax: 56.0, ay: 103.0 },
   },
   props: {
     barrel: { w: 24, h: 30, ax: 12.0, ay: 29.0 },

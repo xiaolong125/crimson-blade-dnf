@@ -264,12 +264,12 @@ class BgmEngine {
     } catch {}
   }
 
-  attach(audioCtx) {
+  attach(audioCtx, dest = null) {
     if (!audioCtx || this.ctx === audioCtx) return;
     this.ctx = audioCtx;
     this.bus = this.ctx.createGain();
     this.bus.gain.value = this._targetGain();
-    this.bus.connect(this.ctx.destination);
+    this.bus.connect(dest || this.ctx.destination);
     // Reusable short noise buffer for hi-hat & snare
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * 0.25));
     this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);

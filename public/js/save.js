@@ -4,25 +4,44 @@ import { newProgress, sanitizeProgress } from "./progress.js";
 import { game } from "./state.js";
 
 const KEY = "crimson-blade-save";
-const VERSION = 1;
+export const SAVE_VERSION = 2;
 let save = null; // { version, current, chars: { classId: progress } }
+
+// Forward migration chain: old saves (< SAVE_VERSION) upgrade step-by-step instead of being discarded.
+// Future versions (> SAVE_VERSION) are still rejected and backed up untouched.
+const MIGRATIONS = {
+  1: (raw) => ({ ...raw, version: 2 }),
+};
+
+function migrate(raw) {
+  let v = raw.version;
+  if (!Number.isInteger(v) || v < 1 || v > SAVE_VERSION) throw new Error(`存档版本 ${v} 无法识别`);
+  let data = raw;
+  while (v < SAVE_VERSION) {
+    const step = MIGRATIONS[v];
+    if (!step) throw new Error(`存档版本 ${v} 无法迁移`);
+    data = step(data);
+    v = data.version;
+  }
+  return data;
+}
 
 function parse(text) {
   const raw = JSON.parse(text);
   if (!raw || typeof raw !== "object" || !raw.chars || typeof raw.chars !== "object") throw new Error("不是本游戏的存档");
-  if (raw.version !== VERSION) throw new Error(`存档版本 ${raw.version} 无法识别`);
+  const migrated = migrate(raw);
   const chars = {};
-  for (const id in CLASSES) if (Object.hasOwn(raw.chars, id)) chars[id] = sanitizeProgress(id, raw.chars[id]);
-  const current = Object.hasOwn(chars, raw.current) ? raw.current : Object.keys(chars)[0];
+  for (const id in CLASSES) if (Object.hasOwn(migrated.chars, id)) chars[id] = sanitizeProgress(id, migrated.chars[id]);
+  const current = Object.hasOwn(chars, migrated.current) ? migrated.current : Object.keys(chars)[0];
   if (!current) throw new Error("存档里没有可用角色");
-  return { version: VERSION, current, chars };
+  return { version: SAVE_VERSION, current, chars };
 }
 
 function use(next) {
   save = next;
   game.progress = save.chars[save.current];
 }
-const blank = () => ({ version: VERSION, current: "swordsman", chars: { swordsman: newProgress("swordsman") } });
+const blank = () => ({ version: SAVE_VERSION, current: "swordsman", chars: { swordsman: newProgress("swordsman") } });
 
 export function loadSave() {
   let text = null;

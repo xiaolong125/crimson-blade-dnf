@@ -14,7 +14,7 @@ export function oval(x, y, rx, ry = rx) {
 
 // Coordinates are pixels in the 480x270 plate, which repeats every 480px.
 //   flames   [x, y] of the rim the fire sits on
-//   banners  [x, y, w, h, phase]: the cloth plus 2px of wall on each side, so the swaying copy hides the still one
+//   banners  [x, y, w, h, phase]: hanging cloth or chain plus 2px of wall on each side, so the swaying copy hides the still one
 //   eyes     [x, y] in the dark behind the bars
 //   glows    [x, y, w, h] parts of the plate that brighten and dim
 //   drips    [x, y] tips that water falls from
@@ -30,6 +30,13 @@ export const SCENERY = {
     banners: [[0, 49, 16, 64, 0], [56, 49, 20, 62, 1.1], [132, 49, 21, 65, 2.6], [189, 49, 21, 64, 3.9], [268, 49, 21, 66, 5.2], [326, 49, 20, 66, 0.8], [404, 49, 19, 62, 2.2], [463, 49, 17, 62, 0]],
     glows: [[106, 82, 18, 20], [240, 70, 19, 32], [361, 80, 32, 22]],
     drips: [[114, 151], [68, 148], [205, 148], [244, 151], [335, 150], [372, 150], [411, 149]],
+    mist: "#9fd8e8",
+  },
+  frost_plate: {
+    flames: [[61, 101], [180, 101], [299, 101], [418, 101]],
+    banners: [[100, 27, 22, 54, 0], [358, 27, 23, 54, 2.4], [145, 0, 10, 48, 1.2], [446, 0, 9, 64, 4.1]],
+    glows: [[36, 124, 20, 24], [18, 158, 16, 22], [212, 157, 11, 20], [274, 131, 16, 17], [424, 123, 22, 25], [446, 158, 16, 21]],
+    drips: [[40, 159], [83, 160], [202, 164], [278, 159], [320, 163], [438, 160]],
     mist: "#9fd8e8",
   },
 };

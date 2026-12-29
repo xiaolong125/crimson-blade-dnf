@@ -15,11 +15,18 @@ export function addPopup(x, y, text, color = "#ffffff", scale = 1) {
   });
 }
 
+export const MAX_PARTICLES = 500;
+
+export function pushParticle(pt) {
+  if (game.particles.length >= MAX_PARTICLES) game.particles.shift();
+  game.particles.push(pt);
+}
+
 export function burstParticles(x, z, h, count, color, speed = 95, gravity = 320) {
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = speed * (0.35 + Math.random() * 0.75);
-    game.particles.push({
+    pushParticle({
       x, z, h: h + Math.random() * 12,
       vx: Math.cos(a) * sp,
       vz: Math.sin(a) * sp * 0.35,
@@ -46,7 +53,7 @@ export function spawnImpact(x, z, h, dir, color, big) {
     const a = (Math.random() - 0.5) * 1.7;
     const sp = (big ? 300 : 220) * (0.45 + Math.random() * 0.75);
     const life = 0.12 + Math.random() * 0.16;
-    game.particles.push({
+    pushParticle({
       x, z, h, streak: true,
       vx: Math.cos(a) * sp * dir, vz: 0, vh: Math.sin(a) * sp,
       size: 2, color: i % 3 === 0 ? "#fff6d8" : color, gravity: 260,

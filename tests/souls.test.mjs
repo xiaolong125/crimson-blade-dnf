@@ -226,9 +226,9 @@ test("整局流程：营地 → 各关 → 祭坛 → Boss → 通关回营地",
     else if (game.roomCleared) h.x += 4;
     step(1); if (i % 5 === 0) render();
   }
-  assert.deepEqual(visited, ROOMS.map((_, i) => i)); assert.equal(game.mode, "victory"); render();
-  assert.equal(game.progress.souls, 3970); assert.equal(stored().clears, 1);
-  wake(); assert.equal(game.roomIdx, 0); assert.equal(game.progress.souls, 3970);
+  assert.deepEqual(visited, ROOMS.flatMap((r, i) => (r.area === 2 ? [] : [i]))); assert.equal(game.mode, "victory"); render();
+  assert.equal(game.progress.souls, 3190); assert.equal(stored().clears, 1);
+  wake(); assert.equal(game.roomIdx, 0); assert.equal(game.progress.souls, 3190);
 });
 
 test("体力有约束：满体力能连闪 4~5 次，见底后要喘约 1.5 秒，不能靠狂按一直闪", () => {

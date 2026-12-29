@@ -59,6 +59,8 @@ function updateEnemyProjectiles(dt, room) {
     p.z += (p.vz || 0) * dt;
     if (p.kind === "enemyMagma" && Math.random() < 0.65) {
       burstParticles(p.x - p.dir * 8, p.z, 8, 1, "#ff7836", 55, 110);
+    } else if (p.kind === "enemyIceArrow" && Math.random() < 0.5) {
+      burstParticles(p.x - p.dir * 8, p.z, p.h || 28, 1, "#7ee8ff", 45, 40);
     }
     const hit = strikeFriends(
       p.owner,
@@ -66,8 +68,43 @@ function updateEnemyProjectiles(dt, room) {
       p.dmg, p.x - p.dir * 10, p.kbX || 95, p.kbUp || 0,
     );
     if (hit || p.life <= 0 || p.x < 14 || p.x > room.width - 14) {
-      burstParticles(p.x, p.z, p.h || 18, 8, p.kind === "enemyMagma" ? "#ff7836" : "#c8d0e0", 85, 120);
+      const col = p.kind === "enemyMagma" ? "#ff7836" : p.kind === "enemyIceArrow" ? "#7ee8ff" : "#c8d0e0";
+      burstParticles(p.x, p.z, p.h || 18, 8, col, 85, 120);
       game.enemyProjectiles.splice(i, 1);
+    }
+  }
+}
+
+const isBossType = (t) => t === "boss" || t === "frost_boss";
+const MAX_MOB_ATTACKERS = 2;
+const ATTACK_STATES = new Set(["windup", "attack", "axe_windup", "cast", "shot_windup", "lance_windup", "lance_dash"]);
+
+function countMobAttackers(except) {
+  let n = 0;
+  for (const o of game.enemies) {
+    if (o !== except && o.hp > 0 && !isBossType(o.type) && ATTACK_STATES.has(o.state)) n++;
+  }
+  return n;
+}
+
+function applyEnemySeparation(dt, room) {
+  const list = game.enemies;
+  for (let i = 0; i < list.length; i++) {
+    const a = list[i];
+    if (a.hp <= 0 || a.state === "dead" || a.state === "hurt" || a.type === "boss" || a.type === "frost_boss") continue;
+    for (let j = i + 1; j < list.length; j++) {
+      const b = list[j];
+      if (b.hp <= 0 || b.state === "dead" || b.state === "hurt" || b.type === "boss" || b.type === "frost_boss") continue;
+      const dx = a.x - b.x, dz = a.z - b.z;
+      const ax = Math.abs(dx), az = Math.abs(dz);
+      if (ax < 18 && az < 10) {
+        const pushX = ((18 - ax) / 18) * 60 * dt * (dx === 0 ? (a.id < b.id ? -1 : 1) : Math.sign(dx));
+        const pushZ = ((10 - az) / 10) * 32 * dt * (dz === 0 ? (a.id < b.id ? -1 : 1) : Math.sign(dz));
+        a.x = Math.max(26, Math.min(room.width - 26, a.x + pushX));
+        b.x = Math.max(26, Math.min(room.width - 26, b.x - pushX));
+        a.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, a.z + pushZ));
+        b.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, b.z - pushZ));
+      }
     }
   }
 }
@@ -77,16 +114,18 @@ export function updateEnemies(dt) {
   const r = ROOMS[game.roomIdx];
 
   updateEnemyProjectiles(dt, r);
+  applyEnemySeparation(dt, r);
 
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i];
     updateStatus(e, dt);
     // Slow stretches the enemy's own clock, so wind-ups get longer along with movement
+    const boss = isBossType(e.type);
     const acting = e.state !== "hurt" && e.state !== "dead" && e.state !== "staggered";
     const caught = acting && (e.status.freeze > 0 || e.status.root > 0);
-    const held = caught && e.type !== "boss"; // the boss is only slowed by it
+    const held = caught && !boss; // bosses are only slowed by it
     const slowed = caught || (acting && e.status.slow > 0);
-    const edt = held ? 0 : slowed ? dt * (e.type === "boss" ? 0.75 : 0.5) : ruled(game.progress, "swift") ? dt * 1.3 : dt;
+    const edt = held ? 0 : slowed ? dt * (boss ? 0.75 : 0.5) : ruled(game.progress, "swift") ? dt * 1.3 : dt;
     e.stateTime += edt;
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
     if (e.shakeT > 0) e.shakeT = Math.max(0, e.shakeT - dt);
@@ -140,12 +179,12 @@ export function updateEnemies(dt) {
     }
 
     if (e.state === "hurt") {
-      if (e.type !== "boss") e.telegraph = null; // interrupted casts must not leave their warning on the floor
+      if (!boss) e.telegraph = null; // interrupted casts must not leave their warning on the floor
       e.vx *= Math.pow(0.06, dt);
       e.vz = 0;
       e.x += e.vx * dt;
       e.x = Math.max(24, Math.min(r.width - 24, e.x));
-      if (e.h <= 0 && e.stateTime >= (e.type === "boss" ? 0.24 : 0.36)) {
+      if (e.h <= 0 && e.stateTime >= (boss ? 0.24 : 0.36)) {
         e.state = "idle";
         e.stateTime = 0;
       }
@@ -161,8 +200,12 @@ export function updateEnemies(dt) {
 
     if (e.type === "boss") {
       updateBossAI(e, edt, dx, dz, absX, absZ, r);
+    } else if (e.type === "frost_boss") {
+      updateFrostBossAI(e, edt, dx, dz, absX, absZ, r);
     } else if (!e.power || !updatePower(e, edt, target)) {
-      updateMobAI(e, edt, dx, dz, absX, absZ);
+      if (e.type === "wraith") updateWraithAI(e, edt, dx, dz, absX, absZ);
+      else if (e.type === "frost_knight") updateFrostKnightAI(e, edt, dx, dz, absX, absZ, r);
+      else updateMobAI(e, edt, dx, dz, absX, absZ);
     }
 
     // Thorns can kill mid-attack; the attack's own state change must not revive the corpse
@@ -173,11 +216,13 @@ export function updateEnemies(dt) {
   }
 
   // Wave & room progression
+  const waves = game.activeWaves || r.waves;
+  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
   if (game.enemies.length === 0 && !game.roomCleared) {
-    if (game.waveIdx + 1 < r.waves.length) {
+    if (game.waveIdx + 1 < waves.length) {
       spawnWave(game.waveIdx + 1);
       addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
-    } else if (game.roomIdx < ROOMS.length - 1) {
+    } else if (hasNextInArea) {
       game.roomCleared = true;
       sfx.portal();
       game.bannerText = "ROOM CLEAR!";
@@ -191,18 +236,305 @@ export function updateEnemies(dt) {
   }
 }
 
-function updateMobAI(e, dt, dx, dz, absX, absZ) {
+// Area 2 Mob 1: Frost Wraith Archer (keeps mid-long range, telegraphs and fires frost arrows)
+function updateWraithAI(e, dt, dx, dz, absX, absZ) {
   if (e.state === "idle" || e.state === "chase") {
     e.superArmor = false;
     e.telegraph = null;
     const aligned = turnTowards(e, dx, dt, 0.22);
-    if (aligned && absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0) {
+    const canAttack = e.aiCd <= 0 && countMobAttackers(e) < MAX_MOB_ATTACKERS;
+    if (aligned && absX >= 80 && absX <= e.rangeX && absZ <= e.rangeZ && canAttack) {
+      e.state = "shot_windup";
+      e.stateTime = 0;
+      e.vx = 0; e.vz = 0;
+      e.telegraph = { kind: "lane", dur: 0.48, x0: e.x, dir: e.facing, z: e.z };
+      sfx.cast(1.2);
+    } else {
+      e.state = "chase";
+      // Kite gently: back away if hero gets within 72px, otherwise hold ~160px flank
+      const desired = absX < 72 ? -Math.sign(dx || e.facing) * 90 : dx - Math.sign(dx || e.facing) * 155;
+      const len = Math.hypot(desired, dz) || 1;
+      e.vx = (desired / len) * e.speed;
+      e.vz = (dz / len) * (e.speed * 0.7);
+      e.x += e.vx * dt;
+      e.z += e.vz * dt;
+    }
+  } else if (e.state === "shot_windup") {
+    if (e.stateTime >= 0.48) {
+      e.telegraph = null;
+      e.state = "attack";
+      e.stateTime = 0;
+      sfx.swing(1.55);
+      spawnEnemyProjectile({
+        kind: "enemyIceArrow", owner: e, dir: e.facing,
+        x: e.x + e.facing * 24, z: e.z, h: 30,
+        vx: e.facing * 265, vz: 0,
+        rx: 16, rz: 18, maxH: 46,
+        dmg: e.atk, kbX: 80, kbUp: 0,
+        life: 1.35, maxLife: 1.35,
+      });
+    }
+  } else if (e.state === "attack") {
+    if (e.stateTime >= 0.34) {
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = 1.25 + Math.random() * 0.55;
+    }
+  }
+}
+
+// Area 2 Mob 2: Frost Lance Knight (close spear thrust + mid-range armored lance dash)
+function updateFrostKnightAI(e, dt, dx, dz, absX, absZ, room) {
+  if (e.state === "idle" || e.state === "chase") {
+    e.superArmor = false;
+    e.telegraph = null;
+    const aligned = turnTowards(e, dx, dt, 0.22);
+    const canAttack = e.aiCd <= 0 && countMobAttackers(e) < MAX_MOB_ATTACKERS;
+    if (aligned && absX <= e.rangeX && absZ <= e.rangeZ && canAttack) {
       e.state = "windup";
       e.stateTime = 0;
       e.didHit = false;
       e.vx = 0; e.vz = 0;
       if (e.elite) e.superArmor = true;
-    } else if (e.elite && aligned && absX > 92 && absX <= 290 && absZ <= 36 && e.aiCd <= 0) {
+    } else if (aligned && absX > 90 && absX <= 225 && absZ <= 28 && canAttack) {
+      e.state = "lance_windup";
+      e.stateTime = 0;
+      e.didHit = false;
+      e.superArmor = true;
+      e.vx = 0; e.vz = 0;
+      e.rushDir = e.facing;
+      e.telegraph = { kind: "lane", dur: 0.46, x0: e.x, dir: e.rushDir, z: e.z };
+      if (e.elite) addPopup(e.x, e.z - 84, "冰枪突刺!", "#7ee8ff", 0.95);
+      sfx.swing(0.85);
+    } else {
+      e.state = "chase";
+      const tx = dx - Math.sign(dx || e.facing) * (e.rangeX - 10);
+      const len = Math.hypot(tx, dz) || 1;
+      e.vx = (tx / len) * e.speed;
+      e.vz = (dz / len) * (e.speed * 0.68);
+      e.x += e.vx * dt;
+      e.z += e.vz * dt;
+    }
+  } else if (e.state === "lance_windup") {
+    if (e.stateTime >= 0.46) {
+      e.telegraph = null;
+      e.state = "lance_dash";
+      e.stateTime = 0;
+      sfx.swing(1.25);
+    }
+  } else if (e.state === "lance_dash") {
+    e.vx = e.rushDir * (e.elite ? 265 : 230);
+    e.x += e.vx * dt;
+    if (Math.random() < 0.45) burstParticles(e.x - e.rushDir * 16, e.z, 18, 1, "#7ee8ff", 55, 80);
+    if (!e.didHit) {
+      e.didHit = strikeFriends(e, (t) => Math.abs(t.x - (e.x + e.rushDir * 24)) <= 36 && Math.abs(t.z - e.z) <= 22 && t.h < 40,
+        Math.round(e.atk * 1.15), e.x, 125, 110);
+    }
+    const hitWall = (e.x <= 32 && e.rushDir < 0) || (e.x >= room.width - 32 && e.rushDir > 0);
+    if (hitWall || e.stateTime >= 0.48) {
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = e.elite ? 1.4 : 1.7 + Math.random() * 0.5;
+    }
+  } else if (e.state === "windup") {
+    if (e.stateTime >= 0.38) {
+      e.state = "attack";
+      e.stateTime = 0;
+      e.vx = e.facing * 95;
+      spawnSlash(e, "enemy");
+      sfx.swing(1.0);
+    }
+  } else if (e.state === "attack") {
+    e.vx *= Math.pow(0.05, dt);
+    e.x += e.vx * dt;
+    if (!e.didHit && e.stateTime >= 0.04 && e.stateTime <= 0.18) {
+      e.didHit = strikeFriends(e, (t) => Math.abs(t.x - (e.x + e.facing * 26)) <= e.rangeX * 0.9 && Math.abs(t.z - e.z) <= 22 && t.h < 36,
+        e.atk, e.x, 95, 0);
+    }
+    if (e.stateTime >= 0.36) {
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = 0.95 + Math.random() * 0.45;
+    }
+  }
+}
+
+// Area 2 Boss: Eternal Frost Lich Overlord (Glacial Smash, Frost Dash, Ice Pillar Rain, Triple Frost Wave)
+function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
+  if (!e.enraged && e.hp <= e.maxHp * 0.45) {
+    e.enraged = true;
+    sfx.bossRoar();
+    addShake(8);
+    addPopup(e.x, e.z - 100, "永冻解放!!", "#7ee8ff", 1.38);
+    if (!e.summonedAdds) {
+      e.summonedAdds = true;
+      game.enemies.push(spawnEnemy({ type: "wraith", x: 85, z: 185 }));
+      game.enemies.push(spawnEnemy({ type: "wraith", x: room.width - 85, z: 235 }));
+    }
+  }
+
+  if (e.state === "idle" || e.state === "chase") {
+    e.superArmor = false;
+    e.telegraph = null;
+    const aligned = turnTowards(e, dx, dt, 0.32);
+    const speedMul = e.enraged ? 1.25 : 1.0;
+
+    if (e.aiCd <= 0 && aligned) {
+      if (absX <= 90 && absZ <= 30) {
+        e.state = "roar";
+        e.stateTime = 0;
+        e.superArmor = true;
+        e.didHit = false;
+        e.telegraph = { kind: "smash", dur: e.enraged ? 0.48 : 0.60, x: e.x + e.facing * 52, z: e.z, rx: 64, rz: 28 };
+        sfx.bossRoar();
+        return;
+      } else if (absX > 90) {
+        const pat = e.attackPattern % 3;
+        e.attackPattern += 1;
+        if (pat === 0 && absZ <= 42) {
+          // Frost Dash Cleave
+          e.state = "rush_windup";
+          e.stateTime = 0;
+          e.superArmor = true;
+          e.didHit = false;
+          e.rushDir = e.facing;
+          e.telegraph = { kind: "lane", dur: e.enraged ? 0.42 : 0.52, x0: e.x, dir: e.rushDir, z: e.z };
+          sfx.bossRoar();
+          return;
+        }
+        if (pat === 1) {
+          // Triple Frost Sword Wave Fan
+          e.state = "frost_wave_windup";
+          e.stateTime = 0;
+          e.superArmor = true;
+          e.rushDir = e.facing;
+          e.telegraph = { kind: "lane", dur: e.enraged ? 0.46 : 0.56, x0: e.x, dir: e.rushDir, z: e.z };
+          addPopup(e.x, e.z - 100, "寒霜剑气!", "#7ee8ff", 1.15);
+          sfx.cast(0.75);
+          return;
+        }
+        // Eternal Ice Pillar Rain (3 or 5 targeted frost circles around hero)
+        const tx = Math.max(54, Math.min(room.width - 54, e.x + dx));
+        const tz = Math.max(FLOOR_TOP + 10, Math.min(FLOOR_BOT - 8, e.z + dz));
+        const offsets = e.enraged ? [[-72, -16], [0, 0], [72, 16], [-36, 22], [36, -22]] : [[-58, -12], [0, 0], [58, 12]];
+        const spots = offsets.map(([ox, oz]) => ({
+          x: Math.max(40, Math.min(room.width - 40, tx + ox)),
+          z: Math.max(FLOOR_TOP + 8, Math.min(FLOOR_BOT - 6, tz + oz)),
+          rx: 42, rz: 22,
+        }));
+        e.state = "frost_cast";
+        e.stateTime = 0;
+        e.superArmor = true;
+        e.frostTargets = spots;
+        e.telegraph = { kind: "frost_rain", dur: e.enraged ? 0.68 : 0.82, spots };
+        addPopup(e.x, e.z - 100, "永冻冰阵!", "#58d5ff", 1.15);
+        sfx.bossRoar();
+        return;
+      }
+    }
+
+    e.state = "chase";
+    const len = Math.hypot(dx, dz) || 1;
+    e.vx = (dx / len) * e.speed * speedMul;
+    e.vz = (dz / len) * e.speed * 0.72 * speedMul;
+    e.x += e.vx * dt;
+    e.z += e.vz * dt;
+  } else if (e.state === "frost_wave_windup") {
+    if (e.stateTime >= (e.enraged ? 0.46 : 0.56)) {
+      e.state = "smash";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(6);
+      const sx = e.x + e.rushDir * 44;
+      spawnShock(sx, e.z, 54, ["#ffffff", "#7ee8ff", "#3d9cff", "#d6f8ff"]);
+      for (const vz of [-46, 0, 46]) {
+        spawnEnemyProjectile({
+          kind: "enemyIceArrow", owner: e, dir: e.rushDir,
+          x: sx, z: e.z, h: 24,
+          vx: e.rushDir * (e.enraged ? 290 : 255), vz,
+          rx: 20, rz: 18, maxH: 42,
+          dmg: Math.round(e.atk * 0.86), kbX: 115, kbUp: 80,
+          life: 1.5, maxLife: 1.5,
+        });
+      }
+    }
+  } else if (e.state === "frost_cast") {
+    if (e.stateTime >= (e.enraged ? 0.68 : 0.82)) {
+      e.state = "smash";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(8.5);
+      for (const sp of (e.frostTargets || [])) {
+        spawnShock(sp.x, sp.z, 56, ["#ffffff", "#7ee8ff", "#3d9cff", "#d6f8ff"]);
+        burstParticles(sp.x, sp.z, 10, 18, "#7ee8ff", 130, 240);
+        strikeFriends(e, (t) => Math.abs(t.x - sp.x) <= sp.rx && Math.abs(t.z - sp.z) <= sp.rz && t.h < 42,
+          Math.round(e.atk * 0.95), sp.x, 120, 145);
+      }
+      e.frostTargets = null;
+    }
+  } else if (e.state === "roar") {
+    if (e.stateTime >= (e.enraged ? 0.48 : 0.60)) {
+      e.state = "smash";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(9);
+      const sx = e.x + e.facing * 52;
+      spawnShock(sx, e.z, 76, ["#ffffff", "#7ee8ff", "#3d9cff", "#d6f8ff"]);
+      burstParticles(sx, e.z, 8, 28, "#7ee8ff", 155, 290);
+      strikeFriends(e, (t) => Math.abs(t.x - sx) <= 64 && Math.abs(t.z - e.z) <= 28 && t.h < 34, e.atk, e.x, 145, 155);
+    }
+  } else if (e.state === "smash") {
+    if (e.stateTime >= 0.44) {
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = e.enraged ? 0.80 : 1.18;
+    }
+  } else if (e.state === "rush_windup") {
+    if (e.stateTime >= (e.enraged ? 0.42 : 0.52)) {
+      e.state = "rush";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(4);
+    }
+  } else if (e.state === "rush") {
+    e.vx = e.rushDir * (e.enraged ? 285 : 235);
+    e.x += e.vx * dt;
+    if (Math.random() < 0.55) burstParticles(e.x - e.rushDir * 24, e.z, 12, 2, "#7ee8ff", 60, 120);
+    if (!e.didHit) {
+      e.didHit = strikeFriends(e, (t) => Math.abs(t.x - e.x) <= 48 && Math.abs(t.z - e.z) <= 24 && t.h < 42,
+        e.atk + 6, e.x - e.rushDir * 10, 165, 150);
+    }
+    const hitWall = (e.x <= 34 && e.rushDir < 0) || (e.x >= room.width - 34 && e.rushDir > 0);
+    if (hitWall || e.stateTime >= 0.74) {
+      if (hitWall) { addShake(7); sfx.slam(); }
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = e.enraged ? 0.85 : 1.28;
+    }
+  }
+}
+
+function updateMobAI(e, dt, dx, dz, absX, absZ) {
+  if (e.state === "idle" || e.state === "chase") {
+    e.superArmor = false;
+    e.telegraph = null;
+    const aligned = turnTowards(e, dx, dt, 0.22);
+    const canAttack = e.aiCd <= 0 && countMobAttackers(e) < MAX_MOB_ATTACKERS;
+    if (aligned && absX <= e.rangeX && absZ <= e.rangeZ && canAttack) {
+      e.state = "windup";
+      e.stateTime = 0;
+      e.didHit = false;
+      e.vx = 0; e.vz = 0;
+      if (e.elite) e.superArmor = true;
+    } else if (e.elite && aligned && absX > 92 && absX <= 290 && absZ <= 36 && canAttack) {
       // Elite anti-kite spinning thrown battle-axe (dodgeable with L or jumpable with Space)
       e.state = "axe_windup";
       e.stateTime = 0;

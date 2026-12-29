@@ -3,16 +3,31 @@ import { bgm } from "./bgm.js";
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.out = null;
     this.muted = false;
   }
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (AC) {
+        this.ctx = new AC();
+        if (typeof this.ctx.createDynamicsCompressor === "function") {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 18;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.004;
+          comp.release.value = 0.14;
+          comp.connect(this.ctx.destination);
+          this.out = comp;
+        } else {
+          this.out = this.ctx.destination;
+        }
+      }
     }
     if (this.ctx) {
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
-      bgm.attach(this.ctx);
+      bgm.attach(this.ctx, this.out);
     }
   }
   _noise(dur, vol = 0.14, hp = 600, lp = 4200) {
@@ -29,7 +44,7 @@ class SoundEngine {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(this.ctx.destination);
+    src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(this.out || this.ctx.destination);
     src.start(t);
   }
   _tone(type, f0, f1, dur, vol = 0.14, delay = 0) {
@@ -42,7 +57,7 @@ class SoundEngine {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    osc.connect(g); g.connect(this.ctx.destination);
+    osc.connect(g); g.connect(this.out || this.ctx.destination);
     osc.start(t); osc.stop(t + dur + 0.01);
   }
   swing(pitch = 1) {

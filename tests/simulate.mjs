@@ -7,7 +7,7 @@ import { ROOMS } from "../public/js/data/rooms.js";
 const RUNS = Number(process.argv[2] ?? 20);
 if (!Number.isInteger(RUNS) || RUNS < 1) { console.error("局数必须是正整数，例如 npm run sim -- 50"); process.exit(1); }
 const OFF = 0.2; // a weapon this far from the average of its class, or a class this far from all of them, is worth a look
-const fights = ROOMS.filter((r) => !r.safe);
+const fights = ROOMS.filter((r) => !r.safe && r.area !== 2); // the bot plays the first area only
 const sum = (list, f) => list.reduce((a, r) => a + f(r), 0);
 const pad = (text, width) => text + " ".repeat(Math.max(0, width - [...text].reduce((n, c) => n + (c > "\u2e80" ? 2 : 1), 0)));
 const PER_FIGHT = 7 * fights.length; // room for "100% / " or "0.00 / " per fight
