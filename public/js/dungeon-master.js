@@ -1,5 +1,5 @@
 // Runs the dungeon master: watches the fight, asks for events in the background, shows them between fights.
-// Event rules live in dm-events.js. Without the local server's endpoint (static hosting) all of this stays off.
+// Event rules live in dm-events.js. Without an AI endpoint (static hosting) it plays the built-in presets.
 import { sfx } from "./audio.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
@@ -22,7 +22,7 @@ const panel = document.getElementById("dm");
 const el = (id) => document.getElementById(`dm-${id}`);
 
 const newTally = () => ({ dodge: 0, hit: 0, flask: 0, skill: 0, skills: {}, hurtBy: {}, lowest: 100 });
-export const dm = { enabled: false, asking: null, readyAt: 0, tally: newTally(), previous: null, asked: false, roomStart: 0, killer: "", shown: null, openedAt: 0 };
+export const dm = { enabled: true, ai: false, asking: null, readyAt: 0, tally: newTally(), previous: null, asked: false, roomStart: 0, killer: "", shown: null, openedAt: 0 };
 
 async function post(state, signal) {
   const res = await fetch("/api/dm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(state), signal });
@@ -34,8 +34,8 @@ export const transport = { post }; // replaceable in tests
 export async function connectDm() {
   try {
     const res = await fetch("/api/dm", { signal: AbortSignal.timeout(3000) }); // the game waits for this before starting
-    dm.enabled = res.ok && typeof (await res.json()).ready === "boolean";
-  } catch { dm.enabled = false; } // static hosting answers with an HTML 404 page: play without the master
+    dm.ai = res.ok && (await res.json()).ready === true;
+  } catch { dm.ai = false; } // static hosting has no endpoint and may answer with an HTML page
 }
 
 // ---- what it knows about the player (game facts only, nothing personal)
@@ -73,7 +73,7 @@ export async function summonDm(kind) {
   if (urgent) p.dm.next = null;
   const timer = setTimeout(() => mine.abort(), TIMEOUT_MS);
   let ev = null;
-  try {
+  if (dm.ai) try {
     ev = sanitizeEvent({ ...await transport.post(snapshot(kind), mine.signal), source: "ai" }, kind, classId, p);
   } catch (err) {
     if (dm.asking === mine) console.warn("地下城主改用预设事件：", err.message);

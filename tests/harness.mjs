@@ -16,6 +16,7 @@ const { render } = await import("../public/js/render.js");
 const { closeMenu } = await import("../public/js/menu.js");
 const { resetCurrent, switchClass } = await import("../public/js/save.js");
 const { ROOMS } = await import("../public/js/data/rooms.js");
+const { dm } = await import("../public/js/dungeon-master.js");
 export const roomIndex = (key) => ROOMS.findIndex((r) => r.key === key);
 while (game.mode === "loading") await new Promise((r) => setTimeout(r, 5));
 
@@ -40,6 +41,7 @@ export function fresh({ dx = 40, classId = "swordsman" } = {}) {
   env.now += 5000; // leave any double-tap window
   env.reseed(7);
   closeMenu();
+  Object.assign(dm, { enabled: false, ai: false }); // tests about anything else should not be interrupted by it
   game.saveNotice = ""; game.saveBlocked = false;
   switchClass(classId);
   resetCurrent();

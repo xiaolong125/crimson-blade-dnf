@@ -5,7 +5,7 @@ import { damageHero, strikeEnemy } from "../public/js/combat.js";
 import { CLASSES } from "../public/js/data/classes.js";
 import { EQUIP_SLOTS } from "../public/js/data/items.js";
 import { BOONS, CURSES, POWERS, WAGERS, describe, powerOf, presetEvent, sanitizeEvent, stealable } from "../public/js/dm-events.js";
-import { answerDm, dm, summonDm, transport } from "../public/js/dungeon-master.js";
+import { answerDm, connectDm, dm, summonDm, transport } from "../public/js/dungeon-master.js";
 import { equip } from "../public/js/equipment.js";
 import { sanitizeProgress } from "../public/js/progress.js";
 import { exportSave, loadSave } from "../public/js/save.js";
@@ -21,7 +21,7 @@ const wake = () => { env.now += 1000; game.time += 1; down("Enter"); };
 async function meet(raw, { kind = "clear", souls = 1000, ...opts } = {}) {
   const h = fresh(opts);
   game.progress.souls = souls;
-  dm.enabled = true; dm.asking = null;
+  dm.enabled = dm.ai = true; dm.asking = null;
   transport.post = typeof raw === "function" ? raw : async () => raw;
   game.enemies = []; game.roomCleared = true;
   await summonDm(kind); await flush();
@@ -31,9 +31,21 @@ async function meet(raw, { kind = "clear", souls = 1000, ...opts } = {}) {
 const read = () => step(31); // past the anti-mash delay
 const off = () => { dm.enabled = false; dm.asking = null; };
 
-test("没有后端时完全不出现", async () => {
-  fresh(); off(); game.enemies = []; game.waveIdx = 1; step(200); await flush(); step(200);
-  assert.equal(game.mode, "play"); assert.equal(game.progress.dm.next, null);
+test("没有 AI 接口（线上静态版）：用内置事件，不发请求，完整流程照常", async () => {
+  let sent = 0; transport.post = async () => { sent++; return { say: "不该出现" }; };
+  const real = globalThis.fetch;
+  try {
+    for (const answer of [async () => new Response("<html>404", { status: 404 }), async () => new Response("<html>首页"), async () => { throw new Error("offline"); }, async () => new Response('{"ready":false}')]) {
+      globalThis.fetch = answer; dm.ai = true; await connectDm(); assert.equal(dm.ai, false);
+    }
+    globalThis.fetch = async () => new Response('{"ready":true}'); await connectDm(); assert.equal(dm.ai, true);
+  } finally { globalThis.fetch = real; }
+  fresh(); dm.enabled = true; dm.asking = null;
+  step(370); await flush(); game.waveIdx = 1; game.enemies = []; step(90); // through a real fight, not by calling it directly
+  assert.equal(game.mode, "dm"); assert.equal(el("source").textContent, "预设"); assert.ok(el("say").textContent);
+  read(); down("Enter"); assert.equal(game.mode, "play");
+  die(); await flush(); wake(); step(90); assert.equal(game.mode, "dm"); assert.equal(el("source").textContent, "预设");
+  read(); down("Enter"); assert.equal(sent, 0); off();
 });
 
 test("赌局：可拒绝；未读完不会误触；赢了拿奖励", async () => {
@@ -110,7 +122,7 @@ test("输了半血开场：换房间、重来都躲不掉，打赢一场才解�
 test("赢了可以强化装备；连胜越多，它派来的敌人越强，输一次清零", async () => {
   await accept({ prize: "forge" }); world.loadRoom(roomIndex("sanctum")); game.waveIdx = 1; game.enemies = []; step(1);
   assert.equal(game.progress.dm.reforged.rusty_greatsword, 1); assert.equal(game.hero.atk, 29); assert.equal(game.progress.dm.streak, 1);
-  game.progress.dm.streak = 9; dm.enabled = true; transport.post = async () => ({ say: "去", effect: { type: "nemesis", name: "恨", room: "corridor" } });
+  game.progress.dm.streak = 9; dm.enabled = dm.ai = true; transport.post = async () => ({ say: "去", effect: { type: "nemesis", name: "恨", room: "corridor" } });
   await summonDm("clear"); await flush(); step(90); read(); down("Enter"); off(); assert.equal(game.progress.dm.foes[0].grow, 3);
   await accept({}); game.progress.dm.streak = 5; loseIt(); assert.equal(game.progress.dm.streak, 0);
 });
@@ -119,23 +131,23 @@ test("连续拒绝两次后，下一个赌局没得选", async () => {
   await meet(wager({}));
   for (const n of [1, 2]) {
     assert.equal(el("no").hidden, false); read(); down("Escape"); assert.equal(game.progress.dm.refused, n); assert.equal(game.progress.dm.wager, null);
-    dm.enabled = true; await summonDm("clear"); await flush(); step(90);
+    dm.enabled = dm.ai = true; await summonDm("clear"); await flush(); step(90);
   }
   assert.equal(el("no").hidden, true); assert.match(el("facts").textContent, /没得选/); read(); down("Escape");
   assert.equal(game.progress.dm.wager.id, "no_dodge"); assert.equal(game.progress.dm.refused, 0); assert.equal(game.progress.dm.recent.at(-1), "wager:souls"); off();
 });
 
 test("开打 6 秒或清完第一波就问，一场只问一次；安全房和 Boss 房不问", async () => {
-  let n = 0; fresh(); dm.enabled = true; dm.asking = null; transport.post = async () => { n++; return { say: "看" }; };
+  let n = 0; fresh(); dm.enabled = dm.ai = true; dm.asking = null; transport.post = async () => { n++; return { say: "看" }; };
   step(350); assert.equal(n, 0); step(20); await flush(); assert.equal(n, 1); step(600); await flush(); assert.equal(n, 1);
-  fresh(); dm.asking = null; game.enemies = []; step(3); await flush(); assert.equal(n, 2);
-  for (const key of ["camp", "altar", "throne"]) { fresh(); dm.asking = null; world.loadRoom(roomIndex(key)); game.hero.invuln = 99; step(400); await flush(); }
+  fresh(); dm.enabled = dm.ai = true; dm.asking = null; game.enemies = []; step(3); await flush(); assert.equal(n, 2);
+  for (const key of ["camp", "altar", "throne"]) { fresh(); dm.enabled = dm.ai = true; dm.asking = null; world.loadRoom(roomIndex(key)); game.hero.invuln = 99; step(400); await flush(); }
   assert.equal(n, 2); off();
 });
 
 test("AI 能看到具体失误", async () => {
   fresh(); const e = dummy(40); e.name = "哥布林刀兵"; for (let i = 0; i < 3; i++) { game.hero.invuln = 0; damageHero(60, 0, 95, 0, e); }
-  let asked; dm.enabled = true; dm.asking = null; transport.post = async (s) => { asked = s; return { say: "哈" }; }; await summonDm("clear"); off();
+  let asked; dm.enabled = dm.ai = true; dm.asking = null; transport.post = async (s) => { asked = s; return { say: "哈" }; }; await summonDm("clear"); off();
   assert.equal(asked.thisFight.hitsTaken, 3); assert.equal(asked.thisFight.hurtMostBy, "哥布林刀兵"); assert.equal(asked.thisFight.lowestHp, "31%");
 });
 
@@ -165,7 +177,7 @@ test("改规则：诅咒和恩赐真的生效，打完指定场次或死亡后�
 
 test("抢装备：换回初始件，装备页显示被夺走，打败盗贼后夺回并强化", async () => {
   const h = fresh(); equip(h, "relic", "shadow_cloak"); const cd = 6;
-  game.progress.souls = 0; dm.enabled = true; dm.asking = null; game.enemies = []; game.roomCleared = true;
+  game.progress.souls = 0; dm.enabled = dm.ai = true; dm.asking = null; game.enemies = []; game.roomCleared = true;
   transport.post = async () => ({ say: "归我了", effect: { type: "steal", item: "shadow_cloak", name: "披风贼", enemy: "goblin", room: "corridor" } });
   await summonDm("clear"); await flush(); step(90);
   assert.equal(game.mode, "dm"); assert.match(el("facts").textContent, /暗影披风被夺走/);
@@ -212,7 +224,7 @@ test("喂 Boss：魂被吃掉、Boss 变强，击败后连本带利吐出来", a
 });
 
 test("死亡后一定有话说；被仇敌打死它会变强；死亡事件不开赌局", async () => {
-  fresh(); dm.enabled = true; dm.asking = null; game.progress.souls = 400;
+  fresh(); dm.enabled = dm.ai = true; dm.asking = null; game.progress.souls = 400;
   let asked; transport.post = async (s) => { asked = s; return { say: "又死了", effect: { type: "wager", condition: "no_hit" } }; };
   const foe = { name: "老仇人", type: "goblin", power: null, room: "corridor", grow: 1, item: null }; game.progress.dm.foes.push(foe);
   const e = dummy(40); Object.assign(e, { foe, name: foe.name });
@@ -238,7 +250,7 @@ test("断网、返回空或胡言乱语时改用预设，游戏不中断", () =>
 }));
 
 test("到手的事件刷新网页躲不掉", async () => {
-  const h = fresh(); dm.enabled = true; dm.asking = null; equip(h, "ring", "sky_ring");
+  const h = fresh(); dm.enabled = dm.ai = true; dm.asking = null; equip(h, "ring", "sky_ring");
   transport.post = async () => ({ say: "戒指给我", effect: { type: "steal", item: "sky_ring", name: "戒指贼" } });
   await summonDm("clear"); await flush(); off(); assert.equal(game.mode, "play"); // still fighting: held back
   loadSave(); world.startRun(); step(90);
@@ -246,13 +258,13 @@ test("到手的事件刷新网页躲不掉", async () => {
 });
 
 test("死亡会取代还没回来的请求；换职业后旧结果作废", async () => {
-  fresh(); dm.enabled = true; dm.asking = null; const answers = [];
+  fresh(); dm.enabled = dm.ai = true; dm.asking = null; const answers = [];
   transport.post = () => new Promise((r) => answers.push(r));
   summonDm("clear"); summonDm("clear"); assert.equal(answers.length, 1);
   die(); assert.equal(answers.length, 2);
   answers[1]({ say: "第二个" }); await flush(); answers[0]({ say: "第一个" }); await flush();
   assert.equal(game.progress.dm.next.say, "第二个");
-  fresh(); dm.asking = null; summonDm("clear"); fresh({ classId: "striker" }); answers[2]({ say: "旧的" }); await flush();
+  fresh(); dm.enabled = dm.ai = true; dm.asking = null; summonDm("clear"); fresh({ classId: "striker" }); answers[2]({ say: "旧的" }); await flush();
   assert.equal(game.progress.dm.next, null); off();
 });
 
@@ -322,7 +334,7 @@ test("带着城主随机长跑：三职业都不卡死、不报错、装备不�
   const types = new Set();
   for (const classId of Object.keys(CLASSES)) {
     let s = 4242; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, any = (l) => l[Math.floor(rnd() * l.length)];
-    fresh({ classId }); dm.enabled = true; dm.asking = null; game.progress.souls = 2000;
+    fresh({ classId }); dm.enabled = dm.ai = true; dm.asking = null; game.progress.souls = 2000;
     transport.post = async (st) => {
       const type = any(["wager", "twist", "nemesis", "steal", "feed", "gift", "none"]);
       return { say: "看", memo: "记", effect: { type, condition: any(Object.keys(WAGERS)), stake: 50, multiplier: 2, penalty: any(["souls", "item", "half_hp", "hunter"]), prize: any(["souls", "forge"]), curse: any(Object.keys(CURSES)), boon: any(Object.keys(BOONS)), rooms: 2,
