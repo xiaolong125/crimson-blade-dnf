@@ -4,6 +4,7 @@ import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
 import { skillCost } from "./equipment.js";
 import { CLASS_ORDER, TITLE_LAYOUT } from "./hud.js";
+import { sealed } from "./dm-events.js";
 import { handleDmKey } from "./dungeon-master.js";
 import { handleMenuKey, openMenu } from "./menu.js";
 import { currentClassId } from "./save.js";
@@ -305,18 +306,18 @@ export function syncTouchUI() {
   if (atkBtn) atkBtn.textContent = CLASSES[h.classId]?.atkIcon || "斩";
   document.getElementById("tb-hp").textContent = `红瓶x${h.hpPots}`;
   document.getElementById("tb-mp").textContent = `蓝瓶x${h.mpPots}`;
-  document.getElementById("tb-hp").classList.toggle("disabled", h.hpPots <= 0);
-  document.getElementById("tb-mp").classList.toggle("disabled", h.mpPots <= 0);
+  document.getElementById("tb-hp").classList.toggle("disabled", h.hpPots <= 0 || sealed(game, "flask"));
+  document.getElementById("tb-mp").classList.toggle("disabled", h.mpPots <= 0 || sealed(game, "flask"));
   for (const [slot, id] of Object.entries(h.slots)) {
     const el = document.getElementById("tb-" + slot);
     if (!el) continue;
-    const cd = h.cds[id];
+    const cd = sealed(game, "skill") ? 999 : h.cds[id];
     const sk = SKILLS[id];
     el.firstChild.nodeValue = sk.short;
     el.classList.toggle("on-cd", cd > 0);
     el.classList.toggle("disabled", cd <= 0 && h.mp < skillCost(h, id));
     const span = el.querySelector(".cd-txt");
-    if (span && cd > 0) span.textContent = cd.toFixed(1);
+    if (span && cd > 0) span.textContent = cd >= 100 ? `${cd}` : cd.toFixed(1);
   }
 }
 

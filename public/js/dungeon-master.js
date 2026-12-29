@@ -4,7 +4,7 @@ import { sfx } from "./audio.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import {
-  BOONS, CURSES, FAST_SECONDS, MAX_GROW, MAX_REFORGE, REFUSALS_ALLOWED, WAGERS,
+  BOONS, BREAKS, CURSES, FAST_SECONDS, MAX_GROW, MAX_REFORGE, REFUSALS_ALLOWED, WAGERS,
   applyEffect, closeWager, describe, findItem, holderOf, presetEvent, remember, roomName, sanitizeEvent, stealable,
 } from "./dm-events.js";
 import { applyLoadout, fallbackItem } from "./equipment.js";
@@ -156,13 +156,20 @@ el("no").addEventListener("click", () => answerDm(false));
 // ---- wagers and what the fight reports
 function endWager(won) {
   const p = game.progress, h = game.hero;
-  addPopup(h.x, h.z - 74, closeWager(p, h.classId, won), won ? "#ffd347" : "#ff5e6c", 1.25);
+  const result = closeWager(p, h.classId, won);
+  addPopup(h.x, h.z - 74, result, won ? "#ffd347" : "#ff5e6c", 1.25);
   dropStolenGear(h); // also applies a freshly strengthened item
   const hunter = p.dm.foes.at(-1);
   // Joins the fight it was lost in; if that fight is already over it waits for the next one
   if (!won && hunter?.hunt && h.hp > 0 && !game.roomCleared) spawnFoe(hunter);
+  // Too important for a popup alone: in a crowd it is easy to miss that the bet is over
+  game.bannerText = won ? "赌赢了" : "赌输了";
+  game.bannerSub = result.slice(4);
+  game.bannerTimer = 2.4;
+  if (!won) game.hurtVig = 1;
   if (won) sfx.epicBeam(); else sfx.bossRoar();
   writeSave();
+  return result;
 }
 
 // Single place where the fight reports what the player does
@@ -172,7 +179,8 @@ export function note(what, detail) {
   const counts = { skill: dm.tally.skills, hit: dm.tally.hurtBy }[what];
   if (counts && detail) counts[detail] = (counts[detail] || 0) + 1;
   if (what === "hit") dm.tally.lowest = Math.min(dm.tally.lowest, Math.round(game.hero.hp / game.hero.maxHp * 100));
-  if (game.progress.dm.wager?.id === `no_${what}`) endWager(false);
+  // A killing blow leaves the wager to onHeroDeath, so that the death screen can say what it cost
+  if (game.progress.dm.wager?.id === `no_${what}` && game.hero.hp > 0) endWager(false);
 }
 
 export function onRoomEntered() {
@@ -180,7 +188,8 @@ export function onRoomEntered() {
   dm.tally = newTally();
   dm.roomStart = game.runTime;
   dm.readyAt = game.time + 1.2;
-  const h = game.hero;
+  const h = game.hero, { wager } = game.progress.dm;
+  if (wager && !game.roomCleared) game.bannerSub = `赌局：${WAGERS[wager.id]}，${BREAKS[wager.id]}`;
   if (game.progress.dm.wound && !game.roomCleared) {
     h.hp = h.lagHp = Math.min(h.hp, Math.round(h.maxHp / 2));
     addPopup(h.x, h.z - 70, "赌债：半血开场", "#ff5e6c", 1.2);
@@ -195,13 +204,14 @@ export function onRoomCleared() {
   if (d.twist && --d.twist.rooms <= 0) d.twist = null;
   writeSave();
 }
-// Called before souls drop, so a lost wager is paid even by dying
+// Called before souls drop, so a lost wager is paid even by dying. Returns the line about it, if there was one.
 export function onHeroDeath(attacker) {
   const d = game.progress.dm;
   dm.killer = attacker?.name || "";
-  if (d.wager && !game.roomCleared) endWager(false);
+  const bet = d.wager && !game.roomCleared ? endWager(false) : null;
   d.twist = null;
   if (attacker?.foe) attacker.foe.grow = Math.min(MAX_GROW, attacker.foe.grow + 1);
+  return bet;
 }
 
 // ---- named enemies

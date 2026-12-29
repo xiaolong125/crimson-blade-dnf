@@ -5,7 +5,7 @@ import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
-import { ruled } from "./dm-events.js";
+import { ruled, sealed } from "./dm-events.js";
 import { note } from "./dungeon-master.js";
 import { skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
@@ -83,6 +83,7 @@ function startAttack(step, ix) {
 function consumeSkill(slot, ix) {
   const h = game.hero, id = h.slots[slot];
   if (!(buffer[slot] > 0)) return false;
+  if (sealed(game, "skill")) { buffer[slot] = 0; addPopup(h.x, h.z - 58, "技能被封住", "#ff5e6c", 0.95); return false; }
   // Cooldown ends before the buffered press expires: keep the press queued instead of eating it
   if (h.cds[id] > 0 && h.cds[id] <= buffer[slot]) return false;
   buffer[slot] = 0;
@@ -255,9 +256,9 @@ export function updateHero(dt) {
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
 
   // Quick potions
-  if (ruled(game.progress, "no_flask") && !game.roomCleared && (buffer.use_hp > 0 || buffer.use_mp > 0)) {
+  if ((sealed(game, "flask") || (ruled(game.progress, "no_flask") && !game.roomCleared)) && (buffer.use_hp > 0 || buffer.use_mp > 0)) {
     buffer.use_hp = buffer.use_mp = 0;
-    addPopup(h.x, h.z - 58, "诅咒：不能喝瓶子", "#ff5e6c", 0.95);
+    addPopup(h.x, h.z - 58, "瓶子被封住", "#ff5e6c", 0.95);
   }
   if (consumeBuffer("use_hp")) {
     if (h.hpPots > 0 && h.hp < h.maxHp) {

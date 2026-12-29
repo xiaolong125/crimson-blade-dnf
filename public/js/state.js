@@ -35,7 +35,7 @@ export const game = {
   hero: null,
   progress: null, // persistent character data, see progress.js
   saveNotice: "", saveBlocked: false,
-  lastDeath: null, // { lost, dropped } for the death screen
+  lastDeath: null, // { lost, dropped, bet } for the death screen
   overlayAt: 0, // when the current end screen appeared
   enemies: [],
   allies: [],

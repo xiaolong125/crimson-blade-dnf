@@ -286,8 +286,8 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = n
     hero.flash = 0; // the world freezes here, which would leave the white hit frame on screen
     game.overlayAt = game.time;
     game.deaths += 1;
-    onHeroDeath(attacker);
-    game.lastDeath = dropSouls(game.progress, game.roomIdx, hero.x, hero.z);
+    const bet = onHeroDeath(attacker);
+    game.lastDeath = { ...dropSouls(game.progress, game.roomIdx, hero.x, hero.z), bet };
     writeSave(); // immediately, so reloading the page cannot undo a death
     summonDm("death");
   }

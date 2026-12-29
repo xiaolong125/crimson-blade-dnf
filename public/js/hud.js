@@ -3,7 +3,7 @@ import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
-import { BOONS, CURSES, WAGERS, findItem } from "./dm-events.js";
+import { BOONS, CURSES, WAGERS, findItem, sealed } from "./dm-events.js";
 import { dm } from "./dungeon-master.js";
 import { skillCooldown, skillCost } from "./equipment.js";
 import { level } from "./progress.js";
@@ -190,7 +190,7 @@ export function renderHUD() {
   const slots = [{ label: CLASSES[h.classId]?.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
   for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
     const id = h.slots[slot], sk = SKILLS[id];
-    slots.push({ label: sk.icon, key, cd: h.cds[id], maxCd: skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color });
+    slots.push({ label: sk.icon, key, cd: sealed(game, "skill") ? 999 : h.cds[id], maxCd: sealed(game, "skill") ? 999 : skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color });
   }
   const sx0 = 148;
   slots.forEach((s, idx) => {
@@ -216,12 +216,20 @@ export function renderHUD() {
       ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
       ctx.fillRect(x + 1, y + 22 - ch, 30, ch);
       ctx.fillStyle = "#fff"; ctx.font = "bold 9px monospace";
-      ctx.fillText(s.cd.toFixed(1), x + 7, y + 14);
+      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 7, y + 14);
     }
   });
 
   // Potions (Right side of HUD)
   const px0 = 352;
+  // What the running wager has taken away, labelled where the player would look for it
+  const tabu = sealed(game, "skill") ? [sx0 + 38, 4 * 38 - 6, "技能被封住"] : sealed(game, "flask") ? [px0, 118, "瓶子被封住"] : null;
+  if (tabu) {
+    ctx.fillStyle = "#b3202f"; ctx.fillRect(tabu[0], hy - 11, tabu[1], 11);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace"; ctx.textAlign = "center";
+    ctx.fillText(tabu[2], tabu[0] + tabu[1] / 2, hy - 3);
+    ctx.textAlign = "left";
+  }
   // HP Pot
   ctx.fillStyle = "#241724"; ctx.fillRect(px0, hy + 3, 56, 22);
   ctx.strokeStyle = "#8a2f40"; ctx.strokeRect(px0 + 0.5, hy + 3.5, 55, 21);
@@ -396,7 +404,7 @@ export function renderOverlay() {
     ctx.textAlign = "left";
   }
   else if (game.mode === "gameover") {
-    const { lost, dropped } = game.lastDeath;
+    const { lost, dropped, bet } = game.lastDeath;
     ctx.fillStyle = "rgba(8, 4, 8, 0.78)";
     ctx.fillRect(0, 0, W, H);
     ctx.textAlign = "center";
@@ -409,8 +417,13 @@ export function renderOverlay() {
       ctx.fillStyle = "#a8909a";
       ctx.fillText(`之前掉落的 ${lost} 魂已经消散`, W / 2, 154);
     }
+    if (bet) {
+      ctx.fillStyle = "#ff5e6c"; ctx.font = "bold 12px monospace";
+      ctx.fillText(bet, W / 2, 174);
+      ctx.font = "10px monospace";
+    }
     ctx.fillStyle = "#ddd4ec";
-    ctx.fillText("按 ENTER 或点击，在篝火醒来", W / 2, 186);
+    ctx.fillText("按 ENTER 或点击，在篝火醒来", W / 2, bet ? 198 : 186);
     ctx.textAlign = "left";
   }
   else if (game.mode === "victory") {

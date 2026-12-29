@@ -20,10 +20,9 @@ export const BOONS = {
   quick: "技能耗蓝减半",
 };
 export const WAGERS = {
-  no_flask: "不喝瓶子",
+  no_flask: "封住瓶子",
   no_hit: "不受伤",
-  no_dodge: "不闪避",
-  no_skill: "不放技能",
+  no_skill: "封住技能",
   fast: "60 秒内打完",
 };
 // What losing costs and what winning pays
@@ -34,6 +33,10 @@ export const PENALTIES = {
   hunter: "被一个仇敌一路追杀",
 };
 export const PRIZES = { souls: "得到魂", forge: "强化一件正在穿的装备" };
+// How each one is lost. The sealed kinds take the action away, so the bet is on surviving without it.
+export const BREAKS = { no_flask: "死了算输", no_hit: "挨一下就输", no_skill: "死了算输", fast: "超时就输" };
+// Dodging is never sealed: it already costs stamina, and a fight without it is too hard.
+export const sealed = (game, what) => !game.roomCleared && game.progress.dm.wager?.id === `no_${what}`;
 export const FAST_SECONDS = 60;
 const MIN_STAKE = 150;         // fewer souls than this hurt nobody, so something else goes on the table
 export const REFUSALS_ALLOWED = 2; // after this many in a row the next wager cannot be declined
@@ -249,7 +252,7 @@ export function describe(ev, p) {
       const t = terms(ev, p);
       const win = e.prize === "forge" ? `${findItem(forgeTarget(p)).name}强化一级` : `得 ${t.reward} 魂`;
       const lose = { souls: `失去 ${t.stake} 魂`, item: `${e.item && findItem(e.item).name}被「${e.name}」抢走`, half_hp: "下一场开场只剩半血", hunter: `「${e.name}」从此每场战斗都来追杀你` }[e.penalty];
-      return `赌局：下一场战斗${WAGERS[e.condition]}\n赢：${win}\n输：${lose}${p.dm.refused >= REFUSALS_ALLOWED ? "\n你拒绝太多次了，这次没得选" : ""}`;
+      return `赌局：下一场战斗${WAGERS[e.condition]}，${BREAKS[e.condition]}\n赢：${win}\n输：${lose}${p.dm.refused >= REFUSALS_ALLOWED ? "\n你拒绝太多次了，这次没得选" : ""}`;
     }
     case "twist": return `诅咒：${CURSES[e.curse]}${e.boon ? `\n恩赐：${BOONS[e.boon]}` : ""}\n持续 ${e.rooms} 场战斗，死亡后解除`;
     case "nemesis": return `仇敌「${e.name}」出现在${roomName(e.room)}${e.power ? `\n它会使用${SKILLS[e.power].name}` : ""}\n你每次休息，它都会变强`;
@@ -271,7 +274,7 @@ const PRESETS = {
   ],
   clear: [
     { say: "没有瓶子，你连这扇门都摸不到。不服？那就空着手走一遍。", effect: { type: "wager", condition: "no_flask", stake: 60, multiplier: 3, penalty: "half_hp" } },
-    { say: "满地打滚，像条泥鳅。站着打一场，输了我就叫人来收尸。", effect: { type: "wager", condition: "no_dodge", stake: 80, multiplier: 3, penalty: "hunter", name: "收尸人", enemy: "skeleton", power: "dash3" } },
+    { say: "离了那几招花架子，你还剩什么？我替你收着。输了，我叫人来收尸。", effect: { type: "wager", condition: "no_skill", stake: 80, multiplier: 3, penalty: "hunter", name: "收尸人", enemy: "skeleton", power: "dash3" } },
     { say: "磨磨蹭蹭，我都替你犯困。六十秒，多一秒就从你身上扒一件。", effect: { type: "wager", condition: "fast", stake: 70, multiplier: 2, penalty: "item", name: "扒皮匠", prize: "forge" } },
     { say: "空气变重了，你感觉到了吗？别担心，刀也变快了。", effect: { type: "twist", curse: "heavy_dodge", boon: "sharp", rooms: 2 } },
     { say: "我让它们都醒一醒。作为补偿，它们的魂更甜。", effect: { type: "twist", curse: "fierce", boon: "greedy", rooms: 2 } },

@@ -10,6 +10,7 @@ import { equip } from "../public/js/equipment.js";
 import { sanitizeProgress } from "../public/js/progress.js";
 import { exportSave, loadSave } from "../public/js/save.js";
 
+const { syncTouchUI } = await import("../public/js/input.js");
 const el = (id) => env.globals.document.getElementById(`dm-${id}`);
 const flush = () => new Promise((r) => setImmediate(r));
 const stored = () => { const s = JSON.parse(env.store["crimson-blade-save"]); return s.chars[s.current]; };
@@ -62,23 +63,33 @@ test("赌局：可拒绝；未读完不会误触；赢了拿奖励", async () =>
   assert.equal(game.progress.souls, 2000); assert.equal(game.progress.dm.wager, null);
 });
 
-test("赌局：违约立刻输；靠死来赖账也没用", async () => {
+test("赌局：挨打立刻输；封住类的死了才算输，靠死赖不掉账", async () => {
   const bet = (condition) => ({ say: "赌", effect: { type: "wager", condition, stake: 50, multiplier: 2 } });
-  for (const [id, breakIt] of [
-    ["no_dodge", () => { tap("KeyL"); step(2); }], ["no_skill", () => { tap("KeyU"); step(2); }],
-    ["no_flask", () => { game.hero.hp = 50; tap("Digit1"); step(2); }], ["no_hit", () => { game.hero.invuln = 0; damageHero(5, 0); }],
-  ]) {
+  await meet(bet("no_hit")); read(); down("Enter"); off();
+  world.loadRoom(roomIndex("sanctum")); step(2); game.hero.invuln = 0; damageHero(5, 0); assert.equal(game.progress.souls, 500); assert.equal(game.progress.dm.wager, null);
+  for (const id of ["no_skill", "no_flask"]) {
     await meet(bet(id)); read(); down("Enter"); off();
-    world.loadRoom(roomIndex("sanctum")); step(2); breakIt();
-    assert.equal(game.progress.souls, 500, id); assert.equal(game.progress.dm.wager, null, id);
+    world.loadRoom(roomIndex("sanctum")); step(2); game.hero.invuln = 0; damageHero(5, 0); assert.ok(game.progress.dm.wager, id);
+    die(); assert.equal(game.progress.dropped.amount, 500, id); assert.equal(game.progress.dm.wager, null); assert.equal(game.lastDeath.bet, "赌输了 -500 魂"); render();
   }
-  await meet(bet("no_flask")); read(); down("Enter"); off();
-  world.loadRoom(roomIndex("sanctum")); die(); assert.equal(game.progress.dropped.amount, 500);
 });
 
-const wager = (o) => ({ say: "赌", effect: { type: "wager", condition: "no_dodge", stake: 50, multiplier: 2, ...o } });
+test("封住就是真的用不了，只在战斗中生效，打赢后恢复，原来的冷却不受影响", async () => {
+  for (const classId of Object.keys(CLASSES)) for (const [id, keys] of [["no_skill", ["KeyK", "KeyU", "KeyI", "KeyO"]], ["no_flask", ["Digit1", "Digit2"]]]) {
+    fresh({ classId }); game.progress.dm.wager = { id, lose: { type: "souls", amount: 0, item: null }, win: { type: "souls", amount: 200, item: null } };
+    world.loadRoom(roomIndex("sanctum")); assert.match(game.bannerSub, /封住.*死了算输/); const foes = game.enemies;
+    game.enemies = []; dummy(300); game.hero.hp = 100; game.hero.mp = 80; const pots = game.hero.hpPots;
+    for (const key of keys) { tap(key); step(3); assert.equal(game.hero.state, "idle", `${classId} ${key}`); assert.equal(game.hero.hpPots, pots); }
+    render(); syncTouchUI(); assert.ok(Object.values(game.hero.cds).every((cd) => cd === 0)); assert.ok(game.progress.dm.wager);
+    for (const key of ["KeyJ", "KeyL"]) { tap(key); step(2); assert.notEqual(game.hero.state, "idle", `${key} 不受影响`); step(60); }
+    game.waveIdx = 1; game.enemies = []; step(2); assert.equal(game.progress.dm.wager, null); assert.equal(game.bannerText, "赌赢了"); assert.ok(foes);
+    tap(keys[0]); step(2); assert.ok(game.hero.state !== "idle" || game.hero.hpPots < pots, `${classId} ${keys[0]} 打赢后应该恢复`);
+  }
+});
+
+const wager = (o) => ({ say: "赌", effect: { type: "wager", condition: "no_hit", stake: 50, multiplier: 2, ...o } });
 const accept = async (o, opts) => { const h = await meet(wager(o), opts); read(); down("Enter"); off(); return h; };
-const loseIt = () => { world.loadRoom(roomIndex("sanctum")); step(2); tap("KeyL"); step(2); };
+const loseIt = () => { world.loadRoom(roomIndex("sanctum")); step(2); game.hero.invuln = 0; damageHero(1, 0); step(2); };
 
 test("魂太少时赌别的：有装备就赌装备，没有就赌追杀，赌注不会不痛不痒", async () => {
   fresh(); const p = game.progress; p.souls = 50;
@@ -89,6 +100,28 @@ test("魂太少时赌别的：有装备就赌装备，没有就赌追杀，赌�
   for (let i = 0; i < 4; i++) p.dm.foes.push({ name: "甲", type: "goblin", power: null, room: "corridor", grow: 0, item: null, hunt: false });
   assert.equal(judge({}).penalty, "half_hp"); // no room for another enemy
   assert.deepEqual(judge(judge({})), judge({})); // checked twice on its way to the screen
+});
+
+test("拳皇赌封技能：死了拳套被抢走，结果用大字显示", async () => {
+  fresh({ classId: "striker" }); equip(game.hero, "weapon", "thunder_gloves");
+  dm.enabled = dm.ai = true; dm.asking = null; game.enemies = []; game.roomCleared = true; transport.post = async () => wager({ condition: "no_skill", penalty: "item", item: "thunder_gloves", name: "夺拳鬼" });
+  await summonDm("clear"); await flush(); step(90); assert.match(el("facts").textContent, /封住技能，死了算输/); read(); down("Enter"); off();
+  world.loadRoom(roomIndex("sanctum")); die();
+  assert.equal(game.hero.loadout.weapon, "brass_gauntlets"); assert.equal(stored().dm.foes[0].item, "thunder_gloves");
+  assert.equal(game.bannerText, "赌输了"); assert.match(game.bannerSub, /雷帝破极拳套被夺走/); render();
+  assert.match(game.lastDeath.bet, /雷帝破极拳套被夺走/); render();
+});
+
+test("闪避不会被封：没有这种赌局，旧存档里的也作废且不扣东西", async () => {
+  const p = sanitizeProgress("swordsman", { souls: 500, dm: { wager: { id: "no_dodge", lose: { type: "souls", amount: 400 }, win: {} } } });
+  assert.equal(p.dm.wager, null); assert.equal(p.souls, 500);
+  assert.equal(sanitizeEvent({ say: "赌", effect: { type: "wager", condition: "no_dodge", stake: 50, multiplier: 2 } }, "clear", "swordsman", p).effect.type, "none");
+});
+
+test("死亡画面写明赌局结果：致命一击输掉“不受伤”也算，没有赌局就不写", async () => {
+  await accept({}); world.loadRoom(roomIndex("sanctum")); step(2); die();
+  assert.equal(game.lastDeath.bet, "赌输了 -500 魂"); assert.equal(game.progress.dropped.amount, 500);
+  fresh(); world.loadRoom(roomIndex("sanctum")); step(2); die(); assert.equal(game.lastDeath.bet, null); render();
 });
 
 test("输掉装备：当场被抢走，换回初始件，盗贼带着它", async () => {
@@ -134,7 +167,7 @@ test("连续拒绝两次后，下一个赌局没得选", async () => {
     dm.enabled = dm.ai = true; await summonDm("clear"); await flush(); step(90);
   }
   assert.equal(el("no").hidden, true); assert.match(el("facts").textContent, /没得选/); read(); down("Escape");
-  assert.equal(game.progress.dm.wager.id, "no_dodge"); assert.equal(game.progress.dm.refused, 0); assert.equal(game.progress.dm.recent.at(-1), "wager:souls"); off();
+  assert.equal(game.progress.dm.wager.id, "no_hit"); assert.equal(game.progress.dm.refused, 0); assert.equal(game.progress.dm.recent.at(-1), "wager:souls"); off();
 });
 
 test("开打 6 秒或清完第一波就问，一场只问一次；安全房和 Boss 房不问", async () => {

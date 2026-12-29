@@ -124,11 +124,11 @@ export function updateEnemies(dt) {
       addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
     } else if (game.roomIdx < ROOMS.length - 1) {
       game.roomCleared = true;
-      onRoomCleared();
       sfx.portal();
       game.bannerText = "ROOM CLEAR!";
       game.bannerSub = "向右前往下一房间 →";
       game.bannerTimer = 2.0;
+      onRoomCleared(); // after the banner, which a settled wager replaces
     } else {
       game.roomCleared = true;
       onRoomCleared();
