@@ -1,0 +1,12 @@
+{
+  "name": "crimson-blade-dnf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "cf deploy ./public",
+    "deploy:dry-run": "cf deploy ./public --dry-run"
+  },
+  "devDependencies": {
+    "cf": "^1.4.0"
+  }
+}
