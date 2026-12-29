@@ -195,6 +195,11 @@
     border-color: #f09cff; color: #fff0ff;
   }
 
+  #tb-dodge {
+    right: 79px; bottom: 64px; width: 44px; height: 44px; font-size: 14px;
+    background: rgba(26, 72, 44, 0.78); border-color: #7fd68c; color: #d2f6d6;
+  }
+
   #pad-pots {
     position: absolute;
     right: max(16px, env(safe-area-inset-right, 14px));
@@ -210,43 +215,56 @@
   #tb-hp { border-color: #ff5e6c; color: #ff9aa3; background: rgba(66, 18, 28, 0.76); }
   #tb-mp { border-color: #58b8ff; color: #9ad4ff; background: rgba(18, 36, 68, 0.76); }
 
-  /* Equipment panel */
-  #equip { position: fixed; inset: 0; z-index: 60; background: rgba(6, 5, 10, 0.72); display: flex; align-items: center; justify-content: center; padding: 10px; }
-  #equip[hidden] { display: none; }
-  #equip .box {
+  #interact {
+    position: fixed; left: 50%; bottom: 14%; transform: translateX(-50%); z-index: 45;
+    font: inherit; font-size: 14px; color: #ffe2b0; background: rgba(28, 16, 10, 0.9);
+    border: 1px solid #c9803a; border-radius: 8px; padding: 9px 16px; cursor: pointer;
+  }
+  #interact[hidden] { display: none; }
+  #interact kbd { background: #6b3f1c; border-radius: 3px; padding: 1px 6px; }
+
+  /* Bonfire / equipment panel */
+  #menu { position: fixed; inset: 0; z-index: 60; background: rgba(6, 5, 10, 0.72); display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #menu[hidden] { display: none; }
+  #menu .box {
     width: min(720px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 10px;
     background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
   }
-  #equip header { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-size: 17px; }
-  #equip nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-  #equip nav button, #equip .item {
+  #menu header { display: flex; justify-content: space-between; align-items: center; color: var(--gold); font-size: 17px; }
+  #menu .tabs { display: flex; gap: 4px; }
+  #menu .tabs button { font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 5px 10px; cursor: pointer; }
+  #menu .tabs .on { color: var(--gold); border-color: var(--gold); }
+  #menu .item.off { opacity: 0.55; }
+  #menu footer strong { display: block; color: #ff9aa3; font-weight: 600; }
+  #menu nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  #menu nav button, #menu .item {
     font: inherit; font-size: 13px; color: var(--text); background: #1d1a2b; text-align: left;
     border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; cursor: pointer;
   }
-  #equip nav small { display: block; color: var(--muted); font-size: 11px; }
-  #equip nav .on { border-color: var(--gold); background: #2a2438; }
-  #equip .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
-  #equip .item b { font-size: 14px; }
-  #equip .item i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 8px; }
-  #equip .item span { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
-  #equip .item .skill { color: var(--text); }
-  #equip .item.cursor { border-color: #9a8cc4; background: #29243c; }
-  #equip .item.worn { box-shadow: inset 3px 0 0 var(--gold); }
-  #equip .item.worn b::after { content: "已装备"; color: var(--gold); font-size: 11px; font-weight: 400; margin-left: 8px; }
-  #equip kbd { background: #342c4c; border-radius: 3px; padding: 0 5px; font-size: 11px; }
-  #equip footer { font-size: 13px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 8px; }
-  #equip footer em { color: var(--gold); font-style: normal; }
-  #equip footer small { display: block; color: var(--muted); font-size: 11px; }
+  #menu nav small { display: block; color: var(--muted); font-size: 11px; }
+  #menu nav .on { border-color: var(--gold); background: #2a2438; }
+  #menu .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; min-height: 60px; }
+  #menu .item b { font-size: 14px; }
+  #menu .item i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 8px; }
+  #menu .item span { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; }
+  #menu .item .skill { color: var(--text); }
+  #menu .item.cursor { border-color: #9a8cc4; background: #29243c; }
+  #menu .item.worn { box-shadow: inset 3px 0 0 var(--gold); }
+  #menu .item.worn b::after { content: "当前"; color: var(--gold); font-size: 11px; font-weight: 400; margin-left: 8px; }
+  #menu kbd { background: #342c4c; border-radius: 3px; padding: 0 5px; font-size: 11px; }
+  #menu footer { font-size: 13px; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 8px; }
+  #menu footer em { color: var(--gold); font-style: normal; }
+  #menu footer small { display: block; color: var(--muted); font-size: 11px; }
 
   @media (max-height: 540px) {
-    #equip .box { padding: 8px 10px; gap: 6px; }
-    #equip header { font-size: 14px; }
-    #equip header .btn { padding: 3px 9px; }
-    #equip nav button { padding: 3px 8px; }
-    #equip .list { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
-    #equip .item { padding: 5px 8px; }
-    #equip footer { line-height: 1.4; font-size: 12px; padding-top: 5px; }
-    #equip footer small { display: none; }
+    #menu .box { padding: 8px 10px; gap: 6px; }
+    #menu header { font-size: 14px; }
+    #menu header .btn { padding: 3px 9px; }
+    #menu nav button { padding: 3px 8px; }
+    #menu .list { display: grid; grid-template-columns: 1fr 1fr; align-content: start; }
+    #menu .item { padding: 5px 8px; }
+    #menu footer { line-height: 1.4; font-size: 12px; padding-top: 5px; }
+    #menu footer small { display: none; }
   }
 
   /* Mobile responsive layout (compact topbar, full-bleed canvas) */
@@ -284,18 +302,19 @@
       <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动(双击冲刺)</span>
       <span><kbd>J</kbd>/<kbd>X</kbd> 普攻(可长按)</span>
       <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
+      <span><kbd>L</kbd>/<kbd>V</kbd> 闪避</span>
       <span><kbd>K</kbd>/<kbd>Z</kbd> 升月斩</span>
       <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技</span>
       <span><kbd>I</kbd>/<kbd>E</kbd> 遗物技能</span>
       <span><kbd>O</kbd>/<kbd>R</kbd> 觉醒</span>
-      <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝药</span>
+      <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝瓶</span>
       <span><kbd>B</kbd> 装备</span>
     </div>
     <div class="top-btns">
-      <button class="btn" id="btn-equip" title="更换装备 (B)">装备</button>
+      <button class="btn" id="btn-equip" title="查看装备 (B)">装备</button>
       <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏手柄</button>
       <button class="btn" id="btn-mute" title="静音切换 (M)">🔊 音效</button>
-      <button class="btn" id="btn-restart" title="重新开始">↻ 重开</button>
+      <button class="btn" id="btn-restart" title="返回上一个篝火，保留魂">↻ 回篝火</button>
       <button class="btn" id="btn-full" title="全屏">⛶ 全屏</button>
     </div>
   </div>
@@ -303,7 +322,8 @@
   <div id="stage-wrap">
     <canvas id="game" width="480" height="270"></canvas>
   </div>
-  <div id="equip" hidden></div>
+  <button id="interact" hidden><kbd>F</kbd> 在篝火休息</button>
+  <div id="menu" hidden></div>
   <div id="footer-hint">Agent Sprite Forge Hi-bit 像素管线制作 · 固定 60Hz 动作帧 / 140ms 输入缓冲 / 动作柔化取消 / 2.5D Z轴清版判定 · 支持手机触屏</div>
 
   <div id="touch-ui" aria-label="虚拟触屏手柄">
@@ -311,14 +331,15 @@
       <div id="joy-base"><div id="joy-knob"></div></div>
     </div>
     <div id="pad-pots">
-      <div class="tbtn tpot" id="tb-hp" data-act="use_hp">红药x2</div>
-      <div class="tbtn tpot" id="tb-mp" data-act="use_mp">蓝药x2</div>
+      <div class="tbtn tpot" id="tb-hp" data-act="use_hp">红瓶x2</div>
+      <div class="tbtn tpot" id="tb-mp" data-act="use_mp">蓝瓶x2</div>
     </div>
     <div id="pad-right">
       <div class="tbtn" id="tb-awaken" data-act="awaken">觉醒<span class="cd-txt"></span></div>
       <div class="tbtn" id="tb-weapon" data-act="weapon">裂地<span class="cd-txt"></span></div>
       <div class="tbtn" id="tb-relic" data-act="relic">旋风<span class="cd-txt"></span></div>
       <div class="tbtn" id="tb-launcher" data-act="launcher">升月<span class="cd-txt"></span></div>
+      <div class="tbtn" id="tb-dodge" data-act="dodge">闪</div>
       <div class="tbtn" id="tb-jump" data-act="jump">跳</div>
       <div class="tbtn" id="tb-atk" data-act="attack">斩</div>
     </div>

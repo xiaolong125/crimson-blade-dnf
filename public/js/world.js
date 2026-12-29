@@ -9,21 +9,25 @@ import { applyLoadout } from "./equipment.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, updateFx } from "./fx.js";
 import { updateHero } from "./hero.js";
 import { tickBuffers } from "./input.js";
+import { FIRST_BONFIRE } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
+import { writeSave } from "./save.js";
 import { game } from "./state.js";
 
 export function createHero(classId = "swordsman") {
   const cls = CLASSES[classId];
-  game.loadout ??= { ...cls.loadout };
+  const p = game.progress;
   const h = {
     classId,
-    loadout: game.loadout,
+    loadout: p.loadout, levels: p.levels, // shared with progress, so changes are what gets saved
     x: 92, z: 210, h: 0,
     vx: 0, vz: 0, vh: 0,
     facing: 1,
     hp: cls.hp, maxHp: cls.hp, lagHp: cls.hp,
     mp: cls.mp, maxMp: cls.mp,
-    hpPots: 2, mpPots: 2,
+    hpPots: p.flasks.hp, mpPots: p.flasks.mp,
+    stamina: cls.stamina, maxStamina: cls.stamina, staminaDelay: 0, winded: false,
+    critNext: 0, dodge: null,
     buffs: { lifesteal: 0, stone: 0 },
     state: "idle", // idle, run, jump, air_atk, hurt, or an id from ACTIONS
     stateTime: 0,
@@ -39,8 +43,17 @@ export function createHero(classId = "swordsman") {
     hitIds: new Set(),
     cds: {},
   };
-  applyLoadout(h); // adds maxHp, atk, mods, slots, pillars
+  applyLoadout(h); // adds the max values, atk, mods, slots, pillars
+  refill(h);
   return h;
+}
+
+function refill(h) {
+  h.hp = h.lagHp = h.maxHp;
+  h.mp = h.maxMp;
+  h.stamina = h.maxStamina;
+  h.hpPots = game.progress.flasks.hp;
+  h.mpPots = game.progress.flasks.mp;
 }
 
 let nextEntityId = 1;
@@ -52,7 +65,7 @@ export function spawnEnemy(spec) {
       id, type: "goblin", name: "哥布林刀兵",
       x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
       facing: -1,
-      hp: 88, maxHp: 88, atk: 12, speed: 74,
+      hp: 88, maxHp: 88, atk: 18, speed: 74,
       rangeX: 40, rangeZ: 18,
       state: "idle", stateTime: 0, aiCd: 0.4 + Math.random() * 0.6,
       flash: 0, shakeT: 0, superArmor: false,
@@ -68,7 +81,7 @@ export function spawnEnemy(spec) {
       x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
       facing: -1,
       hp: elite ? 245 : 155, maxHp: elite ? 245 : 155,
-      atk: elite ? 22 : 17, speed: elite ? 56 : 48,
+      atk: elite ? 36 : 28, speed: elite ? 56 : 48,
       rangeX: 48, rangeZ: 22,
       state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.6,
       flash: 0, shakeT: 0, superArmor: false,
@@ -80,7 +93,7 @@ export function spawnEnemy(spec) {
     id, type: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
     x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
     facing: -1,
-    hp: 960, maxHp: 960, atk: 28, speed: 58,
+    hp: 960, maxHp: 960, atk: 48, speed: 58,
     rangeX: 74, rangeZ: 28,
     state: "idle", stateTime: 0, aiCd: 0.9,
     flash: 0, shakeT: 0, superArmor: false,
@@ -94,8 +107,8 @@ export function spawnEnemy(spec) {
 export function loadRoom(idx) {
   game.roomIdx = idx;
   game.waveIdx = 0;
-  game.roomCleared = false;
   const r = ROOMS[idx];
+  game.roomCleared = !!r.safe;
   game.enemies = [];
   game.props = r.props.map((p, i) => ({
     id: 10000 + idx * 100 + i,
@@ -120,10 +133,12 @@ export function loadRoom(idx) {
   game.hero.state = "idle";
   game.hero.stateTime = 0;
   game.camX = 0;
-  game.bannerText = idx === 2 ? "WARNING · 领主降临" : r.name;
+  const d = game.progress.dropped;
+  if (d?.room === r.key) game.pickups.push({ kind: "souls", x: d.x, z: d.z, h: 0, vx: 0, vz: 0, vh: 0, value: d.amount, age: 0 });
+  game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
   game.bannerSub = r.sub;
   game.bannerTimer = 2.4;
-  if (idx === 2) sfx.bossRoar();
+  if (r.boss) sfx.bossRoar();
   spawnWave(0);
 }
 
@@ -138,32 +153,59 @@ export function spawnWave(wIdx) {
   }
 }
 
-export function startNewGame() {
+// Puts the hero beside a bonfire with everything restored
+function arriveAtBonfire(key) {
+  const idx = ROOMS.findIndex((r) => r.key === key);
+  loadRoom(idx);
+  game.hero.x = ROOMS[idx].bonfire.x - 32;
+  game.hero.z = ROOMS[idx].bonfire.z + 6;
+  refill(game.hero);
+}
+
+// (Re)enters the world at the last bonfire: from the title, after dying, and after a clear
+export function startRun() {
+  const p = game.progress;
   game.mode = "play";
-  game.runTime = 0;
-  game.timeScale = 1;
-  game.slowMoTimer = 0;
-  game.hitStop = 0;
-  game.shake = 0;
-  game.kickX = 0;
-  game.dimAlpha = 0;
-  game.screenFlash = 0;
-  game.hurtVig = 0;
-  game.score = 0;
-  game.gold = 0;
-  game.hitsTaken = 0;
-  game.kills = 0;
-  game.combo = 0;
-  game.maxCombo = 0;
-  game.comboTimer = 0;
-  game.lastTarget = null;
-  game.lastTargetTimer = 0;
-  game.epicCollected = false;
-  game.epicBuffTimer = 0;
-  game.particles = [];
-  game.popups = [];
+  Object.assign(game, {
+    timeScale: 1, slowMoTimer: 0, hitStop: 0, shake: 0, kickX: 0, dimAlpha: 0, screenFlash: 0, hurtVig: 0,
+    combo: 0, comboTimer: 0, lastTarget: null, lastTargetTimer: 0, epicBuffTimer: 0,
+    particles: [], popups: [],
+  });
+  // The clear-screen tally covers a whole attempt, deaths included; only leaving camp starts a new one
+  if (p.bonfire === FIRST_BONFIRE) {
+    Object.assign(game, { runTime: 0, score: 0, gold: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false });
+  }
   game.hero = createHero();
-  loadRoom(0);
+  arriveAtBonfire(p.bonfire);
+}
+
+// Any "press to continue" screen. The short delay keeps button-mashing from skipping it.
+export function continueFromOverlay() {
+  if (game.mode === "title") startRun();
+  else if ((game.mode === "victory" || game.mode === "gameover") && game.time - game.overlayAt > 0.8) startRun();
+}
+
+export function nearBonfire() {
+  const fire = ROOMS[game.roomIdx].bonfire, h = game.hero;
+  return !!fire && h.h <= 0 && Math.abs(h.x - fire.x) <= 46 && Math.abs(h.z - fire.z) <= 34;
+}
+
+export function restAtBonfire() {
+  const p = game.progress, room = ROOMS[game.roomIdx];
+  p.bonfire = room.key;
+  if (!p.visited.includes(room.key)) p.visited.push(room.key);
+  refill(game.hero);
+  sfx.potion();
+  burstParticles(room.bonfire.x, room.bonfire.z, 20, 24, "#ffb35c", 90, -90);
+  writeSave();
+}
+
+export function travelTo(key) {
+  if (!game.progress.visited.includes(key)) return;
+  game.progress.bonfire = key;
+  arriveAtBonfire(key);
+  sfx.portal();
+  writeSave();
 }
 
 function updateWorldEffects(dt) {
@@ -248,8 +290,8 @@ function updateWorldEffects(dt) {
           h.hp = Math.min(h.maxHp, h.hp + heal);
           addPopup(pk.x, pk.z - 24, `+${heal} HP`, "#ff5e6c", 1.0);
         } else {
-          h.hpPots += 1;
-          addPopup(pk.x, pk.z - 24, "+1 红药", "#ff5e6c", 0.95);
+          if (h.hpPots < game.progress.flasks.hp) h.hpPots += 1;
+          addPopup(pk.x, pk.z - 24, "红瓶补充", "#ff5e6c", 0.95);
         }
         sfx.potion();
       } else if (pk.kind === "mp") {
@@ -258,16 +300,27 @@ function updateWorldEffects(dt) {
           h.mp = Math.min(h.maxMp, h.mp + rec);
           addPopup(pk.x, pk.z - 24, `+${rec} MP`, "#58b8ff", 1.0);
         } else {
-          h.mpPots += 1;
-          addPopup(pk.x, pk.z - 24, "+1 蓝药", "#58b8ff", 0.95);
+          if (h.mpPots < game.progress.flasks.mp) h.mpPots += 1;
+          addPopup(pk.x, pk.z - 24, "蓝瓶补充", "#58b8ff", 0.95);
         }
         sfx.potion();
+      } else if (pk.kind === "souls") {
+        game.progress.souls += pk.value;
+        game.progress.dropped = null;
+        sfx.epicBeam();
+        burstParticles(pk.x, pk.z, 16, 30, "#8fe4ff", 100, -120);
+        addPopup(pk.x, pk.z - 40, `取回 ${pk.value} 魂`, "#9fe8ff", 1.2);
+        writeSave();
       } else if (pk.kind === "epic") {
         game.epicCollected = true;
         game.score += 10000;
         sfx.epicBeam();
         addPopup(pk.x, pk.z - 40, "获得 [史诗] 赤炎魔剑!", "#ffd347", 1.3);
         game.mode = "victory";
+        game.overlayAt = game.time;
+        game.progress.clears += 1;
+        game.progress.bonfire = FIRST_BONFIRE;
+        writeSave();
       }
       game.pickups.splice(i, 1);
     }

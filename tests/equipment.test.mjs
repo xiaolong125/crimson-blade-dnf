@@ -4,7 +4,7 @@ import { damageHero } from "../public/js/combat.js";
 import { EQUIP_SLOTS, RELICS, WEAPONS } from "../public/js/data/items.js";
 import { SKILLS } from "../public/js/data/skills.js";
 import { equip } from "../public/js/equipment.js";
-import { down, dummy, fresh, game, render, step, tap, up, world } from "./harness.mjs";
+import { down, dummy, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs";
 
 const wear = (h, o) => { for (const s in o) assert.ok(equip(h, s, o[s]), `${s}:${o[s]}`); };
 const dealt = (e) => 9999 - e.hp;
@@ -158,11 +158,13 @@ test("召唤物吸引敌人、会到期、重复召唤不叠加", () => {
   game.enemies = [dummy(400)]; step(600); assert.equal(game.allies.length, 0);
 });
 
-test("装备界面：打开即暂停，键盘可换装，关闭后继续，不残留按键", () => {
+test("装备界面：打开即暂停，安全区可换装，战斗区只能看", () => {
   const h = fresh({ dx: 300 }); down("KeyD"); step(3); const x = h.x;
-  down("KeyB"); assert.equal(game.mode, "equip"); step(30); assert.equal(h.x, x);
-  down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "gale_rapier"); assert.equal(h.slots.weapon, "dash3");
-  down("ArrowRight"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.relic, "bone_horn");
+  down("KeyB"); assert.equal(game.mode, "menu"); step(30); assert.equal(h.x, x);
+  down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "rusty_greatsword");
   down("KeyB"); assert.equal(game.mode, "play"); step(5); assert.equal(h.vx, 0);
-  world.startNewGame(); assert.equal(game.hero.loadout.relic, "bone_horn"); // build survives a restart
+  world.loadRoom(roomIndex("camp"));
+  down("KeyB"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "gale_rapier"); assert.equal(h.slots.weapon, "dash3");
+  down("ArrowRight"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.relic, "bone_horn");
+  down("KeyB"); world.startRun(); assert.equal(game.hero.loadout.relic, "bone_horn"); // the build survives
 });

@@ -257,7 +257,7 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
     if (Math.random() < 0.5) burstParticles(e.x - e.rushDir * 28, e.z, 4, 2, "#d88a3b", 60, 140);
     if (!e.didHit) {
       e.didHit = strikeFriends(e, (t) => Math.abs(t.x - e.x) <= 44 && Math.abs(t.z - e.z) <= 24 && t.h < 42,
-        e.atk + 4, e.x - e.rushDir * 10, 165, 160);
+        e.atk + 8, e.x - e.rushDir * 10, 165, 160);
     }
     const hitWall = (e.x <= 34 && e.rushDir < 0) || (e.x >= room.width - 34 && e.rushDir > 0);
     if (hitWall || e.stateTime >= 0.78) {

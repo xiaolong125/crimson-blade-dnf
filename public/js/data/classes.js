@@ -5,6 +5,9 @@ export const CLASSES = {
     sprites: "swordsman",
     hp: 260, mp: 120, atk: 26,
     walk: [112, 68], run: [168, 88],
+    stamina: 100,
+    // i-frames cover iFrom..iTo; dodging a hit before `perfect` counts as a perfect dodge
+    dodge: { cost: 25, dur: 0.38, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [290, 150], backstep: 230 },
     airWalk: 124, airRun: 168,
     combo: ["atk1", "atk2", "atk3"],
     air: {

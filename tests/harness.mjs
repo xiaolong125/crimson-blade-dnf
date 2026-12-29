@@ -13,7 +13,10 @@ const { game } = await import("../public/js/state.js");
 const { buffer, held, keys } = await import("../public/js/input.js");
 const world = await import("../public/js/world.js");
 const { render } = await import("../public/js/render.js");
-const { closeEquip } = await import("../public/js/menu.js");
+const { closeMenu } = await import("../public/js/menu.js");
+const { resetCurrent } = await import("../public/js/save.js");
+const { ROOMS } = await import("../public/js/data/rooms.js");
+export const roomIndex = (key) => ROOMS.findIndex((r) => r.key === key);
 while (game.mode === "loading") await new Promise((r) => setTimeout(r, 5));
 
 export { buffer, env, game, held, render, world };
@@ -36,9 +39,11 @@ export function fresh({ dx = 40 } = {}) {
   Object.assign(held, { dashTap: false, attack: false, attackTime: 0 });
   env.now += 5000; // leave any double-tap window
   env.reseed(7);
-  game.loadout = null; // back to the class default
-  if (game.mode === "equip") closeEquip();
-  world.startNewGame();
+  closeMenu();
+  game.saveNotice = ""; game.saveBlocked = false;
+  resetCurrent();
+  world.startRun();
+  world.loadRoom(roomIndex("corridor")); // first combat room
   dummy(dx);
   return game.hero;
 }

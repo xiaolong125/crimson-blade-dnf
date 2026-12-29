@@ -91,6 +91,7 @@ export function makeEnv({ baseDir = "", seed = 7 } = {}) {
   globals.window = Object.assign(Object.create(null), globals, {
     AudioContext, addEventListener: listen, matchMedia: () => ({ matches: false }),
   });
+  env.store = store;
   env.globals = globals;
   env.fire = (k, e) => (env.listeners[k] || []).forEach((f) => f({ preventDefault() {}, repeat: false, ...e }));
   env.takeFrame = () => { const h = env.frameLog.digest("hex"); env.frameLog = createHash("md5"); return h; };

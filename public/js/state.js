@@ -24,6 +24,7 @@ export const game = {
   gold: 0,
   hitsTaken: 0,
   kills: 0,
+  deaths: 0,
   combo: 0,
   maxCombo: 0,
   comboTimer: 0,
@@ -32,7 +33,10 @@ export const game = {
   epicCollected: false,
   epicBuffTimer: 0,
   hero: null,
-  loadout: null, // worn items; outlives a run, so restarting keeps the build
+  progress: null, // persistent character data, see progress.js
+  saveNotice: "", saveBlocked: false,
+  lastDeath: null, // { lost, dropped } for the death screen
+  overlayAt: 0, // when the current end screen appeared
   enemies: [],
   allies: [],
   projectiles: [],

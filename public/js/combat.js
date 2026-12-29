@@ -1,16 +1,20 @@
 import { sfx } from "./audio.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
+import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup } from "./fx.js";
+import { dropSouls } from "./progress.js";
+import { writeSave } from "./save.js";
 import { game } from "./state.js";
 
 // Situational damage from equipment
-function bonusMul(e, backAttack) {
+function bonusMul(e, backAttack, opts) {
   const h = game.hero, m = h.mods;
   let mul = 1;
   if (backAttack) mul += m.back;
   if (e.h > 2) mul += m.air;
   if (h.hp <= h.maxHp * 0.35) mul += m.lowHp;
+  if (opts.skill) mul += m.skillDmg;
   return mul;
 }
 
@@ -24,8 +28,8 @@ export function strikeEnemy(e, opts, dir) {
   const hero = game.hero;
   const backAttack = (e.facing === dir);
   const counter = (e.state === "windup" || e.state === "attack" || e.state === "roar" || e.state === "rush");
-  const crit = Math.random() < (0.24 + (backAttack ? 0.15 : 0));
-  let dmg = Math.round(hero.atk * (opts.mult || 1.0) * bonusMul(e, backAttack) * (0.93 + Math.random() * 0.14));
+  const crit = Math.random() < (0.24 + (backAttack ? 0.15 : 0)) || (hero.critNext > 0 && !opts.ally);
+  let dmg = Math.round(hero.atk * (opts.mult || 1.0) * bonusMul(e, backAttack, opts) * (0.93 + Math.random() * 0.14));
   if (backAttack) dmg = Math.round(dmg * 1.15);
   if (counter) dmg = Math.round(dmg * 1.2);
   if (crit) dmg = Math.round(dmg * 1.45);
@@ -79,6 +83,7 @@ export function strikeEnemy(e, opts, dir) {
 // Screen-level impact, applied once per swing no matter how many targets it caught
 export function impactFeedback(results, opts, dir) {
   if (!results.length) return;
+  if (!opts.ally) game.hero.critNext = 0; // the guaranteed crit covers one swing
   // Crits and kills bite a little longer; capped so crowd hits never feel like lag
   const crit = results.some((r) => r.crit), killed = results.some((r) => r.killed);
   const stop = (opts.hitStop || 0.05) * (crit ? 1.35 : 1) + (killed ? 0.03 : 0);
@@ -175,9 +180,14 @@ export function updateStatus(e, dt) {
   if (e.hp <= 0) onEnemyKilled(e);
 }
 
+const SOULS = { goblin: 40, skeleton: 90, elite: 300, boss: 2000 };
+
 export function onEnemyKilled(e) {
   game.kills += 1;
   const h = game.hero;
+  const souls = Math.round((e.elite ? SOULS.elite : SOULS[e.type]) * (1 + h.mods.souls));
+  game.progress.souls += souls;
+  addPopup(e.x, e.z - 30, `+${souls} 魂`, "#9fe8ff", 0.85);
   if (h.mods.killMp) h.mp = Math.min(h.maxMp, h.mp + h.mods.killMp);
   e.state = "dead";
   e.deadTimer = 0.55;
@@ -205,9 +215,28 @@ export function onEnemyKilled(e) {
   }
 }
 
+function perfectDodge(hero) {
+  if (hero.dodge.perfect) return; // one reward per dodge, however many attacks it slipped
+  hero.dodge.perfect = true;
+  hero.stamina = Math.min(hero.maxStamina, hero.stamina + 20);
+  hero.critNext = 2.5;
+  // Never cut short a longer slow-motion that is already running (boss KO)
+  if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.35; game.timeScale = 0.35; }
+  sfx.launch();
+  addPopup(hero.x, hero.z - 62, "完美闪避!", "#8fe4ff", 1.15);
+  burstParticles(hero.x, hero.z, 26, 18, "#8fe4ff", 120, 0);
+}
+
 export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = null) {
   const hero = game.hero;
   if (hero.invuln > 0 || hero.hp <= 0) return;
+  if (hero.state === "dodge") {
+    const d = CLASSES[hero.classId].dodge, t = hero.stateTime;
+    if (t >= d.iFrom && t <= d.iTo) {
+      if (t <= d.perfect) perfectDodge(hero);
+      return;
+    }
+  }
   const stone = hero.buffs.stone > 0;
   if (stone) amount = Math.round(amount * 0.6);
   hero.hp = Math.max(0, hero.hp - amount);
@@ -238,5 +267,10 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = n
   }
   if (hero.hp <= 0) {
     game.mode = "gameover";
+    hero.flash = 0; // the world freezes here, which would leave the white hit frame on screen
+    game.overlayAt = game.time;
+    game.deaths += 1;
+    game.lastDeath = dropSouls(game.progress, game.roomIdx, hero.x, hero.z);
+    writeSave(); // immediately, so reloading the page cannot undo a death
   }
 }

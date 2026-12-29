@@ -1,38 +1,38 @@
 import { CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS, WEAPONS } from "./data/items.js";
 import { ACTIONS } from "./data/skills.js";
+import { canEquip } from "./progress.js";
 
-const NO_MODS = { hp: 0, back: 0, air: 0, lowHp: 0, killMp: 0, thorns: 0, mpCost: 0, weaponCd: 0 };
+const NO_MODS = { hp: 0, back: 0, air: 0, lowHp: 0, killMp: 0, thorns: 0, mpCost: 0, weaponCd: 0, staRegen: 0, dodgeCost: 0, souls: 0, skillDmg: 0 };
 
-// Pure: what a class ends up with when wearing a loadout ({ weapon, relic, armor, ring } of item ids or null)
-export function computeStats(classId, loadout) {
+// Pure: what a class ends up with for a loadout ({ weapon, relic, armor, ring } of item ids or null) and stat levels
+export function computeStats(classId, loadout, levels) {
   const cls = CLASSES[classId], mods = { ...NO_MODS };
   for (const slot in EQUIP_SLOTS) {
     const item = EQUIP_SLOTS[slot].items[loadout[slot]];
     for (const k in item?.mods) mods[k] += item.mods[k];
   }
+  mods.skillDmg += levels.foc * 0.02;
   const weapon = WEAPONS[loadout.weapon];
   return {
     mods,
-    maxHp: Math.round(cls.hp * (1 + mods.hp)),
-    atk: cls.atk + weapon.atk,
+    maxHp: Math.round((cls.hp + levels.vit * 12) * (1 + mods.hp)),
+    maxMp: cls.mp + levels.foc * 5,
+    maxStamina: cls.stamina + levels.end * 4,
+    atk: cls.atk + weapon.atk + levels.str,
     pillars: 5 + (weapon.extraPillars || 0),
     slots: { ...cls.slots, weapon: weapon.skill, relic: EQUIP_SLOTS.relic.items[loadout.relic].skill },
   };
 }
 
-export function canEquip(classId, slot, id) {
-  if (id === null) return slot === "armor" || slot === "ring"; // a weapon and a relic always stay on: they fill skill keys
-  const item = EQUIP_SLOTS[slot].items[id];
-  return !!item && (!item.classId || item.classId === classId);
-}
-
 export function applyLoadout(h) {
   const ratio = h.hp / h.maxHp;
-  Object.assign(h, computeStats(h.classId, h.loadout));
+  Object.assign(h, computeStats(h.classId, h.loadout, h.levels));
   // Keep the health percentage: swapping armour must be neither a heal nor a death sentence
   h.hp = Math.min(h.maxHp, h.maxHp * ratio);
   h.lagHp = h.hp;
+  h.mp = Math.min(h.maxMp, h.mp);
+  h.stamina = Math.min(h.maxStamina, h.stamina);
   // Cooldowns are per skill and survive swapping, so re-equipping cannot reset them
   for (const id of Object.values(h.slots)) h.cds[id] ??= 0;
 }

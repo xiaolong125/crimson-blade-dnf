@@ -2,11 +2,12 @@ import { loadAllAssets } from "./assets.js";
 import { sfx } from "./audio.js";
 import { STEP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
-import { syncTouchUI, updateMuteBtn } from "./input.js";
-import { closeEquip, toggleEquip } from "./menu.js";
+import { buffer, syncTouchUI, updateMuteBtn } from "./input.js";
+import { closeMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
+import { loadSave, writeSave } from "./save.js";
 import { game } from "./state.js";
-import { createHero, loadRoom, startNewGame, tick } from "./world.js";
+import { createHero, loadRoom, nearBonfire, startRun, tick } from "./world.js";
 
 let lastTs = 0, acc = 0;
 
@@ -24,6 +25,7 @@ function loop(ts) {
   }
   render();
   syncTouchUI();
+  interactBtn.hidden = !(game.mode === "play" && nearBonfire());
   requestAnimationFrame(loop);
 }
 
@@ -34,8 +36,14 @@ document.getElementById("btn-touch").onclick = () => {
 
 document.getElementById("btn-mute").onclick = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
 
-document.getElementById("btn-equip").onclick = (e) => { sfx.unlock(); e.currentTarget.blur(); toggleEquip(); };
-document.getElementById("btn-restart").onclick = () => { sfx.unlock(); closeEquip(); startNewGame(); };
+document.getElementById("btn-equip").onclick = (e) => { sfx.unlock(); e.currentTarget.blur(); toggleMenu(); };
+document.getElementById("btn-restart").onclick = () => { sfx.unlock(); if (game.mode === "title") return; closeMenu(); startRun(); };
+
+const interactBtn = document.getElementById("interact");
+interactBtn.onclick = () => { buffer.interact = 0.14; interactBtn.blur(); };
+// Souls picked up since the last bonfire live only in memory until something saves them
+document.addEventListener("visibilitychange", () => { if (document.hidden) writeSave(); });
+window.addEventListener("pagehide", writeSave);
 
 document.getElementById("btn-full").onclick = () => {
   const wrap = document.getElementById("stage-wrap");
@@ -53,6 +61,7 @@ window.__GAME_DEBUG__ = {
     waveIdx: game.waveIdx,
     roomCleared: game.roomCleared,
     score: game.score,
+    progress: structuredClone(game.progress),
     gold: game.gold,
     combo: game.combo,
     maxCombo: game.maxCombo,
@@ -72,6 +81,7 @@ window.__GAME_DEBUG__ = {
 };
 
 loadAllAssets().then(() => {
+  loadSave();
   game.hero = createHero();
   game.mode = "title";
   requestAnimationFrame(loop);

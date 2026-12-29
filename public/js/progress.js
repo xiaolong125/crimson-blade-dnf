@@ -1,0 +1,81 @@
+// Character progress: pure rules, no storage and no DOM. Everything here is what a save file contains.
+import { CLASSES } from "./data/classes.js";
+import { EQUIP_SLOTS } from "./data/items.js";
+import { ROOMS } from "./data/rooms.js";
+
+export const STATS = {
+  vit: { name: "生命", desc: "生命上限 +12" },
+  end: { name: "耐力", desc: "体力上限 +4" },
+  str: { name: "攻击", desc: "攻击力 +1" },
+  foc: { name: "专注", desc: "蓝量上限 +5，技能伤害 +2%" },
+};
+export const MAX_STAT = 40;
+export const TOTAL_FLASKS = 4;
+export const FIRST_BONFIRE = "camp";
+
+export function newProgress(classId) {
+  return {
+    souls: 0,
+    levels: { vit: 0, end: 0, str: 0, foc: 0 },
+    loadout: { ...CLASSES[classId].loadout },
+    flasks: { hp: 2, mp: 2 },
+    bonfire: FIRST_BONFIRE,       // room key to respawn in
+    visited: [FIRST_BONFIRE],     // bonfires available for travel
+    dropped: null,                // { room, x, z, amount } left behind by the last death
+    clears: 0,
+  };
+}
+
+export const level = (p) => 1 + Object.values(p.levels).reduce((a, b) => a + b, 0);
+export const levelCost = (p) => Math.round(300 * 1.12 ** (level(p) - 1));
+
+export function buyLevel(p, stat) {
+  const cost = levelCost(p);
+  if (!(stat in STATS) || p.levels[stat] >= MAX_STAT || p.souls < cost) return false;
+  p.souls -= cost;
+  p.levels[stat] += 1;
+  return true;
+}
+
+export function canEquip(classId, slot, id) {
+  if (id === null) return slot === "armor" || slot === "ring"; // a weapon and a relic always stay on: they fill skill keys
+  const items = EQUIP_SLOTS[slot].items;
+  // Object.hasOwn: ids can come from an imported file, so "constructor" and friends must not pass
+  return Object.hasOwn(items, id) && (!items[id].classId || items[id].classId === classId);
+}
+
+// Dying drops everything in the room it happened in, or outside the door for a boss.
+// Whatever was still lying around from the previous death is gone, even if this death drops nothing.
+export function dropSouls(p, roomIdx, x, z) {
+  let room = ROOMS[roomIdx];
+  if (room.boss) { room = ROOMS[roomIdx - 1]; x = room.width - 80; }
+  const lost = p.dropped?.amount || 0;
+  p.dropped = p.souls > 0 ? { room: room.key, x: Math.round(x), z: Math.round(z), amount: p.souls } : null;
+  p.souls = 0;
+  return { lost, dropped: p.dropped?.amount || 0 };
+}
+
+// Rebuilds a progress object from untrusted data, field by field. Unknown items (e.g. from a newer
+// version or an edited file) fall back to defaults rather than breaking the game.
+export function sanitizeProgress(classId, raw) {
+  const p = newProgress(classId);
+  if (!raw || typeof raw !== "object") return p;
+  const int = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0);
+  const fire = (key) => ROOMS.some((r) => r.key === key && r.bonfire);
+  p.souls = int(raw.souls, 1e9);
+  p.clears = int(raw.clears, 1e6);
+  for (const k in p.levels) p.levels[k] = int(raw.levels?.[k], MAX_STAT);
+  for (const slot in p.loadout) {
+    const id = raw.loadout?.[slot];
+    if (id !== undefined && canEquip(classId, slot, id)) p.loadout[slot] = id;
+  }
+  if (Number.isFinite(raw.flasks?.hp)) p.flasks.hp = int(raw.flasks.hp, TOTAL_FLASKS);
+  p.flasks.mp = TOTAL_FLASKS - p.flasks.hp;
+  if (Array.isArray(raw.visited)) p.visited = [...new Set([FIRST_BONFIRE, ...raw.visited.filter(fire)])];
+  if (p.visited.includes(raw.bonfire)) p.bonfire = raw.bonfire;
+  const d = raw.dropped, room = d && ROOMS.find((r) => r.key === d.room);
+  if (room && int(d.amount, 1e9) > 0) {
+    p.dropped = { room: room.key, x: Math.max(30, int(d.x, room.width - 60)), z: Math.max(172, int(d.z, 244)), amount: int(d.amount, 1e9) };
+  }
+  return p;
+}

@@ -4,6 +4,8 @@ import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { skillCooldown, skillCost } from "./equipment.js";
+import { level } from "./progress.js";
+import { hasProgress } from "./save.js";
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
 
@@ -18,22 +20,22 @@ export function renderHUD() {
   ctx.strokeRect(6.5, 6.5, 125, 21);
   ctx.fillStyle = "#f5c249";
   ctx.font = "bold 9px monospace";
-  ctx.fillText(`STAGE 1-${r.id} ${r.name}`, 10, 16);
+  ctx.fillText(`${r.title} ${r.name}`, 10, 16);
   ctx.fillStyle = "#b8aecf";
   ctx.font = "8px monospace";
-  ctx.fillText(`SCORE ${game.score}  ${game.gold}G`, 10, 25);
+  ctx.fillText(`魂 ${game.progress.souls}`, 10, 25);
 
-  // Top-right Minimap [1]-[2]-[B]
-  const mx = W - 66, my = 8;
-  for (let i = 0; i < 3; i++) {
+  // Top-right minimap
+  const mx = W - 6 - ROOMS.length * 20, my = 8;
+  for (let i = 0; i < ROOMS.length; i++) {
     const rx = mx + i * 20;
     ctx.fillStyle = i < game.roomIdx ? "#397a54" : i === game.roomIdx ? "#e03c48" : "#242033";
     ctx.fillRect(rx, my, 14, 12);
     ctx.strokeStyle = i === game.roomIdx ? "#ffd347" : "#5a4d75";
     ctx.strokeRect(rx + 0.5, my + 0.5, 13, 11);
     ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace";
-    ctx.fillText(i === 2 ? "B" : String(i + 1), rx + 4, my + 9);
-    if (i < 2) {
+    ctx.fillText(ROOMS[i].label, rx + (ROOMS[i].safe ? 3 : 5), my + 9);
+    if (i < ROOMS.length - 1) {
       ctx.fillStyle = "#6c5f87";
       ctx.fillRect(rx + 14, my + 5, 6, 2);
     }
@@ -124,7 +126,7 @@ export function renderHUD() {
 
   // HP Bar (Red) & MP Bar (Blue)
   ctx.fillStyle = "#f2eafc"; ctx.font = "bold 8px monospace";
-  ctx.fillText(`${CLASSES[h.classId].name} LV.50`, 8, hy + 9);
+  ctx.fillText(`${CLASSES[h.classId].name} LV.${level(game.progress)}`, 8, hy + 8);
 
   // Active buffs, just above the bar
   const BUFFS = { lifesteal: ["血誓", "#ff5e6c"], stone: ["石像", "#ffcf40"] };
@@ -138,22 +140,26 @@ export function renderHUD() {
   }
 
   // HP
-  ctx.fillStyle = "#28141c"; ctx.fillRect(8, hy + 12, 112, 6);
-  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(8, hy + 12, Math.round(112 * (h.lagHp / h.maxHp)), 6);
-  ctx.fillStyle = "#e53946"; ctx.fillRect(8, hy + 12, Math.round(112 * (h.hp / h.maxHp)), 6);
-  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 12, Math.round(112 * (h.hp / h.maxHp)), 2);
+  ctx.fillStyle = "#28141c"; ctx.fillRect(8, hy + 10, 112, 6);
+  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.lagHp / h.maxHp)), 6);
+  ctx.fillStyle = "#e53946"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.hp / h.maxHp)), 6);
+  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.hp / h.maxHp)), 2);
   ctx.font = "bold 7px monospace";
   const hpTxt = `HP ${Math.ceil(h.hp)}/${h.maxHp}`;
-  ctx.fillStyle = "#100712"; ctx.fillText(hpTxt, 12, hy + 18);
-  ctx.fillStyle = "#fff"; ctx.fillText(hpTxt, 11, hy + 17);
+  ctx.fillStyle = "#100712"; ctx.fillText(hpTxt, 12, hy + 16);
+  ctx.fillStyle = "#fff"; ctx.fillText(hpTxt, 11, hy + 15);
 
   // MP
-  ctx.fillStyle = "#141d2e"; ctx.fillRect(8, hy + 20, 112, 6);
-  ctx.fillStyle = "#2f8cff"; ctx.fillRect(8, hy + 20, Math.round(112 * (h.mp / h.maxMp)), 6);
-  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 20, Math.round(112 * (h.mp / h.maxMp)), 2);
+  ctx.fillStyle = "#141d2e"; ctx.fillRect(8, hy + 17, 112, 6);
+  ctx.fillStyle = "#2f8cff"; ctx.fillRect(8, hy + 17, Math.round(112 * (h.mp / h.maxMp)), 6);
+  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 17, Math.round(112 * (h.mp / h.maxMp)), 2);
   const mpTxt = `MP ${Math.floor(h.mp)}/${h.maxMp}`;
-  ctx.fillStyle = "#080f1a"; ctx.fillText(mpTxt, 12, hy + 26);
-  ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, 11, hy + 25);
+  ctx.fillStyle = "#080f1a"; ctx.fillText(mpTxt, 12, hy + 23);
+  ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, 11, hy + 22);
+
+  // Stamina; turns grey while too winded to sprint
+  ctx.fillStyle = "#16241a"; ctx.fillRect(8, hy + 24, 112, 3);
+  ctx.fillStyle = h.winded ? "#8a8f86" : "#5fc46a"; ctx.fillRect(8, hy + 24, Math.round(112 * (h.stamina / h.maxStamina)), 3);
 
   // 5 Skill Hotkeys (Center)
   const slots = [{ label: "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
@@ -212,7 +218,7 @@ export function renderHUD() {
     ctx.globalAlpha = a;
     ctx.fillStyle = "rgba(10, 6, 16, 0.78)";
     ctx.fillRect(0, 74, W, 42);
-    ctx.fillStyle = game.roomIdx === 2 && !game.roomCleared ? "#ff3c4d" : "#ffd347";
+    ctx.fillStyle = r.boss && !game.roomCleared ? "#ff3c4d" : "#ffd347";
     ctx.fillRect(0, 74, W, 2);
     ctx.fillRect(0, 114, W, 2);
     ctx.textAlign = "center";
@@ -253,9 +259,9 @@ export function renderOverlay() {
     ctx.font = "8px monospace";
     ctx.fillText("移动: WASD / 方向键 (双击或Shift冲刺)    跳跃: Space / C", W / 2, 136);
     ctx.fillText("普攻连段: J / X    升月斩: K / Z    武器战技: U / Q", W / 2, 150);
-    ctx.fillText("遗物技能: I / E    觉醒: O / R    红蓝药: 1 / 2", W / 2, 164);
+    ctx.fillText("遗物技能: I / E    觉醒: O / R    红蓝瓶: 1 / 2", W / 2, 164);
     ctx.fillStyle = "#ff8590";
-    ctx.fillText("★ 按 B 打开装备：换武器和遗物，技能也会跟着变！", W / 2, 179);
+    ctx.fillText("闪避: L / V    篝火互动: F    装备: B    死亡会掉魂，记得回去捡", W / 2, 179);
 
     const pulse = 0.72 + 0.28 * Math.sin(game.time * 5.5);
     ctx.globalAlpha = pulse;
@@ -265,7 +271,7 @@ export function renderOverlay() {
     ctx.strokeRect(156.5, 202.5, 167, 27);
     ctx.fillStyle = "#fff";
     ctx.font = "bold 12px monospace";
-    ctx.fillText("点击画面 或 按 ENTER 开始", W / 2, 220);
+    ctx.fillText(hasProgress() ? "点击画面 或 按 ENTER 继续" : "点击画面 或 按 ENTER 开始", W / 2, 220);
     ctx.globalAlpha = 1;
     ctx.textAlign = "left";
   }
@@ -279,44 +285,57 @@ export function renderOverlay() {
     ctx.fillText("按 P 或 ESC 继续战斗", W / 2, 144);
     ctx.textAlign = "left";
   }
-  else if (game.mode === "victory" || game.mode === "gameover") {
-    const win = game.mode === "victory";
+  else if (game.mode === "gameover") {
+    const { lost, dropped } = game.lastDeath;
+    ctx.fillStyle = "rgba(8, 4, 8, 0.78)";
+    ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#c8202f"; ctx.font = "bold 30px monospace";
+    ctx.fillText("你死了", W / 2, 112);
+    ctx.font = "10px monospace";
+    ctx.fillStyle = "#9fe8ff";
+    ctx.fillText(dropped ? `掉落了 ${dropped} 魂，回去可以取回` : "身上没有魂可以掉落", W / 2, 138);
+    if (lost) {
+      ctx.fillStyle = "#a8909a";
+      ctx.fillText(`之前掉落的 ${lost} 魂已经消散`, W / 2, 154);
+    }
+    ctx.fillStyle = "#ddd4ec";
+    ctx.fillText("按 ENTER 或点击，在篝火醒来", W / 2, 186);
+    ctx.textAlign = "left";
+  }
+  else if (game.mode === "victory") {
     ctx.fillStyle = "rgba(8, 6, 14, 0.78)";
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = "rgba(20, 16, 32, 0.95)";
     ctx.fillRect(92, 42, 296, 184);
-    ctx.strokeStyle = win ? "#ffd347" : "#e03c48";
+    ctx.strokeStyle = "#ffd347";
     ctx.lineWidth = 2;
     ctx.strokeRect(92, 42, 296, 184);
     ctx.lineWidth = 1;
 
     ctx.textAlign = "center";
-    ctx.fillStyle = win ? "#ffd347" : "#ff4757";
+    ctx.fillStyle = "#ffd347";
     ctx.font = "bold 18px monospace";
-    ctx.fillText(win ? "DUNGEON CLEAR · 地下城通关!" : "YOU DIED · 冒险失败", W / 2, 68);
+    ctx.fillText("DUNGEON CLEAR · 地下城通关!", W / 2, 68);
 
     // Rank calculation
-    const rankScore = (win ? 50 : 0) + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4) + (game.runTime < 120 ? 15 : 5);
+    const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
     const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
-    if (win) {
-      ctx.fillStyle = "#ff5e6c"; ctx.font = "bold 30px monospace";
-      ctx.fillText(rank, W / 2 + 95, 118);
-      ctx.fillStyle = "#ffd347"; ctx.font = "8px monospace";
-      ctx.fillText("通关评价", W / 2 + 95, 130);
-    }
+    ctx.fillStyle = "#ff5e6c"; ctx.font = "bold 30px monospace";
+    ctx.fillText(rank, W / 2 + 95, 118);
+    ctx.fillStyle = "#ffd347"; ctx.font = "8px monospace";
+    ctx.fillText("通关评价", W / 2 + 95, 130);
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#ebe2f8"; ctx.font = "10px monospace";
     ctx.fillText(`通关用时:  ${game.runTime.toFixed(1)} 秒`, 114, 98);
     ctx.fillText(`最高连击:  ${game.maxCombo} HIT`, 114, 116);
     ctx.fillText(`击杀怪物:  ${game.kills} 只`, 114, 134);
-    ctx.fillText(`受击次数:  ${game.hitsTaken} 次`, 114, 152);
+    ctx.fillText(`受击次数:  ${game.hitsTaken} 次 · 死亡 ${game.deaths} 次`, 114, 152);
     ctx.fillStyle = "#ffd347";
-    ctx.fillText(`总得分:    ${game.score}  |  金币: ${game.gold}G`, 114, 170);
-    if (win) {
-      ctx.fillStyle = "#ffcf40";
-      ctx.fillText("★ 战利品: [史诗] 赤炎魔剑", 114, 186);
-    }
+    ctx.fillText(`总得分:    ${game.score}  |  持有 ${game.progress.souls} 魂`, 114, 170);
+    ctx.fillStyle = "#ffcf40";
+    ctx.fillText("★ 战利品: [史诗] 赤炎魔剑", 114, 186);
 
     ctx.textAlign = "center";
     ctx.fillStyle = "#d93644";
@@ -324,7 +343,7 @@ export function renderOverlay() {
     ctx.strokeStyle = "#ffd347";
     ctx.strokeRect(164.5, 196.5, 151, 21);
     ctx.fillStyle = "#fff"; ctx.font = "bold 10px monospace";
-    ctx.fillText("按 ENTER 或点击 再刷一次", W / 2, 211);
+    ctx.fillText("按 ENTER 或点击 返回营地", W / 2, 211);
     ctx.textAlign = "left";
   }
 }

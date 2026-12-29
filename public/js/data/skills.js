@@ -152,5 +152,12 @@ export const SKILLS = {
   },
 };
 
+// Tags every hit owned by a skill, wherever it sits, so skill-damage bonuses can recognise it
+for (const sk of Object.values(SKILLS)) {
+  const hits = [...(sk.hits || []), sk.land?.hit];
+  for (const ev of sk.events || []) for (const [, ...args] of ev.fx) hits.push(args.find((a) => a?.mult));
+  for (const hit of hits) if (hit) hit.skill = true;
+}
+
 // Hero state name -> action definition
 export const ACTIONS = { ...ATTACKS, ...SKILLS };

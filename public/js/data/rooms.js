@@ -1,6 +1,19 @@
+// `key` is what save files refer to, so it must stay stable even if rooms are added or reordered.
+// Safe rooms have no enemies and hold a bonfire; `label` is the minimap letter.
 export const ROOMS = [
   {
-    id: 1,
+    key: "camp", label: "营", title: "营地", safe: true,
+    name: "余烬营地",
+    sub: "在篝火旁按 F 休息、升级和更换装备",
+    width: 480,
+    tint: "rgba(70, 34, 10, 0.20)",
+    torchColor: ["#ff7a24", "#ffc84a", "#fff4b8"],
+    bonfire: { x: 236, z: 206 },
+    props: [],
+    waves: [],
+  },
+  {
+    key: "corridor", label: "1", title: "STAGE 1-1",
     name: "幽暗石廊",
     sub: "STAGE 1-1 · SHADOW CORRIDOR",
     width: 760,
@@ -27,7 +40,7 @@ export const ROOMS = [
     ],
   },
   {
-    id: 2,
+    key: "sanctum", label: "2", title: "STAGE 1-2",
     name: "祭坛前厅",
     sub: "STAGE 1-2 · SANCTUM ANTECHAMBER",
     width: 760,
@@ -54,7 +67,18 @@ export const ROOMS = [
     ],
   },
   {
-    id: 3,
+    key: "altar", label: "祭", title: "祭坛", safe: true,
+    name: "无光祭坛",
+    sub: "前方是领主的殿堂",
+    width: 480,
+    tint: "rgba(18, 34, 86, 0.30)",
+    torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
+    bonfire: { x: 236, z: 206 },
+    props: [],
+    waves: [],
+  },
+  {
+    key: "throne", label: "B", title: "STAGE 1-3", boss: true,
     name: "深渊领主殿",
     sub: "STAGE 1-3 · OBSIDIAN THRONE",
     width: 560,

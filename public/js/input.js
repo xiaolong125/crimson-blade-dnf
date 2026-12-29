@@ -1,10 +1,12 @@
 import { sfx } from "./audio.js";
 import { SKILLS } from "./data/skills.js";
 import { skillCost } from "./equipment.js";
-import { handleEquipKey, openEquip } from "./menu.js";
+import { handleMenuKey, openMenu } from "./menu.js";
 import { canvas } from "./screen.js";
 import { game } from "./state.js";
-import { startNewGame } from "./world.js";
+import { continueFromOverlay } from "./world.js";
+
+const isOverlay = () => ["title", "victory", "gameover"].includes(game.mode);
 
 export const keys = {};
 
@@ -25,6 +27,8 @@ const ACTION_MAP = {
   KeyU: "weapon", KeyQ: "weapon",
   KeyI: "relic", KeyE: "relic",
   KeyO: "awaken", KeyR: "awaken",
+  KeyL: "dodge", KeyV: "dodge",
+  KeyF: "interact",
   Digit1: "use_hp", Digit2: "use_mp",
 };
 
@@ -38,14 +42,15 @@ window.addEventListener("keydown", (e) => {
     updateMuteBtn();
     return;
   }
-  if (game.mode === "equip") {
+  if (game.mode === "menu") {
     e.preventDefault();
-    handleEquipKey(e.code);
+    // Auto-repeat may only move the cursor: a held F would close the menu it just opened, a held Enter would keep spending souls
+    if (!e.repeat || e.code.startsWith("Arrow")) handleMenuKey(e.code);
     return;
   }
   if ((e.code === "KeyB" || e.code === "Tab") && game.mode === "play") {
     e.preventDefault();
-    if (!e.repeat) openEquip();
+    if (!e.repeat) openMenu(false);
     return;
   }
   if (e.code === "KeyP" || e.code === "Escape") {
@@ -55,10 +60,7 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "Enter" && !e.repeat) {
-    if (game.mode === "title" || game.mode === "victory" || game.mode === "gameover") {
-      startNewGame();
-      return;
-    }
+    if (isOverlay()) { continueFromOverlay(); return; }
   }
 
   if (!e.repeat) {
@@ -93,18 +95,14 @@ window.addEventListener("blur", releaseInput);
 
 canvas.addEventListener("mousedown", () => {
   sfx.unlock();
-  if (game.mode === "title" || game.mode === "victory" || game.mode === "gameover") {
-    startNewGame();
-  }
+  if (isOverlay()) continueFromOverlay();
 });
 
 canvas.addEventListener("touchstart", (e) => {
   e.preventDefault();
   sfx.unlock();
   enableTouchUI();
-  if (game.mode === "title" || game.mode === "victory" || game.mode === "gameover") {
-    startNewGame();
-  }
+  if (isOverlay()) continueFromOverlay();
 }, { passive: false });
 
 function enableTouchUI() {
@@ -207,10 +205,7 @@ document.querySelectorAll("#touch-ui .tbtn").forEach((btn) => {
   const press = (e) => {
     e.preventDefault();
     sfx.unlock();
-    if (game.mode === "title" || game.mode === "victory" || game.mode === "gameover") {
-      startNewGame();
-      return;
-    }
+    if (isOverlay()) { continueFromOverlay(); return; }
     btn.classList.add("active");
     buffer[act] = 0.14;
     if (act === "attack") held.attack = true;
@@ -231,8 +226,8 @@ document.querySelectorAll("#touch-ui .tbtn").forEach((btn) => {
 export function syncTouchUI() {
   if (!game.hero || !document.body.classList.contains("touch-on")) return;
   const h = game.hero;
-  document.getElementById("tb-hp").textContent = `红药x${h.hpPots}`;
-  document.getElementById("tb-mp").textContent = `蓝药x${h.mpPots}`;
+  document.getElementById("tb-hp").textContent = `红瓶x${h.hpPots}`;
+  document.getElementById("tb-mp").textContent = `蓝瓶x${h.mpPots}`;
   document.getElementById("tb-hp").classList.toggle("disabled", h.hpPots <= 0);
   document.getElementById("tb-mp").classList.toggle("disabled", h.mpPots <= 0);
   for (const [slot, id] of Object.entries(h.slots)) {

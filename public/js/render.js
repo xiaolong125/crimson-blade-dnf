@@ -46,11 +46,17 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   ctx.restore();
 }
 
+// Forward roll: one full turn over the dodge. Backsteps stay upright.
+export function heroRotation(h) {
+  if (h.state !== "dodge" || !h.dodge.rolling) return 0;
+  return Math.min(1, h.stateTime / CLASSES[h.classId].dodge.dur) * Math.PI * 2;
+}
+
 export function getHeroSprite() {
   const h = game.hero;
   const set = IMG[CLASSES[h.classId].sprites];
   if (h.state === "hurt") return set.hurt;
-  if (h.state === "jump") return set.jump;
+  if (h.state === "jump" || h.state === "dodge") return set.jump;
   if (h.state === "air_atk") return set.atk2;
   const act = ACTIONS[h.state];
   if (act) {
@@ -246,6 +252,52 @@ function renderBossTelegraphs() {
   }
 }
 
+function renderBonfire(x, z) {
+  const sx = Math.round(x - game.camX), t = game.time;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.10 + 0.02 * Math.sin(t * 9);
+  ctx.fillStyle = "#ff9a3c";
+  ctx.beginPath(); ctx.ellipse(sx, z, 62, 22, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx, z - 20, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // Ash bed and logs
+  ctx.fillStyle = "#1c1418"; ctx.fillRect(sx - 18, z - 3, 36, 6); ctx.fillRect(sx - 13, z - 5, 26, 10);
+  ctx.fillStyle = "#4a2c1e"; ctx.fillRect(sx - 15, z - 5, 30, 4); ctx.fillRect(sx - 9, z - 9, 18, 4);
+  ctx.fillStyle = "#7a4a2c"; ctx.fillRect(sx - 15, z - 5, 30, 1); ctx.fillRect(sx - 9, z - 9, 18, 1);
+  // Flame tongues, same blocky style as the wall torches
+  for (const [dx, h0, col] of [[-7, 13, "#e2481c"], [6, 15, "#e2481c"], [-2, 24, "#ff7a24"], [3, 18, "#ffc84a"], [0, 11, "#fff4b8"]]) {
+    const h = Math.round(h0 + Math.sin(t * 13 + dx * 1.7) * 3);
+    for (let y = 0; y < h; y += 2) {
+      const w = Math.max(1, Math.round(8 * (1 - y / h) * (h0 < 12 ? 0.7 : 1)));
+      ctx.fillStyle = col;
+      ctx.fillRect(sx + dx + Math.round(Math.sin(t * 9 + y * 0.35) * y * 0.08) - (w >> 1), z - 8 - y, w, 2);
+    }
+  }
+  // The planted sword
+  ctx.fillStyle = "#c8cede"; ctx.fillRect(sx - 1, z - 38, 3, 32);
+  ctx.fillStyle = "#7d8398"; ctx.fillRect(sx + 1, z - 38, 1, 32);
+  ctx.fillStyle = "#6e4a2a"; ctx.fillRect(sx - 6, z - 40, 13, 3); ctx.fillRect(sx - 1, z - 48, 3, 8);
+}
+
+function renderSoulPile(sx, sy) {
+  const t = game.time;
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.22 + 0.06 * Math.sin(t * 5);
+  ctx.fillStyle = "#48c8ff";
+  ctx.beginPath(); ctx.ellipse(sx, sy, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(sx, sy - 12, 14, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  for (const [h0, w0, col] of [[24, 10, "#2f8cd8"], [17, 7, "#7ee0ff"], [9, 4, "#f0fdff"]]) {
+    for (let y = 0; y < h0; y += 2) {
+      const w = Math.max(1, Math.round(w0 * (1 - y / h0)));
+      ctx.fillStyle = col;
+      ctx.fillRect(sx + Math.round(Math.sin(t * 6 + y * 0.3) * y * 0.12) - (w >> 1), sy - 4 - y, w, 2);
+    }
+  }
+}
+
 function renderPillars() {
   for (const p of game.pillars) {
     const sx = Math.round(p.x - game.camX);
@@ -309,7 +361,7 @@ export function render() {
   for (const s of game.shocks) renderShockGround(s);
   renderBossTelegraphs();
   for (const g of game.ghosts) {
-    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { red: true, alpha: 0.5 * g.life / g.maxLife });
+    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { red: true, rot: g.rot, alpha: 0.5 * g.life / g.maxLife });
   }
 
   // Build Y-sorted (2.5D Z-depth sorted) render list
@@ -327,6 +379,8 @@ export function render() {
     });
   }
 
+  if (room.bonfire) drawables.push({ z: room.bonfire.z, draw: () => renderBonfire(room.bonfire.x, room.bonfire.z) });
+
   for (const pk of game.pickups) {
     drawables.push({
       z: pk.z,
@@ -336,7 +390,9 @@ export function render() {
         const sx = Math.round(pk.x - game.camX);
         const sy = Math.round(pk.z - bob);
 
-        if (pk.kind === "epic") {
+        if (pk.kind === "souls") {
+          renderSoulPile(sx, Math.round(pk.z));
+        } else if (pk.kind === "epic") {
           // Golden loot beam
           const pulse = 0.65 + 0.35 * Math.sin(game.time * 8);
           ctx.save();
@@ -441,7 +497,10 @@ export function render() {
         const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
         const spin = ACTIONS[h.state]?.spin;
         const facing = spin && Math.floor(h.stateTime / spin) % 2 ? -h.facing : h.facing;
-        drawSprite(getHeroSprite(), h.x, h.z, h.h, facing, {
+        const rot = heroRotation(h);
+        const tuck = rot ? Math.sin(rot / 2) * 14 : 0; // the tucked body turns lower than standing height
+        drawSprite(getHeroSprite(), h.x, h.z, h.h - tuck, facing, {
+          rot,
           flash: h.flash > 0,
           gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
@@ -514,6 +573,6 @@ export function render() {
     ctx.fillRect(0, 0, W, H);
   }
 
-  if (game.hero && ["play", "pause", "equip"].includes(game.mode)) renderHUD();
+  if (game.hero && ["play", "pause", "menu"].includes(game.mode)) renderHUD();
   renderOverlay();
 }

@@ -45,10 +45,10 @@ export function updateAllies(dt) {
         for (const e of game.enemies) {
           const ahead = (e.x - a.x) * a.facing;
           if (e.hp > 0 && ahead > -12 && ahead <= REACH + 12 && Math.abs(e.z - a.z) <= 24 && e.h < 60) {
-            results.push(strikeEnemy(e, { mult: 0.6, kbX: 40 }, a.facing));
+            results.push(strikeEnemy(e, { mult: 0.6, kbX: 40, ally: true }, a.facing));
           }
         }
-        impactFeedback(results, { hitStop: 0.02, shake: 1.5 }, a.facing);
+        impactFeedback(results, { hitStop: 0.02, shake: 1.5, ally: true }, a.facing);
       }
       if (a.stateTime >= 0.5) { a.state = "chase"; a.stateTime = 0; a.cd = 0.35; }
       continue;

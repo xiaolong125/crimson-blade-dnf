@@ -4,14 +4,16 @@ import { applyHeroHitbox, applyZoneHit } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
-import { ACTIONS } from "./data/skills.js";
+import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
-import { getHeroSprite } from "./render.js";
+import { openMenu } from "./menu.js";
+import { getHeroSprite, heroRotation } from "./render.js";
+import { writeSave } from "./save.js";
 import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
-import { loadRoom } from "./world.js";
+import { loadRoom, nearBonfire, restAtBonfire } from "./world.js";
 
 const EFFECTS = {
   sfx: (h, name, ...args) => sfx[name](...args),
@@ -91,6 +93,39 @@ function consumeSkill(slot, ix) {
   return true;
 }
 
+// Rolls towards the held direction, or hops backwards when none is held
+function tryDodge(ix, iz) {
+  const h = game.hero;
+  if (h.h > 0 || !(buffer.dodge > 0)) return false;
+  buffer.dodge = 0;
+  if (h.stamina <= 0) { addPopup(h.x, h.z - 58, "体力不足", "#8fd98a", 0.9); return false; }
+  const d = CLASSES[h.classId].dodge;
+  // Any stamina left is enough for one more roll; running dry only delays recovery
+  h.stamina = Math.max(0, h.stamina - d.cost - h.mods.dodgeCost);
+  h.staminaDelay = 0.5;
+  startHeroState("dodge");
+  const rolling = ix !== 0 || iz !== 0;
+  if (ix !== 0) h.facing = ix;
+  h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
+  sfx.jump();
+  burstParticles(h.x, h.z, 2, 5, "#8c829e", 55, 180);
+  return true;
+}
+
+function updateStamina(h, sprintingNow, dt) {
+  // Sprinting is free once the room is safe, so walking back for souls is not a chore
+  if (sprintingNow && !game.roomCleared) {
+    h.stamina = Math.max(0, h.stamina - 12 * dt);
+    h.staminaDelay = 0.5;
+    if (h.stamina <= 0) h.winded = true;
+  } else if (h.staminaDelay > 0) {
+    h.staminaDelay = Math.max(0, h.staminaDelay - dt);
+  } else {
+    h.stamina = Math.min(h.maxStamina, h.stamina + 45 * (1 + h.mods.staRegen) * dt);
+  }
+  if (h.stamina >= 25) h.winded = false;
+}
+
 function landHero() {
   const h = game.hero;
   h.landT = 0.1;
@@ -153,6 +188,8 @@ function chargeFx(h) {
 
 function updateAction(h, act, dt, ix, iz, wantAttack) {
   const t = h.stateTime;
+  // Normal attacks can always be dodged out of; skills only once their cancel window opens
+  if ((h.state in ATTACKS || (act.cancelAt && t >= act.cancelAt)) && tryDodge(ix, iz)) return;
   const dashing = act.dash && t < act.dash.until;
 
   // Movement
@@ -247,7 +284,8 @@ export function updateHero(dt) {
   // Holding attack auto-chains. Read live rather than refilling the buffer, so
   // releasing the button never leaks one extra swing.
   const wantAttack = () => consumeBuffer("attack") || held.attackTime > 0.18;
-  const wantSprint = keys.ShiftLeft || keys.ShiftRight || held.dashTap || touchStick.sprint;
+  const wantSprint = !h.winded && (keys.ShiftLeft || keys.ShiftRight || held.dashTap || touchStick.sprint);
+  if (h.critNext > 0) h.critNext = Math.max(0, h.critNext - dt);
 
   // State machine
   if (h.state === "hurt") {
@@ -255,7 +293,14 @@ export function updateHero(dt) {
     if (h.stateTime >= 0.30 && h.h <= 0) startHeroState("idle");
   }
   else if (h.state === "idle" || h.state === "run") {
-    if (tryStartSkill(ix)) {
+    if (nearBonfire() && consumeBuffer("interact")) {
+      startHeroState("idle");
+      h.vx = h.vz = 0;
+      restAtBonfire();
+      openMenu(true);
+    } else if (tryDodge(ix, iz)) {
+      // rolling
+    } else if (tryStartSkill(ix)) {
       // skill started
     } else if (consumeBuffer("jump")) {
       startHeroState("jump");
@@ -307,16 +352,24 @@ export function updateHero(dt) {
       startHeroState("idle");
     }
   }
+  else if (h.state === "dodge") {
+    const d = cls.dodge, slow = 1 - 0.55 * (h.stateTime / d.dur);
+    h.vx = h.dodge.vx * slow;
+    h.vz = h.dodge.vz * slow;
+    if (h.stateTime >= d.dur) startHeroState("idle");
+  }
   else {
     updateAction(h, ACTIONS[h.state], dt, ix, iz, wantAttack);
   }
 
+  updateStamina(h, h.sprinting && h.state === "run", dt);
+
   // Crimson afterimage trail
-  const trailing = ACTIONS[h.state]?.ghosts || (h.sprinting && h.state === "run");
+  const trailing = ACTIONS[h.state]?.ghosts || h.state === "dodge" || (h.sprinting && h.state === "run");
   h.ghostTimer -= dt;
   if (trailing && h.ghostTimer <= 0) {
     h.ghostTimer = h.state === "run" ? 0.07 : 0.035;
-    game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, life: 0.2, maxLife: 0.2 });
+    game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, rot: heroRotation(h), life: 0.2, maxLife: 0.2 });
   }
 
   // Integrate hero physics
@@ -336,5 +389,6 @@ export function updateHero(dt) {
   if (game.roomCleared && game.roomIdx < ROOMS.length - 1 && h.x >= r.width - 44) {
     sfx.portal();
     loadRoom(game.roomIdx + 1);
+    writeSave();
   }
 }

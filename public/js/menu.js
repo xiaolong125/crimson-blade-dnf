@@ -1,12 +1,50 @@
-import { canEquip, computeStats, equip, skillCooldown, skillCost } from "./equipment.js";
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
+import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
+import { applyLoadout, computeStats, equip, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
+import { MAX_STAT, STATS, TOTAL_FLASKS, buyLevel, canEquip, level, levelCost } from "./progress.js";
+import { exportSave, importSave, resetCurrent, writeSave } from "./save.js";
 import { game } from "./state.js";
+import { startRun, travelTo } from "./world.js";
 
-const panel = document.getElementById("equip");
+const panel = document.getElementById("menu");
 const SLOT_IDS = Object.keys(EQUIP_SLOTS);
-const view = { slot: "weapon", index: 0 };
+const view = { atFire: false, page: "equip", slot: "weapon", index: 0, note: "" };
+
+// Each page lists rows ({ html, act, cls }) and may add a footer. Only `equip` exists away from a bonfire.
+const PAGES = {
+  level: { name: "升级", rows: levelRows, footer: levelFooter },
+  equip: { name: "装备", rows: equipRows, footer: equipFooter },
+  flask: { name: "瓶子", rows: flaskRows, footer: () => `恢复瓶共 ${TOTAL_FLASKS} 瓶，在篝火休息时补满。` },
+  travel: { name: "传送", rows: travelRows, footer: () => "只能前往已经休息过的篝火。" },
+  save: { name: "存档", rows: saveRows, footer: () => "进度自动保存在这个浏览器里。清除浏览器数据会丢失存档，建议定期导出。" },
+};
+const pageIds = () => (view.atFire ? Object.keys(PAGES) : ["equip"]);
+
+function levelRows() {
+  const p = game.progress, h = game.hero, cost = levelCost(p);
+  const now = computeStats(h.classId, h.loadout, p.levels);
+  const show = { vit: "maxHp", end: "maxStamina", str: "atk", foc: "maxMp" };
+  return Object.keys(STATS).map((k) => {
+    const full = p.levels[k] >= MAX_STAT;
+    const next = computeStats(h.classId, h.loadout, { ...p.levels, [k]: p.levels[k] + 1 });
+    return {
+      cls: full || p.souls < cost ? "off" : "",
+      html: `<b>${STATS[k].name} ${p.levels[k]}</b><i>${full ? "已满级" : `${now[show[k]]} → ${next[show[k]]}`}</i><span>${STATS[k].desc}</span>`,
+      act: () => {
+        if (full) return "这项已经满级";
+        if (!buyLevel(p, k)) return `魂不够，还差 ${cost - p.souls}`;
+        applyLoadout(h);
+        return `${STATS[k].name}提升了`;
+      },
+    };
+  });
+}
+function levelFooter() {
+  const p = game.progress;
+  return `等级 ${level(p)}　持有 <em>${p.souls}</em> 魂　下一级需要 <em>${levelCost(p)}</em> 魂`;
+}
 
 // Weapon and relic fill skill keys, so only the passive slots offer "empty"
 function options(slot) {
@@ -14,91 +52,179 @@ function options(slot) {
   const ids = Object.keys(EQUIP_SLOTS[slot].items).filter((id) => canEquip(classId, slot, id));
   return canEquip(classId, slot, null) ? [null, ...ids] : ids;
 }
+const canChangeGear = () => !!ROOMS[game.roomIdx].safe;
 
-function selectSlot(slot) {
-  view.slot = slot;
-  view.index = Math.max(0, options(slot).indexOf(game.hero.loadout[slot]));
+function equipRows() {
+  const h = game.hero, slot = view.slot;
+  return options(slot).map((id) => {
+    const item = EQUIP_SLOTS[slot].items[id];
+    const act = () => {
+      if (!canChangeGear()) return "战斗区域不能换装，请回到营地或祭坛";
+      equip(h, slot, id);
+      return "";
+    };
+    const cls = h.loadout[slot] === id ? "worn" : "";
+    if (!item) return { cls, act, html: "<b>不装备</b>" };
+    const r = RARITY[item.rarity], sk = SKILLS[item.skill];
+    const atk = item.atk ? ` · 攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : "";
+    return { cls, act, html: `<b style="color:${r.color}">${item.name}</b><i>${r.name}${atk}</i>
+      ${sk ? `<span class="skill"><kbd>${EQUIP_SLOTS[slot].key}</kbd> ${sk.name}：${sk.desc}</span>` : ""}
+      ${item.desc ? `<span>${item.desc}</span>` : ""}` };
+  });
+}
+// Differences the highlighted item would make are shown as "now → then"
+function equipFooter() {
+  const h = game.hero;
+  const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels);
+  const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
+  const skill = (slot) => `${SKILLS[h.slots[slot]].name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
+  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　I ${skill("relic")}`;
 }
 
-export function openEquip() {
+function flaskRows() {
+  const p = game.progress, h = game.hero;
+  return Array.from({ length: TOTAL_FLASKS + 1 }, (_, i) => {
+    const hp = TOTAL_FLASKS - i;
+    return {
+      cls: p.flasks.hp === hp ? "worn" : "",
+      html: `<b>红瓶 ${hp}　蓝瓶 ${i}</b>`,
+      act: () => { p.flasks.hp = h.hpPots = hp; p.flasks.mp = h.mpPots = i; return ""; },
+    };
+  });
+}
+
+function travelRows() {
+  const p = game.progress, here = ROOMS[game.roomIdx].key;
+  return ROOMS.filter((r) => p.visited.includes(r.key)).map((r) => ({
+    cls: r.key === here ? "worn" : "",
+    html: `<b>${r.name}</b>`,
+    act: () => {
+      if (r.key === here) return "你就在这里";
+      closeMenu();
+      travelTo(r.key);
+      return "";
+    },
+  }));
+}
+
+function saveRows() {
+  return [
+    { html: "<b>导出存档</b><span>下载一个备份文件</span>", act: () => {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([exportSave()], { type: "application/json" }));
+      a.download = "crimson-blade-save.json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return "已导出";
+    } },
+    { html: "<b>导入存档</b><span>用备份文件覆盖当前进度</span>", act: () => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".json,application/json";
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file || !confirm("导入会覆盖当前全部进度，确定吗？")) return;
+        try {
+          importSave(await file.text());
+          closeMenu();
+          startRun();
+        } catch (err) {
+          view.note = `导入失败，当前进度没有改动：${err.message}`;
+          draw();
+        }
+      };
+      input.click();
+      return "";
+    } },
+    { html: "<b>重置进度</b><span>清空等级、魂和篝火，从头开始</span>", act: () => {
+      if (!confirm("确定要清空当前角色的全部进度吗？此操作不能撤销。")) return "";
+      resetCurrent();
+      closeMenu();
+      startRun();
+      return "";
+    } },
+  ];
+}
+
+// ---- navigation
+function openPage(page) {
+  view.page = page;
+  view.note = "";
+  view.index = Math.max(0, PAGES[page].rows().findIndex((r) => r.cls === "worn"));
+}
+function openSlot(slot) {
+  view.slot = slot;
+  openPage("equip");
+}
+
+export function openMenu(atFire) {
   if (game.mode !== "play") return;
-  game.mode = "equip";
+  game.mode = "menu";
+  view.atFire = atFire;
   releaseInput();
-  selectSlot(view.slot);
+  openPage(atFire ? "level" : "equip");
   panel.hidden = false;
   draw();
 }
 
-export function closeEquip() {
-  if (game.mode !== "equip") return;
+export function closeMenu() {
+  if (game.mode !== "menu") return;
   game.mode = "play";
   panel.hidden = true;
 }
 
-export function toggleEquip() {
-  if (game.mode === "equip") closeEquip(); else openEquip();
+export function toggleMenu() {
+  if (game.mode === "menu") closeMenu(); else openMenu(false);
 }
 
 function choose(index) {
   view.index = index;
-  equip(game.hero, view.slot, options(view.slot)[index]);
+  view.note = PAGES[view.page].rows()[index].act();
+  if (game.mode !== "menu") return; // the action closed the menu
+  writeSave();
   draw();
 }
 
-export function handleEquipKey(code) {
-  const count = options(view.slot).length;
-  const turn = (d) => selectSlot(SLOT_IDS[(SLOT_IDS.indexOf(view.slot) + d + SLOT_IDS.length) % SLOT_IDS.length]);
-  if (code === "KeyB" || code === "Tab" || code === "Escape") return closeEquip();
-  if (code === "ArrowLeft" || code === "KeyA") turn(-1);
-  else if (code === "ArrowRight" || code === "KeyD") turn(1);
+const cycle = (list, item, d) => list[(list.indexOf(item) + d + list.length) % list.length];
+
+export function handleMenuKey(code) {
+  const count = PAGES[view.page].rows().length;
+  const sideways = (d) => (view.page === "equip" ? openSlot(cycle(SLOT_IDS, view.slot, d)) : openPage(cycle(pageIds(), view.page, d)));
+  if (code === "KeyB" || code === "Escape" || code === "KeyF") return closeMenu();
+  if (code === "Tab") openPage(cycle(pageIds(), view.page, 1));
+  else if (code === "ArrowLeft" || code === "KeyA") sideways(-1);
+  else if (code === "ArrowRight" || code === "KeyD") sideways(1);
   else if (code === "ArrowUp" || code === "KeyW") view.index = (view.index + count - 1) % count;
   else if (code === "ArrowDown" || code === "KeyS") view.index = (view.index + 1) % count;
   else if (code === "Enter" || code === "Space" || code === "KeyJ") return choose(view.index);
+  else return;
   draw();
 }
 
-function itemCard(slot, id, i) {
-  const h = game.hero, item = EQUIP_SLOTS[slot].items[id];
-  const cls = `item${i === view.index ? " cursor" : ""}${h.loadout[slot] === id ? " worn" : ""}`;
-  if (!item) return `<button class="${cls}" data-i="${i}"><b>不装备</b></button>`;
-  const r = RARITY[item.rarity], sk = SKILLS[item.skill];
-  const atk = item.atk ? ` · 攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : "";
-  return `<button class="${cls}" data-i="${i}">
-    <b style="color:${r.color}">${item.name}</b><i>${r.name}${atk}</i>
-    ${sk ? `<span class="skill"><kbd>${EQUIP_SLOTS[slot].key}</kbd> ${sk.name}：${sk.desc}</span>` : ""}
-    ${item.desc ? `<span>${item.desc}</span>` : ""}
-  </button>`;
-}
-
-// Stat line; differences the highlighted item would make are shown as "now → then"
-function summary() {
-  const h = game.hero, next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] });
-  const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
-  const skill = (slot) => {
-    const sk = SKILLS[h.slots[slot]];
-    return `${sk.name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
-  };
-  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　I ${skill("relic")}`;
-}
-
 function draw() {
-  const h = game.hero;
+  const h = game.hero, page = PAGES[view.page], rows = page.rows();
+  const tabs = pageIds().map((id) => `<button data-page="${id}" class="${id === view.page ? "on" : ""}">${PAGES[id].name}</button>`).join("");
+  const slots = view.page !== "equip" ? "" : `<nav>${SLOT_IDS.map((s) => {
+    const worn = EQUIP_SLOTS[s].items[h.loadout[s]];
+    return `<button data-slot="${s}" class="${s === view.slot ? "on" : ""}"><small>${EQUIP_SLOTS[s].name}</small>${worn ? worn.name : "空"}</button>`;
+  }).join("")}</nav>`;
   panel.innerHTML = `<div class="box">
-    <header><strong>装备</strong><button class="btn" data-close>关闭 (B)</button></header>
-    <nav>${SLOT_IDS.map((s) => {
-      const worn = EQUIP_SLOTS[s].items[h.loadout[s]];
-      return `<button data-slot="${s}" class="${s === view.slot ? "on" : ""}"><small>${EQUIP_SLOTS[s].name}</small>${worn ? worn.name : "空"}</button>`;
-    }).join("")}</nav>
-    <div class="list">${options(view.slot).map((id, i) => itemCard(view.slot, id, i)).join("")}</div>
-    <footer>${summary()}<small>← → 换栏位　↑ ↓ 选择　Enter 装备　B 关闭</small></footer>
+    <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
+    ${slots}
+    <div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>
+    <footer>${view.note || game.saveNotice ? `<strong></strong>` : ""}${page.footer()}<small>${pageIds().length > 1 ? "Tab 换页　" : ""}方向键选择　Enter 确认　B 关闭</small></footer>
   </div>`;
+  // Set as text: an import error can quote the file it came from
+  const note = panel.querySelector("footer strong");
+  if (note) note.textContent = view.note || game.saveNotice;
   panel.querySelector(".cursor")?.scrollIntoView({ block: "nearest" });
 }
 
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
-  if (!b) { if (e.target === panel) closeEquip(); return; }
-  if (b.dataset.close !== undefined) closeEquip();
-  else if (b.dataset.slot) { selectSlot(b.dataset.slot); draw(); }
+  if (!b) { if (e.target === panel) closeMenu(); return; }
+  if (b.dataset.close !== undefined) closeMenu();
+  else if (b.dataset.page) { openPage(b.dataset.page); draw(); }
+  else if (b.dataset.slot) { openSlot(b.dataset.slot); draw(); }
   else choose(+b.dataset.i);
 });

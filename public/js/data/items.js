@@ -22,12 +22,14 @@ export const RELICS = {
 };
 
 export const ARMORS = {
-  knight_plate: { name: "骑士甲", rarity: "rare", mods: { hp: 0.25 }, desc: "生命上限 +25%" },
+  leather_vest: { name: "皮甲", rarity: "common", mods: { staRegen: 0.2 }, desc: "体力恢复速度 +20%" },
+  knight_plate: { name: "骑士甲", rarity: "rare", mods: { hp: 0.25, dodgeCost: 5 }, desc: "生命上限 +25%，但闪避多耗 5 点体力" },
   mage_robe: { name: "法袍", rarity: "common", mods: { mpCost: 0.15 }, desc: "技能蓝耗 -15%" },
   thorn_mail: { name: "荆棘甲", rarity: "rare", mods: { thorns: 1.5 }, desc: "受到近战伤害时，反弹 150%" },
 };
 
 export const RINGS = {
+  greed_ring: { name: "贪魂之戒", rarity: "rare", mods: { souls: 0.2 }, desc: "获得的魂 +20%" },
   assassin_ring: { name: "刺客之戒", rarity: "rare", mods: { back: 0.15 }, desc: "背击伤害 +15%" },
   sky_ring: { name: "逐空之戒", rarity: "rare", mods: { air: 0.2 }, desc: "对浮空敌人伤害 +20%" },
   soul_drinker: { name: "饮魔之戒", rarity: "common", mods: { killMp: 6 }, desc: "击杀回复 6 点蓝" },
