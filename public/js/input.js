@@ -345,7 +345,7 @@ export function syncTouchUI() {
     if (atkBtn) atkBtn.textContent = atkIcon;
   }
   const flaskSealed = sealed(game, "flask");
-  const hpTxt = `红瓶x${h.hpPots}`, hpOff = h.hpPots <= 0 || flaskSealed;
+  const hpTxt = `红瓶×${h.hpPots}`, hpOff = h.hpPots <= 0 || flaskSealed;
   if (touchCache.hpTxt !== hpTxt || touchCache.hpOff !== hpOff) {
     const el = document.getElementById("tb-hp");
     if (el) {
@@ -354,7 +354,7 @@ export function syncTouchUI() {
     }
     touchCache.hpTxt = hpTxt; touchCache.hpOff = hpOff;
   }
-  const mpTxt = `蓝瓶x${h.mpPots}`, mpOff = h.mpPots <= 0 || flaskSealed;
+  const mpTxt = `蓝瓶×${h.mpPots}`, mpOff = h.mpPots <= 0 || flaskSealed;
   if (touchCache.mpTxt !== mpTxt || touchCache.mpOff !== mpOff) {
     const el = document.getElementById("tb-mp");
     if (el) {

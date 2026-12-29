@@ -32,6 +32,7 @@ async function post(state, signal) {
 export const transport = { post }; // replaceable in tests
 
 export async function connectDm() {
+  document.fonts?.load('18px "Fusion Pixel"', "魂").catch(() => {}); // ready before he first speaks; without it the page font stands in
   try {
     const res = await fetch("/api/dm", { signal: AbortSignal.timeout(3000) }); // the game waits for this before starting
     dm.ai = res.ok && (await res.json()).ready === true;

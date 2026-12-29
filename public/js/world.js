@@ -193,7 +193,7 @@ export function loadRoom(idx) {
   game.hitboxFlashes = [];
   const d = game.progress.dropped;
   if (d?.room === r.key) game.pickups.push({ kind: "souls", x: d.x, z: d.z, h: 0, vx: 0, vz: 0, vh: 0, value: d.amount, age: 0 });
-  game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
+  game.bannerText = r.boss ? "领主降临" : r.name;
   game.bannerSub = r.sub;
   game.bannerTimer = 2.4;
   if (r.boss) sfx.bossRoar();
@@ -340,7 +340,7 @@ function updateWorldEffects(dt) {
           registerCombo(1);
           if (e.type !== "boss" && e.type !== "frost_boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
           const spark = CLASSES[h.classId].look?.spark || "#ff66ff";
-          addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, spark, 1.3);
+          addPopup(e.x, e.z - e.h - 56, `暴击 ${dmg}!`, spark, 1.3);
           burstParticles(e.x, e.z, e.h + 28, 8, spark, 135);
           spawnImpact(e.x, e.z, e.h + 30, h.facing, spark, true);
           game.hitStop = Math.max(game.hitStop, 0.045);
@@ -354,7 +354,7 @@ function updateWorldEffects(dt) {
           const dmg = Math.round(h.atk * 4.5);
           pr.flash = 0.12; pr.shakeT = 0.24; pr.wobbleDir = h.facing;
           registerCombo(1);
-          addPopup(pr.x, pr.z - 56, `CRIT ${dmg}!`, CLASSES[h.classId].look?.spark || "#ffd347", 1.2);
+          addPopup(pr.x, pr.z - 56, `暴击 ${dmg}!`, CLASSES[h.classId].look?.spark || "#ffd347", 1.2);
           burstParticles(pr.x, pr.z, 28, 8, "#ffd347", 120);
         }
       }
@@ -395,7 +395,7 @@ function updateWorldEffects(dt) {
         if (h.hp < h.maxHp * 0.85) {
           const heal = Math.round(h.maxHp * 0.32);
           h.hp = Math.min(h.maxHp, h.hp + heal);
-          addPopup(pk.x, pk.z - 24, `+${heal} HP`, "#ff5e6c", 1.0);
+          addPopup(pk.x, pk.z - 24, `+${heal} 生命`, "#ff5e6c", 1.0);
         } else {
           if (h.hpPots < game.progress.flasks.hp) h.hpPots += 1;
           addPopup(pk.x, pk.z - 24, "红瓶补充", "#ff5e6c", 0.95);
@@ -405,7 +405,7 @@ function updateWorldEffects(dt) {
         if (h.mp < h.maxMp * 0.75) {
           const rec = Math.round(h.maxMp * 0.40);
           h.mp = Math.min(h.maxMp, h.mp + rec);
-          addPopup(pk.x, pk.z - 24, `+${rec} MP`, "#58b8ff", 1.0);
+          addPopup(pk.x, pk.z - 24, `+${rec} 蓝量`, "#58b8ff", 1.0);
         } else {
           if (h.mpPots < game.progress.flasks.mp) h.mpPots += 1;
           addPopup(pk.x, pk.z - 24, "蓝瓶补充", "#58b8ff", 0.95);

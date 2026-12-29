@@ -99,7 +99,7 @@ function equipRows() {
     if (thief) return { cls: "off", act: () => "打败盗贼才能拿回来", html: `<b>${item.name}</b><i>被夺走了</i><span>在${roomName(thief.room)}找到盗贼，可以夺回并强化</span>` };
     if (!isUnlocked(game.progress, id)) {
       const r = RARITY[item.rarity];
-      return { cls: "off", act: () => "刷宝模式下需打怪、开宝箱或击败 Boss 掉落解锁", html: `<b>🔒 ${item.name}</b><i style="color:${r.color}">${r.name} · 未获得</i><span>刷怪、精英、宝箱或 Boss 掉落解锁（可在篝火→存档切换试玩模式）</span>` };
+      return { cls: "off", act: () => "刷宝模式下需打怪、开宝箱或击败领主掉落解锁", html: `<b>🔒 ${item.name}</b><i style="color:${r.color}">${r.name} · 未获得</i><span>刷怪、精英、宝箱或领主掉落解锁（可在篝火→存档切换试玩模式）</span>` };
     }
     const r = RARITY[item.rarity], { key, key2 } = EQUIP_SLOTS[slot];
     const skillLine = (k, sk) => (sk ? `<span class="skill"><kbd>${k}</kbd> ${sk.name}：${sk.desc}</span>` : "");
@@ -159,7 +159,7 @@ function saveRows() {
         }
         applyLoadout(h);
       }
-      return p.lootMode ? "已切换为「刷宝解锁模式」：通过打怪/宝箱/Boss 爆装解锁！" : "已切换为「全装试玩模式」：全部装备自由搭配";
+      return p.lootMode ? "已切换为「刷宝解锁模式」：打怪、开宝箱、击败领主掉落解锁！" : "已切换为「全装试玩模式」：全部装备自由搭配";
     } },
     { html: "<b>导出存档</b><span>下载一个备份文件</span>", act: () => {
       const a = document.createElement("a");
@@ -261,7 +261,7 @@ function draw() {
     return `<button data-slot="${s}" class="${s === view.slot ? "on" : ""}"><small>${EQUIP_SLOTS[s].name}</small>${worn ? worn.name : "空"}</button>`;
   }).join("")}</nav>`;
   panel.innerHTML = `<div class="box">
-    <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
+    <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭（B）</button></header>
     ${slots}
     <div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>
     <footer>${view.note || game.saveNotice ? `<strong></strong>` : ""}${page.footer()}<small>${pageIds().length > 1 ? "Tab 换页　" : ""}方向键选择　Enter 确认　B 关闭</small></footer>

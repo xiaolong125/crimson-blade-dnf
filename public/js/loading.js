@@ -2,7 +2,7 @@
 // script and may only import the few small modules it draws with (tests/loading.test.mjs checks this).
 import { H, W } from "./config.js";
 import { WEATHER, oval, renderBonfire } from "./scenery.js";
-import { beginFrame, ctx, uiFont } from "./screen.js";
+import { TEXT, beginFrame, ctx, uiFont } from "./screen.js";
 
 const TIPS = [
   "看准时机闪避，下一击必定暴击",
@@ -14,7 +14,7 @@ const TIPS = [
 const BAR = { x: 150, y: 214, w: 180, h: 9 };
 const FLOOR = 172;
 const DARK = "#0b0910";
-const STATUS_FONT = uiFont(8.5, true);
+const STATUS_FONT = uiFont(TEXT.body, true);
 const FADE_MS = 380;
 const firstTip = Date.now() % TIPS.length;
 
@@ -77,11 +77,11 @@ export function drawLoading(ts) {
   renderBonfire(W / 2, 184, 0, t);
   progressBar(t);
   ctx.textAlign = "center";
-  label("暗影地下城", 78, uiFont(22, true), "#ffd347");
+  label("暗影地下城", 78, uiFont(TEXT.title, true), "#ffd347");
   if (state === "failed") label("加载失败，请检查网络后刷新页面", BAR.y + 22, STATUS_FONT, "#ff8590");
   else {
     label(statusText(), BAR.y + 22, STATUS_FONT, "#f0eaf8");
-    label(`✦ ${TIPS[(firstTip + Math.floor(t / 3.5)) % TIPS.length]}`, BAR.y + 40, uiFont(7.8), "#b8aecf");
+    label(`✦ ${TIPS[(firstTip + Math.floor(t / 3.5)) % TIPS.length]}`, BAR.y + 40, uiFont(TEXT.small), "#b8aecf");
   }
   ctx.restore();
 }

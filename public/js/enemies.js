@@ -225,8 +225,8 @@ export function updateEnemies(dt) {
     } else if (hasNextInArea) {
       game.roomCleared = true;
       sfx.portal();
-      game.bannerText = "ROOM CLEAR!";
-      game.bannerSub = "向右前往下一房间 →";
+      game.bannerText = "敌人已清空";
+      game.bannerSub = "向右前往下一个房间";
       game.bannerTimer = 2.0;
       onRoomCleared(); // after the banner, which a settled wager replaces
     } else {

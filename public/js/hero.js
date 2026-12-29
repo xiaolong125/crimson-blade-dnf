@@ -108,7 +108,7 @@ function consumeSkill(slot, ix) {
   buffer[slot] = 0;
   if (h.cds[id] > 0) { addPopup(h.x, h.z - 58, "冷却中", "#b8aecf", 0.85); return false; }
   const cost = skillCost(h, id);
-  if (h.mp < cost) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
+  if (h.mp < cost) { addPopup(h.x, h.z - 58, "蓝量不足", "#58b8ff", 0.9); return false; }
   h.mp -= cost;
   h.cds[id] = skillCooldown(h, cast);
   if (CHAINS[slot]) h.links[slot] = cast === slot ? LINK_WINDOW : 0;
@@ -370,7 +370,7 @@ export function updateHero(dt) {
       const heal = Math.round(h.maxHp * 0.45);
       h.hp = Math.min(h.maxHp, h.hp + heal);
       sfx.potion();
-      addPopup(h.x, h.z - 58, `+${heal} HP`, "#ff5e6c", 1.1);
+      addPopup(h.x, h.z - 58, `+${heal} 生命`, "#ff5e6c", 1.1);
       burstParticles(h.x, h.z, 24, 14, "#ff5e6c", 75, 120);
     }
   }
@@ -381,7 +381,7 @@ export function updateHero(dt) {
       const rec = Math.round(h.maxMp * 0.55);
       h.mp = Math.min(h.maxMp, h.mp + rec);
       sfx.potion();
-      addPopup(h.x, h.z - 58, `+${rec} MP`, "#58b8ff", 1.1);
+      addPopup(h.x, h.z - 58, `+${rec} 蓝量`, "#58b8ff", 1.1);
       burstParticles(h.x, h.z, 24, 14, "#58b8ff", 75, 120);
     }
   }

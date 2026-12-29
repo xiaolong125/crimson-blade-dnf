@@ -4,10 +4,11 @@ export const canvas = document.getElementById("game");
 
 export const ctx = canvas.getContext("2d", { alpha: false });
 
+// The page uses the same family (index.html), so text on the canvas and around it matches
 export const FONT_UI = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif';
-export const FONT_MONO = '"SF Mono", "JetBrains Mono", "PingFang SC", "Microsoft YaHei", monospace';
+// Every text on the canvas uses one of these sizes; only popups and the combo number grow and shrink
+export const TEXT = { tiny: 6.5, small: 7.5, body: 8.5, large: 9.5, title: 16, huge: 28 };
 export const uiFont = (size, bold = false) => `${bold ? "700" : "500"} ${size}px ${FONT_UI}`;
-export const monoFont = (size, bold = true) => `${bold ? "700" : "500"} ${size}px ${FONT_MONO}`;
 
 const MIN_SCALE = 2;
 const MAX_SCALE = 6;

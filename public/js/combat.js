@@ -73,7 +73,7 @@ export function strikeEnemy(e, opts, dir) {
       addShake(8.5);
       game.hitStop = Math.max(game.hitStop, 0.09);
       if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.26; game.timeScale = 0.42; }
-      addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害+30%", "#ffd347", 1.32);
+      addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害 +30%", "#ffd347", 1.32);
       burstParticles(e.x, e.z, 34, 24, "#ffd347", 145, 200);
     }
   }
@@ -100,10 +100,10 @@ export function strikeEnemy(e, opts, dir) {
     addPopup(e.x, e.z - e.h - 56, "霸体!", "#ffd24c", 0.9);
   }
 
-  const tag = crit ? `CRIT ${dmg}!` : `${dmg}`;
+  const tag = crit ? `暴击 ${dmg}!` : `${dmg}`;
   addPopup(e.x, e.z - e.h - 46, tag, crit ? "#ffd347" : "#ffffff", crit ? 1.25 : 1.0);
-  if (counter) addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
-  else if (backAttack) addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
+  if (counter) addPopup(e.x, e.z - e.h - 60, "破招!", "#ff6b6b", 0.85);
+  else if (backAttack) addPopup(e.x, e.z - e.h - 60, "背击!", "#66d9ff", 0.85);
 
   const fxColor = crit ? "#ffd347" : CLASSES[hero.classId].look?.spark || "#ff5263";
   burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
@@ -277,7 +277,7 @@ export function onEnemyKilled(e) {
     burstParticles(e.x, e.z, 34, 42, "#ffd347", 170, 260);
     burstParticles(e.x, e.z, 26, 30, "#ff4757", 145, 220);
     spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)));
-    addPopup(e.x, e.z - 80, "BOSS 击破!!", "#ffd347", 1.45);
+    addPopup(e.x, e.z - 80, "领主击破!!", "#ffd347", 1.45);
   } else {
     const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress);
     if (drop) {

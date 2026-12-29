@@ -22,11 +22,12 @@
     --muted: #9a91ad;
   }
   * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  kbd { font-family: inherit; } /* browsers use a monospace font otherwise */
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100dvh;
     background: radial-gradient(circle at 50% 35%, #1c1629 0%, #09080e 75%);
     color: var(--text);
-    font-family: "SF Mono", "JetBrains Mono", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow: hidden;
@@ -50,10 +51,10 @@
     background: linear-gradient(135deg, #a81c28, #e03c48);
     color: #fff; padding: 2px 7px; border-radius: 4px; font-size: 11px; white-space: nowrap; flex-shrink: 0;
   }
-  .controls-inline { color: var(--muted); display: flex; gap: 4px 8px; flex-wrap: wrap; justify-content: center; font-size: 10.5px; line-height: 1.4; }
+  .controls-inline { color: var(--muted); display: flex; gap: 4px 8px; flex-wrap: wrap; justify-content: center; font-size: 11px; line-height: 1.4; }
   .controls-inline kbd {
     background: #272238; border: 1px solid #4a4063; color: #f7f3ff;
-    padding: 1px 4px; border-radius: 3px; font-size: 10px; font-family: inherit;
+    padding: 1px 4px; border-radius: 3px; font-size: 11px;
   }
   .top-btns { display: flex; gap: 6px; flex-shrink: 0; }
   .btn {
@@ -291,21 +292,24 @@
   #menu footer em { color: var(--gold); font-style: normal; }
   #menu footer small { display: block; color: var(--muted); font-size: 11px; }
 
-  /* Dungeon master */
+  /* Dungeon master. He speaks in a pixel font drawn on a 12px grid: sizes other than 12, 18 and 24 blur its edges */
+  @font-face { font-family: "Fusion Pixel"; src: url("assets/font/fusion-pixel-12px.woff2") format("woff2"); font-display: swap; }
+  #dm, #dm .btn { font-family: "Fusion Pixel", "PingFang SC", "Microsoft YaHei", sans-serif; font-weight: 400; }
   #dm { position: fixed; inset: 0; z-index: 70; background: radial-gradient(circle, rgba(40, 6, 14, 0.55), rgba(6, 3, 8, 0.88)); display: flex; align-items: center; justify-content: center; padding: 10px; }
   #dm[hidden], #dm [hidden] { display: none; }
   #dm .box { width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: #140a12; border: 1px solid #8c2433; border-radius: 10px; padding: 18px 20px; box-shadow: 0 0 60px rgba(200, 32, 47, 0.35); }
-  #dm header { color: #ff6e7a; font-size: 13px; letter-spacing: 3px; display: flex; justify-content: space-between; }
-  #dm header small { color: var(--muted); letter-spacing: 0; }
-  #dm-say { font-size: 19px; line-height: 1.7; margin: 14px 0; color: #ffeef0; }
-  #dm-facts { white-space: pre-line; font-size: 13px; line-height: 1.7; margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--gold); color: var(--gold); background: rgba(255, 207, 64, 0.06); }
+  #dm header { color: #ff6e7a; font-size: 18px; letter-spacing: 3px; display: flex; justify-content: space-between; }
+  #dm header small { color: var(--muted); font-size: 12px; letter-spacing: 0; }
+  #dm-say { font-size: 24px; line-height: 1.6; margin: 14px 0; color: #ffeef0; }
+  #dm-facts { white-space: pre-line; font-size: 18px; line-height: 1.7; margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--gold); color: var(--gold); background: rgba(255, 207, 64, 0.06); }
   #dm .row { display: flex; gap: 10px; }
-  #dm .row .btn { flex: 1; padding: 10px; font-size: 14px; }
+  #dm .row .btn { flex: 1; padding: 10px; font-size: 18px; }
 
   @media (max-height: 540px) {
     #dm .box { padding: 10px 14px; }
-    #dm-say { font-size: 16px; line-height: 1.5; margin: 8px 0; }
-    #dm-facts { margin-bottom: 8px; padding: 5px 10px; line-height: 1.5; }
+    #dm header { font-size: 12px; }
+    #dm-say { font-size: 18px; line-height: 1.5; margin: 8px 0; }
+    #dm-facts { font-size: 12px; margin-bottom: 8px; padding: 5px 10px; line-height: 1.5; }
     #menu .box { padding: 8px 10px; gap: 6px; }
     #menu header { font-size: 14px; }
     #menu header .btn { padding: 3px 9px; }
@@ -432,7 +436,7 @@
     max-width: min(520px, 92%);
   }
   body.fs-mode #dm-say {
-    font-size: 14px;
+    font-size: 18px;
     line-height: 1.45;
     margin: 6px 0;
   }
@@ -444,23 +448,23 @@
   }
   body.fs-mode #dm .row .btn {
     padding: 7px 10px;
-    font-size: 13px;
+    font-size: 12px;
   }
 </style>
 </head>
 <body>
   <div id="topbar">
     <div class="brand">
-      <span class="badge">HI-BIT 动作</span>
+      <span class="badge">像素动作</span>
       <span>暗影地下城 · 四职业动作版</span>
     </div>
     <div class="controls-inline">
-      <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动(双击冲刺)</span>
-      <span><kbd>J</kbd>/<kbd>X</kbd> 普攻(可长按)</span>
-      <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
+      <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动（双击冲刺）</span>
+      <span><kbd>J</kbd>/<kbd>X</kbd> 普攻（可长按）</span>
+      <span><kbd>空格</kbd>/<kbd>C</kbd> 跳</span>
       <span><kbd>L</kbd>/<kbd>V</kbd> 闪避</span>
       <span><kbd>K</kbd>/<kbd>Z</kbd> 职业技</span>
-      <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技(K/U 再按变招)</span>
+      <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技（K、U 再按变招）</span>
       <span><kbd>I</kbd>/<kbd>E</kbd> 遗物技能</span>
       <span><kbd>O</kbd>/<kbd>R</kbd> 觉醒</span>
       <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝瓶</span>
@@ -469,10 +473,10 @@
     <div class="top-btns">
       <button class="btn primary" id="btn-full" title="横屏全屏游玩">⛶ 横屏全屏</button>
       <button class="btn" id="btn-select" title="返回选择角色">换角色</button>
-      <button class="btn" id="btn-equip" title="查看装备 (B)">装备</button>
+      <button class="btn" id="btn-equip" title="查看装备（B）">装备</button>
       <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
-      <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵<span class="btn-lbl"> 音乐</span></button>
-      <button class="btn" id="btn-mute" title="音效开关 (M)">🔊<span class="btn-lbl"> 音效</span></button>
+      <button class="btn" id="btn-bgm" title="背景音乐开关（N）">🎵<span class="btn-lbl"> 音乐</span></button>
+      <button class="btn" id="btn-mute" title="音效开关（M）">🔊<span class="btn-lbl"> 音效</span></button>
       <button class="btn" id="btn-restart" title="返回上一个篝火，保留魂">↻<span class="btn-lbl"> 回篝火</span></button>
     </div>
   </div>
@@ -480,10 +484,10 @@
   <div id="viewport-root">
     <div id="fs-bar">
       <button class="btn" id="fs-select" title="返回选择角色">换角色</button>
-      <button class="btn" id="fs-equip" title="装备 (B)">装备</button>
+      <button class="btn" id="fs-equip" title="装备（B）">装备</button>
       <button class="btn" id="fs-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
-      <button class="btn" id="fs-bgm" title="背景音乐开关 (N)">🎵</button>
-      <button class="btn" id="fs-mute" title="音效开关 (M)">🔊</button>
+      <button class="btn" id="fs-bgm" title="背景音乐开关（N）">🎵</button>
+      <button class="btn" id="fs-mute" title="音效开关（M）">🔊</button>
       <button class="btn" id="fs-restart" title="返回上一个篝火">↻</button>
       <button class="btn primary" id="fs-exit" title="退出横屏全屏">✕ 退出全屏</button>
     </div>
@@ -508,8 +512,8 @@
         <div id="joy-base"><div id="joy-knob"></div></div>
       </div>
       <div id="pad-pots">
-        <div class="tbtn tpot" id="tb-hp" data-act="use_hp">红瓶x2</div>
-        <div class="tbtn tpot" id="tb-mp" data-act="use_mp">蓝瓶x2</div>
+        <div class="tbtn tpot" id="tb-hp" data-act="use_hp">红瓶×2</div>
+        <div class="tbtn tpot" id="tb-mp" data-act="use_mp">蓝瓶×2</div>
       </div>
       <div id="pad-right">
         <div class="tbtn" id="tb-awaken" data-act="awaken">觉醒<span class="cd-txt"></span></div>
@@ -523,7 +527,7 @@
     </div>
   </div>
 
-  <div id="footer-hint">Agent Sprite Forge Hi-bit 像素管线制作 · 赤鬼刃客 / 雷鸣拳皇 / 绯影枪侠 / 星辉魔女 · 固定 60Hz 动作帧 / 140ms 输入缓冲 / 支持手机横屏全屏</div>
+  <div id="footer-hint">赤鬼刃客 · 雷鸣拳皇 · 绯影枪侠 · 星辉魔女 · 支持手机横屏全屏 · 像素美术由 Agent Sprite Forge 制作</div>
 
 <!-- First and on its own: it draws the loading screen while main.js and its imports are still on their way -->
 <script type="module" src="js/loading.js"></script>

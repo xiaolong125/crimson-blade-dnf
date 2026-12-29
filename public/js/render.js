@@ -7,7 +7,7 @@ import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
-import { beginFrame, ctx, monoFont, uiFont } from "./screen.js";
+import { TEXT, beginFrame, ctx, uiFont } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
 import { renderAir, renderBonfire, renderWallMotion } from "./scenery.js";
 import { game } from "./state.js";
@@ -206,7 +206,7 @@ function renderBackground(room) {
       ctx.fillRect(lx + 10, FLOOR_TOP - 26, 56, 13);
       ctx.lineWidth = 0.6;
       ctx.strokeStyle = col; ctx.strokeRect(lx + 10.3, FLOOR_TOP - 25.7, 55.4, 12.4);
-      ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
+      ctx.fillStyle = col; ctx.font = uiFont(TEXT.tiny, true);
       ctx.fillText(open ? room.leftLabel || "← 传送门" : "通关后开启", lx + 14, FLOOR_TOP - 17);
       ctx.restore();
     }
@@ -380,7 +380,7 @@ function renderTrainingDummy(p) {
   ctx.fillStyle = "rgba(12, 8, 20, 0.76)";
   ctx.fillRect(sx - 22, sy - 64, 44, 10);
   ctx.fillStyle = "#ffd347";
-  ctx.font = uiFont(6.8, true);
+  ctx.font = uiFont(TEXT.tiny, true);
   ctx.textAlign = "center";
   ctx.fillText("训练木桩", sx, sy - 56.5);
   ctx.textAlign = "left";
@@ -573,7 +573,7 @@ export function render() {
             ctx.fillRect(sx - lw / 2, sy - 27, lw, 12);
             ctx.lineWidth = 0.6;
             ctx.strokeStyle = col; ctx.strokeRect(sx - lw / 2 + 0.3, sy - 26.7, lw - 0.6, 11.4);
-            ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
+            ctx.fillStyle = col; ctx.font = uiFont(TEXT.tiny, true);
             ctx.textAlign = "center";
             ctx.fillText(pk.label, sx, sy - 18.8);
             ctx.textAlign = "left";
@@ -598,7 +598,7 @@ export function render() {
           ctx.fillRect(sx - 38, sy - 46, 76, 13);
           ctx.lineWidth = 0.7;
           ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.6, sy - 45.6, 75.2, 12.2);
-          ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.4, true);
+          ctx.fillStyle = "#ffd347"; ctx.font = uiFont(TEXT.small, true);
           ctx.textAlign = "center";
           ctx.fillText(pk.label, sx, sy - 37);
           ctx.textAlign = "left";
@@ -673,7 +673,7 @@ export function render() {
         }
         if (e.foe && e.hp > 0) {
           const fx = Math.round(e.x - game.camX), fy = Math.round(e.z - e.h - sp.h - 10);
-          ctx.textAlign = "center"; ctx.font = uiFont(7.6, true);
+          ctx.textAlign = "center"; ctx.font = uiFont(TEXT.small, true);
           ctx.lineWidth = 1.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.9)";
           ctx.strokeText(e.name, fx, fy);
           ctx.fillStyle = "#ff8590";
@@ -695,7 +695,7 @@ export function render() {
           if (e.staggeredT > 0) tags.push(["破", "#ffd347"]);
           else if (e.superArmor || e.stoneT > 0) tags.push(["霸", "#ffcf40"]);
           if (tags.length) {
-            ctx.font = uiFont(6.4, true);
+            ctx.font = uiFont(TEXT.tiny, true);
             ctx.textAlign = "center";
             tags.forEach(([ch, col], ti) => {
               const bx = sx - 16 + ti * 11, by = sy - 9;
@@ -843,7 +843,7 @@ export function render() {
     ctx.textAlign = "center";
     const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
     const sz = Math.round(9.5 * pp.scale * punch);
-    ctx.font = monoFont(sz, true);
+    ctx.font = uiFont(sz, true);
     ctx.lineWidth = Math.max(1.2, sz * 0.16);
     ctx.lineJoin = "round";
     ctx.strokeStyle = "rgba(14, 6, 18, 0.92)";
