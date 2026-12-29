@@ -512,7 +512,7 @@ export function updateHero(dt) {
     sfx.portal();
     loadRoom(game.roomIdx + 1);
     writeSave();
-  } else if (r.leftPortal && game.roomCleared && h.x <= 30 && ix < 0) {
+  } else if (game.progress.visited.includes(r.leftPortal) && game.roomCleared && h.x <= 30 && ix < 0) {
     const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
     if (dest >= 0) {
       sfx.portal();

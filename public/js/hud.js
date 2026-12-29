@@ -528,6 +528,11 @@ export function renderOverlay() {
     ctx.font = "bold 18px monospace";
     ctx.fillText("DUNGEON CLEAR · 地下城通关!", W / 2, 68);
 
+    if (ROOMS[game.roomIdx].key === "throne") {
+      ctx.fillStyle = "#6ee7ff"; ctx.font = "9px monospace";
+      ctx.fillText("第二区域「寒霜古墓」已开放：营地左侧传送门", W / 2, 82);
+    }
+
     // Rank calculation
     const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
     const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";

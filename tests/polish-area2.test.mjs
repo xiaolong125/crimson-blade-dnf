@@ -4,6 +4,7 @@ import { buffer, down, env, fresh, game, render, roomIndex, step, tap, up, world
 import { ROOMS } from "../public/js/data/rooms.js";
 import { SPRITES } from "../public/js/data/sprites.js";
 import { MAX_PARTICLES, burstParticles } from "../public/js/fx.js";
+import { sanitizeProgress } from "../public/js/progress.js";
 import { heroFrame } from "../public/js/render.js";
 import { importSave, loadSave } from "../public/js/save.js";
 
@@ -102,9 +103,31 @@ test("动作补帧：怪物走路/受击帧齐全，剑士与拳皇普攻经历 
   assert.ok(sFrames.has("prep1") && sFrames.has("atk1") && sFrames.has("rec1"), `striker atk1 frames: ${[...sFrames]}`);
 });
 
-test("第二区域「寒霜古墓」：左传进出、霜魂射手冰箭、冰铠猎手冲锋与永冻霜骸领主 Boss 均正常运行", () => {
-  // Camp left portal enters frost_camp
+test("第二区域通关第一区域后才开放：之前左传送门走不进去，旧存档按通关记录补开", () => {
+  const intoPortal = () => { world.loadRoom(roomIndex("camp")); game.hero.x = 28; down("KeyA"); step(20, render); up("KeyA"); return ROOMS[game.roomIdx].key; };
   fresh();
+  assert.equal(intoPortal(), "camp");
+
+  world.loadRoom(roomIndex("throne"));
+  game.enemies = [];
+  game.pickups = [{ kind: "epic", x: game.hero.x, z: game.hero.z, h: 0, vx: 0, vz: 0, vh: 0, age: 1 }];
+  step(2, render);
+  assert.equal(game.mode, "victory");
+  world.startRun();
+  assert.equal(ROOMS[game.roomIdx].key, "camp");
+  assert.equal(intoPortal(), "frost_camp");
+
+  const open = (raw) => sanitizeProgress("swordsman", raw).visited.includes("frost_camp");
+  assert.equal(open({ souls: 500 }), false);
+  assert.equal(open({ clears: 1 }), true);
+  // Died in area 2 while its door was still open to everyone: the souls lying there must stay reachable
+  assert.equal(open({ dropped: { room: "frost_hall", x: 200, z: 210, amount: 300 } }), true);
+});
+
+test("第二区域「寒霜古墓」：左传进出、霜魂射手冰箭、冰铠猎手冲锋与永冻霜骸领主 Boss 均正常运行", () => {
+  // Camp left portal enters frost_camp once area 1 has been cleared
+  fresh();
+  game.progress.visited.push("frost_camp");
   world.loadRoom(roomIndex("camp"));
   game.hero.x = 28;
   down("KeyA");

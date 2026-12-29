@@ -114,9 +114,22 @@ test("升级：花费公式、属性生效、魂不够不能升", () => {
   const h = fresh(); go("camp"); h.x = 230; game.progress.souls = 5000; tap("KeyF"); step(1);
   for (const key of ["Enter", "ArrowDown", "Enter", "ArrowDown", "Enter", "ArrowDown", "Enter"]) down(key);
   assert.deepEqual([h.maxHp, h.maxStamina, h.atk, h.maxMp], [272, 104, 27, 125]);
-  assert.equal(game.progress.souls, 5000 - 300 - 336 - 376 - 421); assert.deepEqual(stored().levels, { vit: 1, end: 1, str: 1, foc: 1 });
+  assert.equal(game.progress.souls, 5000 - 300 - 339 - 383 - 433); assert.deepEqual(stored().levels, { vit: 1, end: 1, str: 1, foc: 1 });
   env.fire("keydown", { code: "Enter", repeat: true }); assert.equal(game.progress.levels.foc, 1);
   game.progress.souls = levelCost(game.progress) - 1; down("Enter"); assert.equal(game.progress.levels.foc, 1);
+});
+
+test("经济：两个区域轮流刷，升级和强化不比只有第一区域时快", () => {
+  // Souls of an average clear with crates and chest, and what the prices were (300 x 1.12, forge 5275) when area 1 was all there was
+  const AREA1 = 3376, AREA2 = 4672, bought = (souls) => { const p = newProgress("swordsman"); p.souls = souls; let n = 0; while (buyLevel(p, n % 2 ? "vit" : "str")) n++; return n; };
+  const before = (souls) => { let n = 0; for (let c = 300; souls >= Math.round(c); c *= 1.12) { souls -= Math.round(c); n++; } return n; };
+  for (const pairs of [1, 2, 5]) {
+    const now = bought(pairs * (AREA1 + AREA2)), then = before(pairs * 2 * AREA1);
+    assert.ok(Math.abs(now - then) <= 1, `${pairs * 2} 次通关：现在 ${now} 级，以前 ${then} 级`);
+  }
+  const p = newProgress("swordsman"); let total = 0;
+  for (let i = 0; i < MAX_FORGE; i++) { total += forgeCost(p, "rusty_greatsword"); p.forged.rusty_greatsword = i + 1; }
+  assert.ok(total / ((AREA1 + AREA2) / 2) >= 5275 / AREA1, `强化满级 ${total}`);
 });
 
 test("强化武器：花费递增、每级 +2 攻击、有上限、每把单独算，只能强化本职业的武器", () => {

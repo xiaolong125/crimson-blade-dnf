@@ -16,6 +16,7 @@ export const MAX_STAT = 40;
 export const TOTAL_FLASKS = 4;
 export const MAX_FORGE = 5, FORGE_ATK = 2; // weapon levels bought with souls, and the attack each one adds
 export const FIRST_BONFIRE = "camp";
+export const AREA2_BONFIRE = "frost_camp"; // opened by clearing area 1
 
 export function newProgress(classId) {
   return {
@@ -37,7 +38,8 @@ export function newProgress(classId) {
 }
 
 export const level = (p) => 1 + Object.values(p.levels).reduce((a, b) => a + b, 0);
-export const levelCost = (p) => Math.round(300 * 1.12 ** (level(p) - 1));
+// Both prices are tuned to an average clear of the two areas (about 3400 and 4700 souls); balance them again when an area is added
+export const levelCost = (p) => Math.round(300 * 1.13 ** (level(p) - 1));
 
 export function buyLevel(p, stat) {
   const cost = levelCost(p);
@@ -47,7 +49,7 @@ export function buyLevel(p, stat) {
   return true;
 }
 
-export const forgeCost = (p, id) => Math.round(400 * 1.5 ** (p.forged[id] || 0));
+export const forgeCost = (p, id) => Math.round(500 * 1.5 ** (p.forged[id] || 0));
 
 export function buyForge(classId, p, id) {
   if (id === null || !canEquip(classId, "weapon", id) || holderOf(p, id)) return false;
@@ -105,6 +107,9 @@ export function sanitizeProgress(classId, raw) {
   if (room && int(d.amount, 1e9) > 0) {
     p.dropped = { room: room.key, x: Math.max(30, int(d.x, room.width - 60)), z: Math.max(172, int(d.z, 244)), amount: int(d.amount, 1e9) };
   }
+  // Saves from before the door to area 2 was locked: whoever cleared the game, or left souls in there, keeps the way in
+  const inArea2 = room?.area === 2 && p.dropped;
+  if ((p.clears > 0 || inArea2) && !p.visited.includes(AREA2_BONFIRE)) p.visited.push(AREA2_BONFIRE);
   const validIds = new Set(allClassItems(classId).map((x) => x.id));
   const rawUnlocked = Array.isArray(raw.unlocked) ? raw.unlocked.filter((id) => typeof id === "string" && validIds.has(id)) : [];
   p.unlocked = [...new Set([...starterItems(classId), ...rawUnlocked])];

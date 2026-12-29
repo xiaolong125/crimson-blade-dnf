@@ -199,9 +199,10 @@ function renderBackground(room) {
   if (room.leftPortal && game.roomCleared) {
     const lx = Math.round(14 - game.camX);
     if (lx > -30) {
-      const pulse = 0.5 + 0.5 * Math.sin(game.time * 6 + 1.2);
-      const col = room.area === 2 ? "#ff9b42" : "#6ee7ff";
-      const core = room.area === 2 ? "#fff0c2" : "#e6fbff";
+      const open = game.progress.visited.includes(room.leftPortal);
+      const pulse = open ? 0.5 + 0.5 * Math.sin(game.time * 6 + 1.2) : 0;
+      const col = !open ? "#8a86a0" : room.area === 2 ? "#ff9b42" : "#6ee7ff";
+      const core = !open ? "#3c3a4c" : room.area === 2 ? "#fff0c2" : "#e6fbff";
       ctx.save();
       ctx.globalAlpha = 0.32 + pulse * 0.24;
       ctx.fillStyle = col;
@@ -214,7 +215,7 @@ function renderBackground(room) {
       ctx.fillRect(lx + 10, FLOOR_TOP - 26, 56, 13);
       ctx.strokeStyle = col; ctx.strokeRect(lx + 10.5, FLOOR_TOP - 25.5, 55, 12);
       ctx.fillStyle = col; ctx.font = "bold 7px monospace";
-      ctx.fillText(room.leftLabel || "← 传送门", lx + 14, FLOOR_TOP - 17);
+      ctx.fillText(open ? room.leftLabel || "← 传送门" : "通关后开启", lx + 14, FLOOR_TOP - 17);
       ctx.restore();
     }
   }

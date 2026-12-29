@@ -13,7 +13,7 @@ import { updateHero } from "./hero.js";
 import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
 import { classEpicWeapon, collectLoot } from "./loot.js";
-import { FIRST_BONFIRE } from "./progress.js";
+import { AREA2_BONFIRE, FIRST_BONFIRE } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
 import { currentClassId, switchClass, writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -436,9 +436,9 @@ function updateWorldEffects(dt) {
         if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
           game.progress.unlocked.push(epicItem.id);
         }
-        // Clearing Area 1 automatically unlocks Area 2's starting bonfire for fast travel
-        if (ROOMS[game.roomIdx]?.key === "throne" && !game.progress.visited.includes("frost_camp")) {
-          game.progress.visited.push("frost_camp");
+        // Clearing Area 1 opens Area 2: the camp's left portal and fast travel
+        if (ROOMS[game.roomIdx]?.key === "throne" && !game.progress.visited.includes(AREA2_BONFIRE)) {
+          game.progress.visited.push(AREA2_BONFIRE);
         }
         game.epicCollected = true;
         game.score += 10000;
