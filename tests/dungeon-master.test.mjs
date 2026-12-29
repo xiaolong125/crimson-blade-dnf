@@ -4,6 +4,7 @@ import { env, down, dummy, fresh, game, render, roomIndex, step, tap, up, world 
 import { damageHero, strikeEnemy } from "../public/js/combat.js";
 import { CLASSES } from "../public/js/data/classes.js";
 import { EQUIP_SLOTS } from "../public/js/data/items.js";
+import { ROOMS } from "../public/js/data/rooms.js";
 import { BOONS, CURSES, POWERS, WAGERS, describe, powerOf, presetEvent, sanitizeEvent, stealable } from "../public/js/dm-events.js";
 import { answerDm, connectDm, dm, summonDm, transport } from "../public/js/dungeon-master.js";
 import { equip } from "../public/js/equipment.js";
@@ -379,7 +380,7 @@ test("带着城主随机长跑：三职业都不卡死、不报错、装备不�
       if (rnd() < 0.35) { const k = any(K); (rnd() < 0.6 ? down : up)(k); }
       if (i % 5 === 0) for (const e of game.enemies) if (e.hp > 40) e.hp -= 6;
       if (i % 60 === 0 && game.mode === "play") game.enemies = game.enemies.filter((e) => e.type === "boss"); // random mashing rarely clears a room by itself
-      if (i % 400 === 399 && game.mode === "play") world.loadRoom(Math.floor(i / 400) % 5);
+      if (i % 400 === 399 && game.mode === "play") world.loadRoom(Math.floor(i / 400) % ROOMS.length);
       game.hero.hp = i % 1500 < 1300 ? Math.max(game.hero.hp, 90) : Math.min(game.hero.hp, 15);
       step(1); if (i % 4 === 0) render(); if (i % 10 === 0) await flush();
       if (game.mode === "dm") types.add(dm.shown.effect.type);

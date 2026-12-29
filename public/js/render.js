@@ -9,6 +9,7 @@ import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
 import { ctx } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
+import { renderAir, renderBonfire, renderWallMotion } from "./scenery.js";
 import { game } from "./state.js";
 import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
@@ -164,42 +165,18 @@ export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroF
 function renderBackground(room) {
   // Seamless horizontal tiling of our 480x270 ASF Hi-bit dungeon plate
   // round(), like the sprites: floor() made props jitter 1px against the floor while panning
-  const ox = Math.round(-game.camX) % W;
-  ctx.drawImage(IMG.scene.plate.img, ox, 0);
-  if (ox < 0) ctx.drawImage(IMG.scene.plate.img, ox + W, 0);
+  const ox = Math.round(-game.camX) % W, name = room.plate ?? "plate";
+  const plate = IMG.scene[name].img;
+  ctx.drawImage(plate, ox, 0);
+  if (ox < 0) ctx.drawImage(plate, ox + W, 0);
+  renderWallMotion(plate, name, game.camX, game.time);
 
   // Room atmospheric tint
   if (room.tint) {
     ctx.fillStyle = room.tint;
     ctx.fillRect(0, 0, W, H);
   }
-
-  // Animated flickering pixel torch flames at the 4 sconce columns (repeats every 480px)
-  const torchXs = [34, 169, 310, 446];
-  const [cOut, cMid, cCore] = room.torchColor;
-  for (let tile = 0; tile <= 1; tile++) {
-    for (let ti = 0; ti < torchXs.length; ti++) {
-      const tx = Math.round(torchXs[ti] + tile * W - game.camX);
-      if (tx < -24 || tx > W + 24) continue;
-      const flick = Math.sin(game.time * 16 + ti * 2.1) * 1.6;
-      const ty = Math.round(79 + flick * 0.5);
-      // Warm glow halo
-      ctx.save();
-      ctx.globalAlpha = 0.14 + Math.sin(game.time * 11 + ti) * 0.03;
-      ctx.fillStyle = cMid;
-      ctx.beginPath(); ctx.arc(tx, ty + 4, 24, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      // Crisp pixel flame tip
-      ctx.fillStyle = cOut;
-      ctx.fillRect(tx - 4, ty - 3, 8, 8);
-      ctx.fillRect(tx - 2, ty - 7 - Math.round(Math.abs(flick)), 4, 5);
-      ctx.fillStyle = cMid;
-      ctx.fillRect(tx - 3, ty - 1, 6, 6);
-      ctx.fillRect(tx - 1, ty - 5, 2, 4);
-      ctx.fillStyle = cCore;
-      ctx.fillRect(tx - 1, ty + 1, 2, 3);
-    }
-  }
+  renderAir(plate, name, room, game.camX, game.time);
 
   // Right-side glowing room portal when room is cleared!
   if (game.roomCleared && game.roomIdx < ROOMS.length - 1) {
@@ -342,34 +319,6 @@ function renderBossTelegraphs() {
   }
 }
 
-function renderBonfire(x, z) {
-  const sx = Math.round(x - game.camX), t = game.time;
-  ctx.save();
-  ctx.globalCompositeOperation = "lighter";
-  ctx.globalAlpha = 0.10 + 0.02 * Math.sin(t * 9);
-  ctx.fillStyle = "#ff9a3c";
-  ctx.beginPath(); ctx.ellipse(sx, z, 62, 22, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(sx, z - 20, 34, 0, Math.PI * 2); ctx.fill();
-  ctx.restore();
-  // Ash bed and logs
-  ctx.fillStyle = "#1c1418"; ctx.fillRect(sx - 18, z - 3, 36, 6); ctx.fillRect(sx - 13, z - 5, 26, 10);
-  ctx.fillStyle = "#4a2c1e"; ctx.fillRect(sx - 15, z - 5, 30, 4); ctx.fillRect(sx - 9, z - 9, 18, 4);
-  ctx.fillStyle = "#7a4a2c"; ctx.fillRect(sx - 15, z - 5, 30, 1); ctx.fillRect(sx - 9, z - 9, 18, 1);
-  // Flame tongues, same blocky style as the wall torches
-  for (const [dx, h0, col] of [[-7, 13, "#e2481c"], [6, 15, "#e2481c"], [-2, 24, "#ff7a24"], [3, 18, "#ffc84a"], [0, 11, "#fff4b8"]]) {
-    const h = Math.round(h0 + Math.sin(t * 13 + dx * 1.7) * 3);
-    for (let y = 0; y < h; y += 2) {
-      const w = Math.max(1, Math.round(8 * (1 - y / h) * (h0 < 12 ? 0.7 : 1)));
-      ctx.fillStyle = col;
-      ctx.fillRect(sx + dx + Math.round(Math.sin(t * 9 + y * 0.35) * y * 0.08) - (w >> 1), z - 8 - y, w, 2);
-    }
-  }
-  // The planted sword
-  ctx.fillStyle = "#c8cede"; ctx.fillRect(sx - 1, z - 38, 3, 32);
-  ctx.fillStyle = "#7d8398"; ctx.fillRect(sx + 1, z - 38, 1, 32);
-  ctx.fillStyle = "#6e4a2a"; ctx.fillRect(sx - 6, z - 40, 13, 3); ctx.fillRect(sx - 1, z - 48, 3, 8);
-}
-
 function renderSoulPile(sx, sy) {
   const t = game.time;
   ctx.save();
@@ -429,13 +378,6 @@ function renderPillars() {
 }
 
 export function render() {
-  if (!IMG.scene?.plate) {
-    ctx.fillStyle = "#0e0c16"; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#ffd347"; ctx.font = "11px monospace";
-    ctx.fillText("Loading Hi-bit Dungeon Assets...", 136, 136);
-    return;
-  }
-
   const room = ROOMS[game.roomIdx];
   // Underlay: the shaken frame leaves an uncovered strip at the edges, which would
   // otherwise show smeared pixels from the previous frame.
@@ -474,7 +416,7 @@ export function render() {
     });
   }
 
-  if (room.bonfire) drawables.push({ z: room.bonfire.z, draw: () => renderBonfire(room.bonfire.x, room.bonfire.z) });
+  if (room.bonfire) drawables.push({ z: room.bonfire.z, draw: () => renderBonfire(room.bonfire.x, room.bonfire.z, game.camX, game.time) });
 
   for (const pk of game.pickups) {
     drawables.push({

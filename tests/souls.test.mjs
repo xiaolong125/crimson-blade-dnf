@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { ROOMS } from "../public/js/data/rooms.js";
 import { equip } from "../public/js/equipment.js";
 import { MAX_FORGE, buyForge, buyLevel, forgeCost, levelCost, newProgress, sanitizeProgress } from "../public/js/progress.js";
 import { exportSave, hasProgress, importSave, loadSave, writeSave } from "../public/js/save.js";
@@ -213,7 +214,7 @@ test("浏览器存不进去时给出提示，不崩溃", () => {
   localStorage.setItem = real; console.warn = warn;
 });
 
-test("整局流程：营地 → 三关 → 祭坛 → Boss → 通关回营地", () => {
+test("整局流程：营地 → 各关 → 祭坛 → Boss → 通关回营地", () => {
   fresh(); world.startRun(); const visited = [];
   for (let i = 0; i < 6000 && game.mode === "play"; i++) {
     const h = game.hero; if (visited.at(-1) !== game.roomIdx) visited.push(game.roomIdx);
@@ -225,9 +226,9 @@ test("整局流程：营地 → 三关 → 祭坛 → Boss → 通关回营地",
     else if (game.roomCleared) h.x += 4;
     step(1); if (i % 5 === 0) render();
   }
-  assert.deepEqual(visited, [0, 1, 2, 3, 4]); assert.equal(game.mode, "victory"); render();
-  assert.equal(game.progress.souls, 3190); assert.equal(stored().clears, 1);
-  wake(); assert.equal(game.roomIdx, 0); assert.equal(game.progress.souls, 3190);
+  assert.deepEqual(visited, ROOMS.map((_, i) => i)); assert.equal(game.mode, "victory"); render();
+  assert.equal(game.progress.souls, 3970); assert.equal(stored().clears, 1);
+  wake(); assert.equal(game.roomIdx, 0); assert.equal(game.progress.souls, 3970);
 });
 
 test("体力有约束：满体力能连闪 4~5 次，见底后要喘约 1.5 秒，不能靠狂按一直闪", () => {

@@ -2,6 +2,7 @@
 export const SPRITES = {
   scene: {
     plate: { w: 480, h: 270 },
+    crypt: { w: 480, h: 270 },
   },
   swordsman: {
     idle0: { w: 68, h: 84, ax: 30.5, ay: 83.0 },

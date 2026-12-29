@@ -5,6 +5,7 @@ import { H, STEP, W } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
 import { connectDm } from "./dungeon-master.js";
 import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
+import { drawLoadingFade, failLoading, finishLoading, setProgress } from "./loading.js";
 import { closeMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
@@ -51,6 +52,7 @@ function loop(ts) {
   }
   syncBgm();
   render();
+  drawLoadingFade(ts);
   syncTouchUI();
   interactBtn.hidden = !(game.mode === "play" && nearBonfire());
   requestAnimationFrame(loop);
@@ -218,12 +220,14 @@ window.__GAME_DEBUG__ = {
   jumpRoom: (idx) => { if (game.mode === "play" && ROOMS[idx]) loadRoom(idx); },
 };
 
-Promise.all([loadAllAssets(), connectDm()]).then(() => {
+Promise.all([loadAllAssets(setProgress), connectDm()]).then(() => {
   loadSave();
   game.hero = createHero();
   game.mode = "title";
+  finishLoading();
   requestAnimationFrame(loop);
 }).catch(err => {
   game.errorCount += 1;
   console.error("Asset load failed:", err);
+  failLoading();
 });

@@ -108,9 +108,11 @@ function bakeSlashFrames() {
   }
 }
 
-export function loadAllAssets() {
+// onProgress(loaded, total) is called after every image
+export function loadAllAssets(onProgress) {
   bakeSlashFrames();
   const jobs = [];
+  let loaded = 0;
   const loadOne = (grp, name, meta) => jobs.push(new Promise((res, rej) => {
     const im = new Image();
     im.onload = () => {
@@ -125,6 +127,7 @@ export function loadAllAssets() {
         coldTint: makeTintedCanvas(im, "#58d5ff"),
         violetTint: makeTintedCanvas(im, "#d66bff"),
       };
+      onProgress(++loaded, jobs.length);
       res();
     };
     im.onerror = rej;

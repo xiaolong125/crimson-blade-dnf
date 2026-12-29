@@ -10,7 +10,9 @@ const OFF = 0.2; // a weapon this far from the average of its class, or a class 
 const fights = ROOMS.filter((r) => !r.safe);
 const sum = (list, f) => list.reduce((a, r) => a + f(r), 0);
 const pad = (text, width) => text + " ".repeat(Math.max(0, width - [...text].reduce((n, c) => n + (c > "\u2e80" ? 2 : 1), 0)));
-const row = (cells) => console.log(cells.map((c, i) => pad(String(c), [18, 8, 9, 20, 22, 9, 7][i] ?? 0)).join(""));
+const PER_FIGHT = 7 * fights.length; // room for "100% / " or "0.00 / " per fight
+const COLUMNS = [18, 8, 9, PER_FIGHT, PER_FIGHT + 1, 9, 7];
+const row = (cells) => console.log(cells.map((c, i) => pad(String(c), COLUMNS[i])).join(""));
 
 function summary(runs) {
   const n = runs.length, combat = sum(runs, (r) => r.combat);
@@ -24,7 +26,7 @@ function summary(runs) {
 const flag = (value, average) => (Math.abs(value / average - 1) > OFF ? (value > average ? "↑" : "↓") : "");
 const pct = (v) => `${Math.round(v * 100)}%`;
 
-console.log(`每组 ${RUNS} 局，新角色、不升级不强化。三关依次为：${fights.map((f) => f.name).join(" / ")}`);
+console.log(`每组 ${RUNS} 局，新角色、不升级不强化。战斗房间依次为：${fights.map((f) => f.name).join(" / ")}`);
 console.log(`↑↓ 表示通关时间偏离平均超过 ${pct(OFF)}：武器和本职业比，职业和四职业比。掉血是占生命上限的比例，可超过 100%。`);
 for (const [player, { name }] of Object.entries(PLAYERS)) {
   const classes = Object.keys(CLASSES).map((classId) => {

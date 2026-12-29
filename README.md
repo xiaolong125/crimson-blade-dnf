@@ -42,7 +42,7 @@
 
 ### 路线
 
-余烬营地（安全）→ 幽暗石廊 → 祭坛前厅 → 无光祭坛（安全）→ 深渊领主殿（Boss）
+余烬营地（安全）→ 幽暗石廊 → 祭坛前厅 → 冰封墓穴 → 无光祭坛（安全）→ 深渊领主殿（Boss）
 
 只有安全房间有篝火，也只有在安全房间才能换装。
 
@@ -270,11 +270,13 @@ public/
   index.html        页面结构和样式
   assets/           像素素材
   js/
+    loading.js      加载画面，比其他代码先运行，不要让它引用大模块
     main.js         启动与主循环（固定 60Hz）
     world.js        房间、波次、篝火、拾取
     hero.js         主角状态机、体力、闪避、技能效果
     projectiles.js  子弹、剑气等投射物
     arcane.js       魔女的法术和飞行特效（只管画面）
+    scenery.js      场景里会动的火焰、旗帜和天气（只管画面）
     allies.js       召唤物
     combat.js       命中、伤害、死亡
     enemies.js      敌人与 Boss 行为
@@ -323,7 +325,7 @@ docs/               设计计划与样稿
 
 ### 看整体平衡
 
-`npm run sim` 让机器人用真实的游戏代码从营地打到通关：四个职业的每把武器，按新手、普通、熟练三档各打 20 局，约 15 秒。想更准就加局数：`npm run sim -- 50`。
+`npm run sim` 让机器人用真实的游戏代码从营地打到通关：四个职业的每把武器，按新手、普通、熟练三档各打 20 局，约 30 秒。想更准就加局数：`npm run sim -- 50`。
 
 - **看什么**：用时后面的 `↑` `↓` 表示偏离平均超过 20%；还会列出每关掉血、每关死亡次数、每分钟放几个技能。
 - **缺蓝**：战斗中“有技能冷却好了，但一个都放不起”的时间占比。
@@ -359,6 +361,38 @@ docs/               设计计划与样稿
 1. 在 `data/items.js` 的 `WEAPONS` 里加一条，写明 `classId`、`skill` 和 `skill2`。装备页和强化页会自动出现。
 2. 在 `dm-events.js` 的 `SAME_POWER` 里给它的 `skill`（第一下那招）指定一个敌人版技能，否则盗贼抢走后不会用。
 3. 测试要求每个职业正好 5 把武器，加完要同步改 `tests/equipment.test.mjs` 里的数量和本文件的武器表。
+
+### 加一个新场景
+
+背景由出图模型参照现有画风来画，再用脚本缩成游戏尺寸，会动的部分由代码画。出图用的是 `.env` 里的 `AI_BASE_URL` 和 `AI_API_KEY`，服务要支持 `/images/edits`。
+
+1. **出图**：每运行一次生成一张，会扣费，失败不会自动重试。描述用英文，写清材质、装饰和地面。
+
+   ```bash
+   node --env-file=.env tools/art/generate_art.mjs scene /tmp/forge.png "a volcanic forge, black basalt, hanging chains"
+   ```
+
+   第一个参数是类型：`scene` 换新布局；`repaint` 沿用现有的四根柱子，只换材质；`mob` 和 `boss` 各出一张四个动作的怪物图。默认模型是 `gpt-image-2.6-sunburst`，想换就在 `.env` 里加 `AI_IMAGE_MODEL`。不要改 `AI_MODEL`，那是地下城主用的聊天模型。
+2. **缩图**：缩到 480×270、压到 64 色，并接好地面的左右边缘。预览图是两张背景横向拼接，用来检查接缝。
+
+   ```bash
+   uv run tools/art/fit_scene.py /tmp/forge.png public/assets/scene/forge.png /tmp/preview.png
+   ```
+
+3. **登记**：在 `data/sprites.js` 的 `scene` 里加一行，再在 `data/rooms.js` 加一个房间，用 `plate` 填背景名。不写 `plate` 就用默认背景。`key` 会写进存档，定了就不要改。
+4. **让它动起来**：在 `scenery.js` 的 `SCENERY` 里按背景名填坐标，每个背景至少要有一种，测试会检查。
+
+   | 字段 | 效果 |
+   | --- | --- |
+   | `flames` | 火焰、火星和照在墙上地上的光，颜色取房间的 `torchColor` |
+   | `banners` | 随风摆动的旗帜 |
+   | `eyes` | 黑暗里眨动的眼睛 |
+   | `glows` | 背景中忽明忽暗的部分 |
+   | `drips` | 滴水 |
+   | `mist` | 贴地的雾，填颜色 |
+
+   背景图里不要画火焰，否则会和动画重叠。整个房间的飘雪、火烬写在 `data/rooms.js` 的 `weather`。这里同样不能用 `Math.random`。
+5. **检查难度**：`npm test` 之后跑 `npm run sim`，看新房间的掉血和死亡次数。加了战斗房间，整局的魂会变多，要同步改 `tests/souls.test.mjs` 里的总数。
 
 ### 改存档内容
 
