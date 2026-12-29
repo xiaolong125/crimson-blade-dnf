@@ -321,7 +321,7 @@
       justify-content: center;
       background: rgba(14, 11, 22, 0.86);
     }
-    .brand, .controls-inline, #footer-hint { display: none; }
+    .brand, .controls-inline, #footer-hint, .btn-lbl { display: none; }
     .top-btns { gap: 4px; width: 100%; justify-content: center; overflow-x: auto; }
     .top-btns .btn { padding: 4px 7px; font-size: 11px; }
     #stage-wrap {
@@ -436,8 +436,9 @@
       <button class="btn" id="btn-select" title="返回选择角色">换角色</button>
       <button class="btn" id="btn-equip" title="查看装备 (B)">装备</button>
       <button class="btn" id="btn-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
-      <button class="btn" id="btn-mute" title="静音切换 (M)">🔊 音效</button>
-      <button class="btn" id="btn-restart" title="返回上一个篝火，保留魂">↻ 回篝火</button>
+      <button class="btn" id="btn-bgm" title="背景音乐开关 (N)">🎵<span class="btn-lbl"> 音乐</span></button>
+      <button class="btn" id="btn-mute" title="音效开关 (M)">🔊<span class="btn-lbl"> 音效</span></button>
+      <button class="btn" id="btn-restart" title="返回上一个篝火，保留魂">↻<span class="btn-lbl"> 回篝火</span></button>
     </div>
   </div>
 
@@ -446,7 +447,8 @@
       <button class="btn" id="fs-select" title="返回选择角色">换角色</button>
       <button class="btn" id="fs-equip" title="装备 (B)">装备</button>
       <button class="btn" id="fs-touch" title="显示/隐藏虚拟触屏手柄">触屏</button>
-      <button class="btn" id="fs-mute" title="静音切换 (M)">🔊</button>
+      <button class="btn" id="fs-bgm" title="背景音乐开关 (N)">🎵</button>
+      <button class="btn" id="fs-mute" title="音效开关 (M)">🔊</button>
       <button class="btn" id="fs-restart" title="返回上一个篝火">↻</button>
       <button class="btn primary" id="fs-exit" title="退出横屏全屏">✕ 退出全屏</button>
     </div>

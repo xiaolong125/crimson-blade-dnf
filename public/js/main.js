@@ -1,9 +1,10 @@
 import { loadAllAssets } from "./assets.js";
 import { sfx } from "./audio.js";
+import { bgm } from "./bgm.js";
 import { H, STEP, W } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
 import { connectDm } from "./dungeon-master.js";
-import { buffer, resetJoy, syncTouchUI, updateMuteBtn } from "./input.js";
+import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
 import { closeMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
@@ -11,6 +12,30 @@ import { game } from "./state.js";
 import { createHero, loadRoom, nearBonfire, openCharacterSelect, startRun, tick } from "./world.js";
 
 let lastTs = 0, acc = 0;
+
+function syncBgm() {
+  if (game.mode === "title") {
+    bgm.setTrack("title", 1);
+    bgm.setDuck(1);
+  } else if (game.mode === "victory") {
+    bgm.setTrack("victory", 1);
+    bgm.setDuck(1);
+  } else if (game.mode === "gameover") {
+    bgm.setTrack(null, 1);
+  } else if (game.mode === "play" || game.mode === "menu" || game.mode === "pause" || game.mode === "dm") {
+    const r = ROOMS[game.roomIdx] || ROOMS[0];
+    if (r.safe) {
+      bgm.setTrack("camp", 1);
+    } else if (r.boss) {
+      const boss = game.enemies.find((e) => e.type === "boss" && e.hp > 0);
+      bgm.setTrack("boss", boss?.enraged ? 1.1 : 1);
+    } else {
+      bgm.setTrack("dungeon", 1);
+    }
+    bgm.setDuck(game.mode === "play" ? 1 : 0.42);
+  }
+  bgm.update();
+}
 
 function loop(ts) {
   if (!lastTs) lastTs = ts;
@@ -24,6 +49,7 @@ function loop(ts) {
     tick(STEP);
     acc -= STEP;
   }
+  syncBgm();
   render();
   syncTouchUI();
   interactBtn.hidden = !(game.mode === "play" && nearBonfire());
@@ -113,6 +139,7 @@ const bindBtn = (id, fn) => {
 };
 
 const doToggleTouch = () => { sfx.unlock(); document.body.classList.toggle("touch-on"); };
+const doToggleBgm = () => { sfx.unlock(); bgm.toggleMute(); updateBgmBtn(); };
 const doToggleMute = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
 const doToggleEquip = () => { sfx.unlock(); toggleMenu(); };
 const doRestart = () => { sfx.unlock(); if (game.mode === "title" || game.mode === "dm") return; closeMenu(); startRun(); };
@@ -120,8 +147,12 @@ const doSelectHero = () => { sfx.unlock(); if (game.mode === "dm") return; write
 
 bindBtn("btn-touch", doToggleTouch);
 bindBtn("fs-touch", doToggleTouch);
+bindBtn("btn-bgm", doToggleBgm);
+bindBtn("fs-bgm", doToggleBgm);
 bindBtn("btn-mute", doToggleMute);
 bindBtn("fs-mute", doToggleMute);
+updateBgmBtn();
+updateMuteBtn();
 bindBtn("btn-equip", doToggleEquip);
 bindBtn("fs-equip", doToggleEquip);
 bindBtn("btn-restart", doRestart);
@@ -147,7 +178,10 @@ window.addEventListener("orientationchange", () => { if (fsMode) setTimeout(sync
 const interactBtn = document.getElementById("interact");
 interactBtn.onclick = () => { buffer.interact = 0.14; interactBtn.blur?.(); };
 // Souls picked up since the last bonfire live only in memory until something saves them
-document.addEventListener("visibilitychange", () => { if (document.hidden) writeSave(); });
+document.addEventListener("visibilitychange", () => {
+  bgm.setHidden(!!document.hidden);
+  if (document.hidden) writeSave();
+});
 window.addEventListener("pagehide", writeSave);
 
 window.addEventListener("error", () => { game.errorCount += 1; });
@@ -157,6 +191,8 @@ window.__GAME_DEBUG__ = {
   getState: () => ({
     mode: game.mode,
     classId: currentClassId(),
+    bgmTrack: bgm.trackId,
+    bgmMuted: bgm.muted,
     fsMode,
     rotatedLandscape: document.body.classList.contains("rotated-landscape"),
     roomIdx: game.roomIdx,

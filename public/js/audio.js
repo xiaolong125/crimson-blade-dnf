@@ -1,3 +1,5 @@
+import { bgm } from "./bgm.js";
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -8,7 +10,10 @@ class SoundEngine {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (AC) this.ctx = new AC();
     }
-    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+    if (this.ctx) {
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      bgm.attach(this.ctx);
+    }
   }
   _noise(dur, vol = 0.14, hp = 600, lp = 4200) {
     if (this.muted || !this.ctx) return;

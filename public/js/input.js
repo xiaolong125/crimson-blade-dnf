@@ -1,4 +1,5 @@
 import { sfx } from "./audio.js";
+import { bgm } from "./bgm.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
@@ -85,6 +86,11 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.repeat) {
     sfx.muted = !sfx.muted;
     updateMuteBtn();
+    return;
+  }
+  if (e.code === "KeyN" && !e.repeat) {
+    bgm.toggleMute();
+    updateBgmBtn();
     return;
   }
   if (game.mode === "dm") {
@@ -333,10 +339,19 @@ export function tickBuffers(dt) {
 }
 
 export function updateMuteBtn() {
-  const txt = sfx.muted ? "🔇 静音" : "🔊 音效";
-  const shortTxt = sfx.muted ? "🔇" : "🔊";
+  const icon = sfx.muted ? "🔇" : "🔊";
+  const lbl = sfx.muted ? " 静音" : " 音效";
   const btn = document.getElementById("btn-mute");
-  if (btn) btn.textContent = txt;
+  if (btn) btn.innerHTML = `${icon}<span class="btn-lbl">${lbl}</span>`;
   const fsBtn = document.getElementById("fs-mute");
-  if (fsBtn) fsBtn.textContent = shortTxt;
+  if (fsBtn) fsBtn.textContent = icon;
+}
+
+export function updateBgmBtn() {
+  const icon = bgm.muted ? "🔕" : "🎵";
+  const lbl = bgm.muted ? " 关乐" : " 音乐";
+  const btn = document.getElementById("btn-bgm");
+  if (btn) btn.innerHTML = `${icon}<span class="btn-lbl">${lbl}</span>`;
+  const fsBtn = document.getElementById("fs-bgm");
+  if (fsBtn) fsBtn.textContent = icon;
 }

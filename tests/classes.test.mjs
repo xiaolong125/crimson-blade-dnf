@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { sfx } from "../public/js/audio.js";
+import { BGM_TRACKS, bgm } from "../public/js/bgm.js";
 import { CLASSES } from "../public/js/data/classes.js";
 import { equip } from "../public/js/equipment.js";
 import { canEquip } from "../public/js/progress.js";
@@ -137,4 +139,22 @@ test("三职业史诗掉落名称与渲染元数据完整", () => {
     const cls = CLASSES[id];
     assert.ok(cls.epicName && cls.atkIcon && cls.role && cls.accent && cls.pillarPal?.length === 4, id);
   }
+});
+
+test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切换静音", () => {
+  sfx.unlock();
+  bgm.setMuted(false);
+  for (const track of BGM_TRACKS) {
+    bgm.setTrack(track, track === "boss" ? 1.1 : 1);
+    for (let i = 0; i < 8; i++) {
+      bgm.nextTime -= 0.15;
+      bgm.update();
+    }
+    assert.equal(bgm.trackId, track);
+  }
+  const before = bgm.muted;
+  down("KeyN");
+  assert.equal(bgm.muted, !before);
+  down("KeyN");
+  assert.equal(bgm.muted, before);
 });
