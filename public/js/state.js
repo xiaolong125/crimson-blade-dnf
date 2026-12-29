@@ -1,5 +1,5 @@
 export const game = {
-  mode: "loading", // loading, title, play, pause, victory, gameover
+  mode: "loading", // loading, title, play, pause, menu, dm, victory, gameover
   time: 0,
   runTime: 0,
   timeScale: 1,

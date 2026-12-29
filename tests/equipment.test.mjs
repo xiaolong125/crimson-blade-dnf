@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { damageHero } from "../public/js/combat.js";
 import { EQUIP_SLOTS, RELICS, WEAPONS } from "../public/js/data/items.js";
 import { SKILLS } from "../public/js/data/skills.js";
 import { equip } from "../public/js/equipment.js";
-import { down, dummy, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs";
+import { down, dummy, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs"; // sets up the DOM stand-in that combat.js needs
+import { damageHero } from "../public/js/combat.js";
 
 const wear = (h, o) => { for (const s in o) assert.ok(equip(h, s, o[s]), `${s}:${o[s]}`); };
 const dealt = (e) => 9999 - e.hp;

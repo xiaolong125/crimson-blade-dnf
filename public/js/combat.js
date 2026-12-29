@@ -2,6 +2,8 @@ import { sfx } from "./audio.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
+import { ruled } from "./dm-events.js";
+import { foeDefeated, note, onHeroDeath, summonDm } from "./dungeon-master.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup } from "./fx.js";
 import { dropSouls } from "./progress.js";
 import { writeSave } from "./save.js";
@@ -14,20 +16,23 @@ function bonusMul(e, backAttack, opts) {
   if (backAttack) mul += m.back;
   if (e.h > 2) mul += m.air;
   if (h.hp <= h.maxHp * 0.35) mul += m.lowHp;
-  if (opts.skill) mul += m.skillDmg;
+  if (opts.skill) mul += m.skillDmg + (ruled(game.progress, "arcane") ? 0.4 : 0);
+  else if (!opts.ally && ruled(game.progress, "sharp")) mul += 0.5;
+  if (e.stoneT > 0) mul *= 0.6;
   return mul;
 }
 
 function onDamageDealt(dmg) {
   const h = game.hero;
-  if (h.buffs.lifesteal > 0) h.hp = Math.min(h.maxHp, h.hp + dmg * 0.12);
+  const share = (h.buffs.lifesteal > 0 ? 0.12 : 0) + (ruled(game.progress, "leech") ? 0.05 : 0);
+  if (share) h.hp = Math.min(h.maxHp, h.hp + dmg * share);
 }
 
 // Resolves one hit on one enemy: damage, stagger, numbers, sparks. dir is the way the blow travels.
 export function strikeEnemy(e, opts, dir) {
   const hero = game.hero;
   const backAttack = (e.facing === dir);
-  const counter = (e.state === "windup" || e.state === "attack" || e.state === "roar" || e.state === "rush");
+  const counter = (e.state === "windup" || e.state === "attack" || e.state === "roar" || e.state === "rush" || e.state === "cast");
   const crit = Math.random() < (0.24 + (backAttack ? 0.15 : 0)) || (hero.critNext > 0 && !opts.ally);
   let dmg = Math.round(hero.atk * (opts.mult || 1.0) * bonusMul(e, backAttack, opts) * (0.93 + Math.random() * 0.14));
   if (backAttack) dmg = Math.round(dmg * 1.15);
@@ -185,11 +190,13 @@ const SOULS = { goblin: 40, skeleton: 90, elite: 300, boss: 2000 };
 export function onEnemyKilled(e) {
   game.kills += 1;
   const h = game.hero;
-  const souls = Math.round((e.elite ? SOULS.elite : SOULS[e.type]) * (1 + h.mods.souls));
+  const souls = Math.round((e.elite ? SOULS.elite : SOULS[e.type]) * (1 + h.mods.souls) * (ruled(game.progress, "greedy") ? 2 : 1));
   game.progress.souls += souls;
   addPopup(e.x, e.z - 30, `+${souls} 魂`, "#9fe8ff", 0.85);
   if (h.mods.killMp) h.mp = Math.min(h.maxMp, h.mp + h.mods.killMp);
+  if (e.foe) foeDefeated(e);
   e.state = "dead";
+  e.telegraph = null;
   e.deadTimer = 0.55;
   e.vx = -e.facing * 110;
   e.vh = -160;
@@ -198,6 +205,13 @@ export function onEnemyKilled(e) {
   burstParticles(e.x, e.z, e.h + 18, e.type === "boss" ? 26 : 12, "#b48cff", 55, -170); // soul embers drift up
 
   if (e.type === "boss") {
+    const { dm } = game.progress;
+    if (dm.fed) {
+      const back = Math.round(dm.fed * 1.5);
+      game.progress.souls += back;
+      dm.fed = 0;
+      addPopup(e.x, e.z - 104, `吐出 ${back} 魂`, "#9fe8ff", 1.2);
+    }
     // Slow-mo KO + golden loot beam
     game.slowMoTimer = 0.95;
     game.timeScale = 0.22;
@@ -238,12 +252,14 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = n
     }
   }
   const stone = hero.buffs.stone > 0;
+  if (ruled(game.progress, "fierce")) amount = Math.round(amount * 1.4);
   if (stone) amount = Math.round(amount * 0.6);
   hero.hp = Math.max(0, hero.hp - amount);
   hero.flash = 0.14;
   hero.invuln = 0.65;
   game.hurtVig = 1;
   game.hitsTaken += 1;
+  note("hit", attacker?.name);
   game.combo = 0;
   sfx.hurt();
   addShake(4.8);
@@ -270,7 +286,9 @@ export function damageHero(amount, fromX, knockX = 95, knockUp = 0, attacker = n
     hero.flash = 0; // the world freezes here, which would leave the white hit frame on screen
     game.overlayAt = game.time;
     game.deaths += 1;
+    onHeroDeath(attacker);
     game.lastDeath = dropSouls(game.progress, game.roomIdx, hero.x, hero.z);
     writeSave(); // immediately, so reloading the page cannot undo a death
+    summonDm("death");
   }
 }

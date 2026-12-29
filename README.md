@@ -196,10 +196,11 @@
 
 ## 本地运行
 
-需要 [uv](https://docs.astral.sh/uv/)（本地服务）和 Node.js（测试与部署）。
+需要 Node.js 22.9 或更高版本。
 
 ```bash
 npm run dev             # 打开 http://localhost:8080
+npm run dev:lan         # 同一局域网的手机、电脑也能访问，终端会显示地址
 npm test                # 运行测试
 
 npm install             # 首次部署前安装部署工具
@@ -208,6 +209,15 @@ npm run deploy          # 部署到 Cloudflare
 ```
 
 游戏使用浏览器原生 ES modules，没有框架，也不用构建。不能直接双击 `index.html` 打开，必须通过本地服务访问。
+
+### 接入 AI 地下城主
+
+地下城主会盯着你的打法，随时开赌局、改规则、派仇敌、抢装备。它可以接任何兼容 OpenAI Chat Completions 的服务：
+
+1. 把 `.env.example` 复制为 `.env`，填写 `AI_BASE_URL`、`AI_API_KEY` 和 `AI_MODEL`。
+2. 重启 `npm run dev`，终端会显示是否已接入。
+
+换模型只需要改 `.env`。没有配置、请求失败或超过每日次数时，自动改用预设事件，面板右上角会显示来源。目前只在本地可用，线上版本没有这个后端，所以不会出现地下城主。
 
 ## 代码结构
 
@@ -225,7 +235,11 @@ public/
     progress.js     升级、掉魂规则、存档内容校验
     save.js         存档读写、导入导出
     menu.js         篝火与装备界面
+    dm-events.js    地下城主的手段、校验和预设事件
+    dungeon-master.js  地下城主的触发、面板和仇敌
+    powers.js       敌人使用的技能
     data/           职业、技能、装备、房间、贴图数据
+server/             本地服务与 AI 接口（密钥只在这里使用）
 tests/              Node 自带测试，无额外依赖
 tools/art/          美术处理脚本
 docs/               设计计划与样稿

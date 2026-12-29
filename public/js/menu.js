@@ -1,6 +1,7 @@
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
+import { holderOf, roomName } from "./dm-events.js";
 import { applyLoadout, computeStats, equip, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
 import { MAX_STAT, STATS, TOTAL_FLASKS, buyLevel, canEquip, level, levelCost } from "./progress.js";
@@ -24,11 +25,11 @@ const pageIds = () => (view.atFire ? Object.keys(PAGES) : ["equip"]);
 
 function levelRows() {
   const p = game.progress, h = game.hero, cost = levelCost(p);
-  const now = computeStats(h.classId, h.loadout, p.levels);
+  const now = computeStats(h.classId, h.loadout, p.levels, p.dm.reforged);
   const show = { vit: "maxHp", end: "maxStamina", str: "atk", foc: "maxMp" };
   return Object.keys(STATS).map((k) => {
     const full = p.levels[k] >= MAX_STAT;
-    const next = computeStats(h.classId, h.loadout, { ...p.levels, [k]: p.levels[k] + 1 });
+    const next = computeStats(h.classId, h.loadout, { ...p.levels, [k]: p.levels[k] + 1 }, p.dm.reforged);
     return {
       cls: full || p.souls < cost ? "off" : "",
       html: `<b>${STATS[k].name} ${p.levels[k]}</b><i>${full ? "已满级" : `${now[show[k]]} → ${next[show[k]]}`}</i><span>${STATS[k].desc}</span>`,
@@ -65,9 +66,12 @@ function equipRows() {
     };
     const cls = h.loadout[slot] === id ? "worn" : "";
     if (!item) return { cls, act, html: "<b>不装备</b>" };
+    const thief = holderOf(game.progress, id);
+    if (thief) return { cls: "off", act: () => "打败盗贼才能拿回来", html: `<b>${item.name}</b><i>被夺走了</i><span>在${roomName(thief.room)}找到盗贼，可以夺回并强化</span>` };
+    const plus = "＋".repeat(game.progress.dm.reforged[id] || 0);
     const r = RARITY[item.rarity], sk = SKILLS[item.skill];
     const atk = item.atk ? ` · 攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : "";
-    return { cls, act, html: `<b style="color:${r.color}">${item.name}</b><i>${r.name}${atk}</i>
+    return { cls, act, html: `<b style="color:${r.color}">${item.name}${plus}</b><i>${r.name}${atk}</i>
       ${sk ? `<span class="skill"><kbd>${EQUIP_SLOTS[slot].key}</kbd> ${sk.name}：${sk.desc}</span>` : ""}
       ${item.desc ? `<span>${item.desc}</span>` : ""}` };
   });
@@ -75,7 +79,7 @@ function equipRows() {
 // Differences the highlighted item would make are shown as "now → then"
 function equipFooter() {
   const h = game.hero;
-  const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels);
+  const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels, game.progress.dm.reforged);
   const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
   const skill = (slot) => `${SKILLS[h.slots[slot]].name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
   return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　I ${skill("relic")}`;

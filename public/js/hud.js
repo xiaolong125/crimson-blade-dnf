@@ -3,6 +3,8 @@ import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
+import { BOONS, CURSES, WAGERS, findItem } from "./dm-events.js";
+import { dm } from "./dungeon-master.js";
 import { skillCooldown, skillCost } from "./equipment.js";
 import { level } from "./progress.js";
 import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./save.js";
@@ -32,6 +34,21 @@ export function renderHUD() {
   ctx.fillStyle = "#b8aecf";
   ctx.font = "8px monospace";
   ctx.fillText(`魂 ${game.progress.souls}`, 10, 25);
+
+  // The dungeon master's active rules, under the room box
+  const { twist, wager, wound } = game.progress.dm;
+  const rules = [
+    twist && ["#ff8590", `咒 ${CURSES[twist.curse]} · 剩 ${twist.rooms} 场`],
+    twist?.boon && ["#9fe08a", `赐 ${BOONS[twist.boon]}`],
+    wager && ["#ffd347", `赌 ${WAGERS[wager.id]} · 输则${{ souls: `丢 ${wager.lose.amount} 魂`, item: `丢${findItem(wager.lose.item)?.name}`, half_hp: "半血", hunter: "被追杀" }[wager.lose.type]}`],
+    wound && ["#ff8590", "债 半血开场，打赢一场才解除"],
+    dm.asking && game.roomCleared && ["#c98a94", "地下城主正在盯着你…"],
+  ].filter(Boolean);
+  ctx.font = "8px monospace";
+  rules.forEach(([color, line], i) => {
+    ctx.fillStyle = "rgba(12, 10, 18, 0.72)"; ctx.fillRect(6, 31 + i * 12, 150, 11);
+    ctx.fillStyle = color; ctx.fillText(line, 10, 39 + i * 12);
+  });
 
   // Top-right minimap
   const mx = W - 6 - ROOMS.length * 20, my = 8;

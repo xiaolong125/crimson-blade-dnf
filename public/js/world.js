@@ -4,6 +4,8 @@ import { onEnemyKilled } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
+import { bossBonus } from "./dm-events.js";
+import { growFoes, onRoomEntered, spawnFoes, summonDm, updateDm } from "./dungeon-master.js";
 import { updateEnemies } from "./enemies.js";
 import { applyLoadout } from "./equipment.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, updateFx } from "./fx.js";
@@ -139,6 +141,7 @@ export function loadRoom(idx) {
   game.bannerSub = r.sub;
   game.bannerTimer = 2.4;
   if (r.boss) sfx.bossRoar();
+  onRoomEntered();
   spawnWave(0);
 }
 
@@ -149,8 +152,14 @@ export function spawnWave(wIdx) {
   for (const s of wave) {
     const e = spawnEnemy(s);
     game.enemies.push(e);
+    if (e.type === "boss") {
+      const mul = 1 + bossBonus(game.progress.dm);
+      e.hp = e.maxHp = Math.round(e.maxHp * mul);
+      e.atk = Math.round(e.atk * (1 + (mul - 1) / 2));
+    }
     burstParticles(e.x, e.z, 18, 12, e.type === "boss" ? "#ff4757" : "#a074ff", 70);
   }
+  if (wave.length && wIdx === r.waves.length - 1) spawnFoes();
 }
 
 // Puts the hero beside a bonfire with everything restored
@@ -207,7 +216,7 @@ export function startRun() {
 
 // Any "press to continue" screen. The short delay keeps button-mashing from skipping it.
 export function continueFromOverlay() {
-  if (game.mode === "title") startRun();
+  if (game.mode === "title") { startRun(); summonDm("arrive"); }
   else if ((game.mode === "victory" || game.mode === "gameover") && game.time - game.overlayAt > 0.8) startRun();
 }
 
@@ -221,6 +230,7 @@ export function restAtBonfire() {
   p.bonfire = room.key;
   if (!p.visited.includes(room.key)) p.visited.push(room.key);
   refill(game.hero);
+  growFoes();
   sfx.potion();
   burstParticles(room.bonfire.x, room.bonfire.z, 20, 24, "#ffb35c", 90, -90);
   writeSave();
@@ -349,6 +359,7 @@ function updateWorldEffects(dt) {
         game.progress.clears += 1;
         game.progress.bonfire = FIRST_BONFIRE;
         writeSave();
+        summonDm("victory");
       }
       game.pickups.splice(i, 1);
     }
@@ -410,4 +421,5 @@ export function tick(dt) {
   updateProjectiles(sdt);
   updateWorldEffects(sdt);
   updateFx(sdt);
+  updateDm();
 }

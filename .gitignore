@@ -2,3 +2,4 @@ node_modules/
 .cloudflare/
 .DS_Store
 .env*
+!.env.example
