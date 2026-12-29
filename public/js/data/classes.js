@@ -41,8 +41,13 @@ export const CLASSES = {
     airWalk: 138, airRun: 186,
     combo: ["str_atk1", "str_atk2", "str_atk3", "str_atk4"],
     air: {
-      maxSwings: 3, dur: 0.17, slashes: ["thunderAtk", "thunderKick", "thunderAtk"],
+      maxSwings: 3, dur: 0.17, slashes: ["jab", "thunderKick", "dropKick"], sprites: ["atk1", "windup", "dash"],
       hit: { from: 0.03, to: 0.15, reach: 52, zTol: 26, mult: 1.0, kbX: 65, juggleLift: 175, hitStop: 0.045, mpGain: 4 },
+    },
+    // Looks only: lightning colours, a fighter's footwork, and thunder in place of blades
+    look: {
+      spark: "#5cc8ff", charge: ["#fff0a0", "#5cc8ff"], shock: ["#ffffff", "#4aa3ff", "#4aa3ff", "#fff0a0"],
+      ghost: "coldTint", footwork: true, skyBolts: true, slashes: { whirl: "thunderWhirl", atk2: "thunderKick" },
     },
     slots: { launcher: "str_upper", awaken: "str_awaken" },
     loadout: { weapon: "brass_gauntlets", relic: "whirl_axe", armor: null, ring: null },

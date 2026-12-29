@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sfx } from "../public/js/audio.js";
-import { BGM_TRACKS, bgm } from "../public/js/bgm.js";
 import { CLASSES } from "../public/js/data/classes.js";
 import { equip } from "../public/js/equipment.js";
 import { canEquip } from "../public/js/progress.js";
 import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/save.js";
-import { down, dummy, fresh, game, render, step, tap, world } from "./harness.mjs";
+import { down, dummy, env, fresh, game, render, step, tap, world } from "./harness.mjs";
+import { SLASH_KINDS } from "../public/js/assets.js";
+import { ACTIONS } from "../public/js/data/skills.js";
+import { heroPose } from "../public/js/render.js";
+import { isStrike } from "../public/js/strikes.js";
+import { sfx } from "../public/js/audio.js";
+import { BGM_TRACKS, bgm } from "../public/js/bgm.js";
 
 const dealt = (e) => 9999 - e.hp;
 
@@ -157,4 +161,30 @@ test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切�
   assert.equal(bgm.muted, !before);
   down("KeyN");
   assert.equal(bgm.muted, before);
+});
+
+test("所有攻击和技能用到的特效都存在，共用技能会换成职业自己的颜色", () => {
+  const known = (kind) => isStrike(kind) || kind in SLASH_KINDS;
+  for (const [id, a] of Object.entries(ACTIONS)) {
+    const fx = [...(a.start || []), ...(a.events || []).flatMap((e) => e.fx), ...(a.land?.fx || [])];
+    for (const [name, kind] of fx) if (name === "slash") assert.ok(known(kind), `${id}: ${kind}`);
+  }
+  for (const c of Object.values(CLASSES)) for (const kind of [...c.air.slashes, ...Object.values(c.look?.slashes || {})]) assert.ok(known(kind), kind);
+  for (const [classId, kind] of [["striker", "thunderWhirl"], ["swordsman", "whirl"]]) {
+    fresh({ classId }); game.slashes = []; tap("KeyI"); step(8); assert.equal(game.slashes[0].kind, kind);
+  }
+});
+
+test("拳皇的动作和特效只管画面：每一帧都能画，且不消耗随机数（会改变暴击）", () => {
+  const moves = [["KeyJ"], ["KeyK"], ["KeyI"], ["KeyO"], ["KeyL"], ["KeyU", "brass_gauntlets"], ["KeyU", "cyclone_greaves"], ["KeyU", "thunder_gloves"]];
+  for (const facing of [1, -1]) for (const [key, weapon] of moves) {
+    const h = fresh({ classId: "striker" }); h.facing = facing;
+    if (weapon) equip(h, "weapon", weapon);
+    tap(key);
+    step(80, () => { const before = env.randCount; render(); assert.equal(env.randCount, before, key); });
+  }
+  const h = fresh({ classId: "striker" });
+  down("KeyD"); step(6); assert.ok(heroPose(h).lift >= 0 && heroPose(h).rot === 0);
+  down("ShiftLeft"); step(3); assert.ok(heroPose(h).rot > 0, "冲刺前倾");
+  tap("Space"); step(15); assert.ok(heroPose(h).rot > 1, "冲刺跳前空翻"); step(17); assert.equal(h.state, "jump"); assert.equal(Math.cos(heroPose(h).rot), 1, "落地前转完");
 });

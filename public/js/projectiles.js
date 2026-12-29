@@ -4,11 +4,12 @@ import { ROOMS } from "./data/rooms.js";
 import { burstParticles } from "./fx.js";
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
+import { renderOrb } from "./strikes.js";
 
-// kind -> flight & look. Wave kinds use baked slash frames; bullet kinds render crisp pixel tracers.
+// kind -> flight & look. Wave kinds use baked slash frames, `orb` is a thunder ball; bullet kinds render crisp pixel tracers.
 const KINDS = {
   fireWave:     { speed: 330, range: 300, rx: 16, rz: 26, up: 30, frames: "wave", trail: "#ff8c2e" },
-  thunderWave:  { speed: 350, range: 290, rx: 16, rz: 26, up: 30, frames: "thunderWave", trail: "#5cc8ff" },
+  thunderWave:  { speed: 350, range: 290, rx: 16, rz: 26, up: 30, orb: true, trail: "#5cc8ff" },
   bullet:       { speed: 460, range: 320, rx: 14, rz: 28, up: 34, len: 14, thick: 3, col: "#ffd347", core: "#ffffff", trail: "#ffd347", singleHit: true },
   pierceBullet: { speed: 530, range: 380, rx: 18, rz: 30, up: 31, len: 26, thick: 5, col: "#ff477e", core: "#fff7c2", trail: "#ff5e8a" },
   fireBullet:   { speed: 490, range: 350, rx: 16, rz: 28, up: 32, len: 22, thick: 4, col: "#ff8c2e", core: "#fff8c4", trail: "#ff6b35" },
@@ -31,9 +32,9 @@ export function updateProjectiles(dt) {
     const prevHits = p.hitIds.size;
     applyZoneHit(p.x, p.z, k.rx, k.rz, p.opts, p.dir, p.hitIds);
     const hitStopped = k.singleHit && p.hitIds.size > prevHits;
-    if (Math.random() < (k.frames ? 0.7 : 0.35)) burstParticles(p.x - p.dir * 10, p.z, k.up - 10, 1, k.trail, 40, -50);
+    if (Math.random() < (k.frames || k.orb ? 0.7 : 0.35)) burstParticles(p.x - p.dir * 10, p.z, k.up - 10, 1, k.trail, 40, -50);
     if (hitStopped || p.left <= 0 || p.x < 10 || p.x > room.width - 10) {
-      burstParticles(p.x, p.z, k.up - 4, k.frames ? 8 : 5, k.trail, 90, 60);
+      burstParticles(p.x, p.z, k.up - 4, k.frames || k.orb ? 8 : 5, k.trail, 90, 60);
       game.projectiles.splice(i, 1);
     }
   }
@@ -41,6 +42,7 @@ export function updateProjectiles(dt) {
 
 export function renderProjectile(p) {
   const k = KINDS[p.kind];
+  if (k.orb) return renderOrb(p, Math.round(p.x - game.camX), Math.round(p.z - k.up));
   if (!k.frames) {
     const sx = Math.round(p.x - game.camX), sy = Math.round(p.z - k.up);
     ctx.save();

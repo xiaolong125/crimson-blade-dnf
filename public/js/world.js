@@ -280,9 +280,10 @@ function updateWorldEffects(dt) {
           game.score += dmg * 3;
           registerCombo(1);
           if (e.type !== "boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
-          addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, "#ff66ff", 1.3);
-          burstParticles(e.x, e.z, e.h + 28, 8, "#ff66ff", 135);
-          spawnImpact(e.x, e.z, e.h + 30, h.facing, "#ff66ff", true);
+          const spark = CLASSES[h.classId].look?.spark || "#ff66ff";
+          addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, spark, 1.3);
+          burstParticles(e.x, e.z, e.h + 28, 8, spark, 135);
+          spawnImpact(e.x, e.z, e.h + 30, h.facing, spark, true);
           game.hitStop = Math.max(game.hitStop, 0.045);
           if (e.hp <= 0) onEnemyKilled(e);
         }

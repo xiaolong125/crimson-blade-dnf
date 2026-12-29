@@ -76,7 +76,7 @@ export function strikeEnemy(e, opts, dir) {
   if (counter) addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
   else if (backAttack) addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
 
-  const fxColor = crit ? "#ffd347" : "#ff5263";
+  const fxColor = crit ? "#ffd347" : CLASSES[hero.classId].look?.spark || "#ff5263";
   burstParticles(e.x - dir * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
   spawnImpact(e.x - dir * 6, e.z, e.h + 28, dir, fxColor, !!opts.heavy || crit);
 

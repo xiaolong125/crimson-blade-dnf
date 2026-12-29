@@ -32,8 +32,9 @@ export function burstParticles(x, z, h, count, color, speed = 95, gravity = 320)
   }
 }
 
-export function spawnSlash(owner, kind) {
-  game.slashes.push({ owner, facing: owner.facing, kind, life: 0.18, maxLife: 0.18 });
+export function spawnSlash(owner, kind, life = 0.18) {
+  const own = CLASSES[owner.classId]?.look?.slashes?.[kind] || kind; // shared skills in the class colours
+  game.slashes.push({ owner, facing: owner.facing, kind: own, x: owner.x, z: owner.z, h: owner.h, life, maxLife: life });
 }
 
 // Directional streaks + star flash at the contact point
@@ -53,7 +54,8 @@ export function spawnImpact(x, z, h, dir, color, big) {
   }
 }
 
-export function spawnShock(x, z, radius) {
+// pal: crack while hot, crack, outer ring and shards, inner ring
+export function spawnShock(x, z, radius, pal = ["#ffb35c", "#ff5a34", "#ff3c4d", "#ffd98a"]) {
   const cracks = [];
   for (let i = 0; i < 8; i++) {
     let a = (i / 8) * Math.PI * 2 + Math.random() * 0.5, px = 0, py = 0;
@@ -67,7 +69,7 @@ export function spawnShock(x, z, radius) {
     cracks.push(pts);
   }
   // Integer origin: keeps the decal locked to the floor pixels while the camera pans
-  game.shocks.push({ x: Math.round(x), z: Math.round(z), radius, cracks, age: 0, dur: 1.1 });
+  game.shocks.push({ x: Math.round(x), z: Math.round(z), radius, pal, cracks, age: 0, dur: 1.1 });
   burstParticles(x, z, 4, Math.round(radius / 7), "#8c829e", 130, 420);
 }
 

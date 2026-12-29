@@ -7,6 +7,7 @@ import { renderHUD, renderOverlay } from "./hud.js";
 import { ctx } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
 import { game } from "./state.js";
+import { isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
 const hurtVignette = document.createElement("canvas");
 
@@ -25,7 +26,7 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   if (!sp) return;
   const sx = Math.round(wx - game.camX + (opts.jitterX || 0));
   const sy = Math.round(wz - wh);
-  const src = opts.flash ? sp.flash : opts.red ? sp.redTint : opts.gold ? sp.gold : sp.img;
+  const src = opts.flash ? sp.flash : opts.ghost ? sp[opts.ghost] : opts.gold ? sp.gold : sp.img;
   const pad = opts.gold ? 1 : 0;
 
   ctx.save();
@@ -46,18 +47,37 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   ctx.restore();
 }
 
-// Forward roll: one full turn over the dodge. Backsteps stay upright.
-export function heroRotation(h) {
-  if (h.state !== "dodge" || !h.dodge.rolling) return 0;
-  return Math.min(1, h.stateTime / CLASSES[h.classId].dodge.dur) * Math.PI * 2;
+// How the body is held on top of its sprite: { rot, lift, squash, cold }. Looks only, hitboxes never read it.
+export function heroPose(h) {
+  const { look, dodge, airRun } = CLASSES[h.classId], pose = { rot: 0, lift: 0, squash: 0, cold: 0 };
+  if (h.state === "dodge") {
+    if (look?.footwork) {
+      // Thunder step: slides low and long, and turns to lightning exactly while it cannot be hit
+      pose.rot = h.dodge.rolling ? 0.2 : -0.2;
+      pose.squash = 0.16 * (1 - h.stateTime / dodge.dur);
+      pose.cold = h.stateTime >= dodge.iFrom && h.stateTime <= dodge.iTo ? 0.6 : 0;
+    } else if (h.dodge.rolling) {
+      // Forward roll: one full turn over the dodge. Backsteps stay upright.
+      pose.rot = Math.min(1, h.stateTime / dodge.dur) * Math.PI * 2;
+      pose.lift = -Math.sin(pose.rot / 2) * 14; // the tucked body turns lower than standing height
+    }
+  } else if (look?.footwork) {
+    if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
+    else if (h.state === "run" && h.sprinting) pose.rot = 0.17;
+    else if (h.state === "run") pose.lift = Math.abs(Math.sin(h.animTimer * 9 * Math.PI / 2)) * 4;
+    // A sprinting jump goes into a front flip, finished well before landing
+    else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
+  }
+  return pose;
 }
 
 export function getHeroSprite() {
   const h = game.hero;
-  const set = IMG[CLASSES[h.classId].sprites];
+  const { sprites, look, air } = CLASSES[h.classId], set = IMG[sprites];
   if (h.state === "hurt") return set.hurt;
+  if (h.state === "dodge" && look?.footwork && h.dodge.rolling) return set.run0;
   if (h.state === "jump" || h.state === "dodge") return set.jump;
-  if (h.state === "air_atk") return set.atk2;
+  if (h.state === "air_atk") return set[air.sprites?.[h.airSwings - 1] || "atk2"];
   const act = ACTIONS[h.state];
   if (act) {
     const s = act.sprite;
@@ -67,6 +87,8 @@ export function getHeroSprite() {
     return set[h.stateTime < s.until ? s.first : s.then];
   }
   if (h.state === "run") {
+    // Walks with the guard up, hopping from foot to foot; only a sprint opens into full strides
+    if (look?.footwork && !h.sprinting) return set[["idle0", "run1", "idle0", "run3"][Math.floor(h.animTimer * 9) % 4]];
     const fps = h.sprinting ? 14 : 10;
     const idx = Math.floor(h.animTimer * fps) % 4;
     return set["run" + idx];
@@ -144,6 +166,7 @@ function renderShadow(wx, wz, rx, ry, hAir = 0) {
 }
 
 function renderSlash(sl) {
+  if (isStrike(sl.kind)) return renderStrike(sl);
   const k = SLASH_KINDS[sl.kind], o = sl.owner;
   const t = 1 - sl.life / sl.maxLife;
   const frame = SLASH_FRAMES[sl.kind][Math.min(SLASH_FRAME_COUNT - 1, Math.floor(t * SLASH_FRAME_COUNT))];
@@ -173,14 +196,14 @@ function renderShockGround(s) {
   ctx.globalAlpha = Math.min(1, fade * 1.6);
   ctx.strokeStyle = "#12080e"; ctx.lineWidth = 3; path();
   ctx.globalAlpha = Math.max(0, 1 - s.age / 0.6);
-  ctx.strokeStyle = s.age < 0.12 ? "#ffb35c" : "#ff5a34"; ctx.lineWidth = 1.5; path();
+  ctx.strokeStyle = s.age < 0.12 ? s.pal[0] : s.pal[1]; ctx.lineWidth = 1.5; path();
   const t = s.age / 0.32;
   if (t < 1) {
     const rad = s.radius * (0.3 + 0.8 * (1 - (1 - t) * (1 - t)));
     ctx.globalAlpha = 1 - t;
-    ctx.strokeStyle = "#ff3c4d"; ctx.lineWidth = 1 + 5 * (1 - t);
+    ctx.strokeStyle = s.pal[2]; ctx.lineWidth = 1 + 5 * (1 - t);
     ctx.beginPath(); ctx.ellipse(0, 0, rad, rad * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "#ffd98a"; ctx.lineWidth = 1 + 2 * (1 - t);
+    ctx.strokeStyle = s.pal[3]; ctx.lineWidth = 1 + 2 * (1 - t);
     ctx.beginPath(); ctx.ellipse(0, 0, rad * 0.82, rad * 0.29, 0, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
@@ -199,8 +222,8 @@ function renderShockSpikes(s) {
     for (let y = 0; y < sh; y += 2) {
       const w = Math.max(1, Math.round(7 * (1 - y / sh)));
       const x = bx + Math.round(y * lean) - (w >> 1);
-      ctx.fillStyle = "#ff3c4d"; ctx.fillRect(x, s.z - y - 2, w, 2);
-      if (w > 3) { ctx.fillStyle = "#ffd98a"; ctx.fillRect(x + 2, s.z - y - 2, w - 4, 2); }
+      ctx.fillStyle = s.pal[2]; ctx.fillRect(x, s.z - y - 2, w, 2);
+      if (w > 3) { ctx.fillStyle = s.pal[3]; ctx.fillRect(x + 2, s.z - y - 2, w - 4, 2); }
     }
   }
 }
@@ -303,6 +326,7 @@ function renderPillars() {
   for (const p of game.pillars) {
     const sx = Math.round(p.x - game.camX);
     const sy = Math.round(p.z);
+    if (CLASSES[game.hero?.classId]?.look?.skyBolts) { renderSkyBolt(p, sx, sy); continue; }
     ctx.save();
     if (p.delay > 0) {
       ctx.globalAlpha = 0.5;
@@ -360,8 +384,9 @@ export function render() {
 
   for (const s of game.shocks) renderShockGround(s);
   renderBossTelegraphs();
+  const ghost = CLASSES[game.hero?.classId]?.look?.ghost || "redTint";
   for (const g of game.ghosts) {
-    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { red: true, rot: g.rot, alpha: 0.5 * g.life / g.maxLife });
+    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { ghost, rot: g.rot, alpha: 0.5 * g.life / g.maxLife });
   }
 
   // Build Y-sorted (2.5D Z-depth sorted) render list
@@ -502,14 +527,15 @@ export function render() {
         const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
         const spin = ACTIONS[h.state]?.spin;
         const facing = spin && Math.floor(h.stateTime / spin) % 2 ? -h.facing : h.facing;
-        const rot = heroRotation(h);
-        const tuck = rot ? Math.sin(rot / 2) * 14 : 0; // the tucked body turns lower than standing height
-        drawSprite(getHeroSprite(), h.x, h.z, h.h - tuck, facing, {
-          rot,
+        const pose = heroPose(h);
+        if (CLASSES[h.classId].look?.footwork && h.sprinting && h.state === "run") renderSprintArcs(h);
+        drawSprite(getHeroSprite(), h.x, h.z, h.h + pose.lift, facing, {
+          rot: pose.rot,
+          cold: pose.cold,
           flash: h.flash > 0,
           gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
-          squash: h.landT > 0 ? h.landT * 1.4 : swingPop,
+          squash: h.landT > 0 ? h.landT * 1.4 : pose.squash || swingPop,
         });
       },
     });

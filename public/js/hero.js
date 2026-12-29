@@ -11,7 +11,7 @@ import { skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { openMenu } from "./menu.js";
-import { getHeroSprite, heroRotation } from "./render.js";
+import { getHeroSprite, heroPose } from "./render.js";
 import { writeSave } from "./save.js";
 import { spawnProjectile } from "./projectiles.js";
 import { game } from "./state.js";
@@ -19,8 +19,8 @@ import { loadRoom, nearBonfire, restAtBonfire } from "./world.js";
 
 const EFFECTS = {
   sfx: (h, name, ...args) => sfx[name](...args),
-  slash: (h, kind) => spawnSlash(h, kind),
-  shock: (h, dx, radius) => spawnShock(h.x + h.facing * dx, h.z, radius),
+  slash: (h, kind, life) => spawnSlash(h, kind, life),
+  shock: (h, dx, radius) => spawnShock(h.x + h.facing * dx, h.z, radius, CLASSES[h.classId].look?.shock),
   burst: (h, dx, up, ...args) => burstParticles(h.x + h.facing * dx, h.z, up, ...args),
   popup: (h, up, ...args) => addPopup(h.x, h.z - up, ...args),
   shake: (h, amount) => addShake(amount),
@@ -115,6 +115,7 @@ function tryDodge(ix, iz) {
   h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
   sfx.jump();
   burstParticles(h.x, h.z, 2, 5, "#8c829e", 55, 180);
+  if (CLASSES[h.classId].look?.footwork) spawnSlash(h, "step", d.dur);
   return true;
 }
 
@@ -180,14 +181,15 @@ function blinkBehind(h, range) {
   burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
 }
 
-// Blood motes converging on the blade
+// Motes converging on the blade or the fists
 function chargeFx(h) {
+  const [hot, cool] = CLASSES[h.classId].look?.charge || ["#ffd0e0", "#ff3c6c"];
   for (let i = 0; i < 3; i++) {
     const a = Math.random() * Math.PI * 2, d = 46 + Math.random() * 30;
     game.particles.push({
       x: h.x + Math.cos(a) * d, z: h.z, h: Math.max(2, 40 + Math.sin(a) * d), streak: true,
       vx: -Math.cos(a) * d / 0.18, vz: 0, vh: Math.sin(a) * d / 0.18,
-      size: 2, color: i === 0 ? "#ffd0e0" : "#ff3c6c", gravity: 0, life: 0.18, maxLife: 0.18,
+      size: 2, color: i === 0 ? hot : cool, gravity: 0, life: 0.18, maxLife: 0.18,
     });
   }
 }
@@ -335,7 +337,7 @@ export function updateHero(dt) {
       if (ix !== 0 || iz !== 0) {
         h.state = "run";
         if (h.sprinting && Math.random() < 0.25) {
-          burstParticles(h.x - h.facing * 12, h.z, 2, 1, "#7b708e", 28, 60);
+          burstParticles(h.x - h.facing * 12, h.z, 2, 1, cls.look?.spark || "#7b708e", 28, 60);
         }
       } else {
         h.state = "idle";
@@ -383,12 +385,12 @@ export function updateHero(dt) {
 
   updateStamina(h, h.sprinting && h.state === "run", dt);
 
-  // Crimson afterimage trail
+  // Afterimage trail
   const trailing = ACTIONS[h.state]?.ghosts || h.state === "dodge" || (h.sprinting && h.state === "run");
   h.ghostTimer -= dt;
   if (trailing && h.ghostTimer <= 0) {
     h.ghostTimer = h.state === "run" ? 0.07 : 0.035;
-    game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, rot: heroRotation(h), life: 0.2, maxLife: 0.2 });
+    game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, rot: heroPose(h).rot, life: 0.2, maxLife: 0.2 });
   }
 
   // Integrate hero physics

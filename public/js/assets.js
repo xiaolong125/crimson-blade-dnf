@@ -54,9 +54,8 @@ export const SLASH_KINDS = {
   dash:        { r: 62, w: 32, sq: 0.36, a0: -2.6, a1: 1.1,  ox: 4,  oy: 26, pal: PAL_CRIMSON },
   whirl:       { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1,  ox: 0,  oy: 24, pal: PAL_CRIMSON, ring: true },
   wave:        { r: 40, w: 18, sq: 1.00, a0: -1.4, a1: 1.4,  ox: 0,  oy: 0,  pal: PAL_FLAME },
-  thunderAtk:  { r: 50, w: 22, sq: 0.55, a0: -2.1, a1: 1.2,  ox: 8,  oy: 30, pal: PAL_THUNDER },
+  thunderWhirl: { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1, ox: 0,  oy: 24, pal: PAL_THUNDER, ring: true },
   thunderKick: { r: 56, w: 24, sq: 0.72, a0: 1.2,  a1: -2.1, ox: 6,  oy: 32, pal: PAL_THUNDER },
-  thunderWave: { r: 42, w: 20, sq: 1.00, a0: -1.4, a1: 1.4,  ox: 0,  oy: 0,  pal: PAL_THUNDER },
   rangerKick:  { r: 52, w: 20, sq: 0.78, a0: 1.1,  a1: -2.0, ox: 6,  oy: 30, pal: PAL_VIOLET },
   enemy:       { r: 34, w: 9,  sq: 0.70, a0: -2.0, a1: 1.0,  ox: 6,  oy: 22, pal: PAL_ENEMY },
 };
