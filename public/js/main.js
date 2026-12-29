@@ -9,6 +9,7 @@ import { drawLoadingFade, failLoading, finishLoading, setProgress } from "./load
 import { closeMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
+import { syncScreen } from "./screen.js";
 import { game } from "./state.js";
 import { createHero, loadRoom, nearBonfire, openCharacterSelect, startRun, tick } from "./world.js";
 
@@ -79,6 +80,7 @@ function syncLandscapeRotation() {
     canvasEl.style.width = "";
     canvasEl.style.height = "";
   }
+  syncScreen();
   resetJoy();
 }
 
@@ -122,6 +124,7 @@ async function exitLandscapeFullscreen() {
   document.body.classList.remove("rotated-landscape");
   const canvasEl = document.getElementById("game");
   if (canvasEl) { canvasEl.style.width = ""; canvasEl.style.height = ""; }
+  syncScreen();
   try { window.screen?.orientation?.unlock?.(); } catch {}
   if (document.fullscreenElement || document.webkitFullscreenElement) {
     try { await (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); } catch {}

@@ -2,7 +2,7 @@
 // script and may only import the few small modules it draws with (tests/loading.test.mjs checks this).
 import { H, W } from "./config.js";
 import { WEATHER, oval, renderBonfire } from "./scenery.js";
-import { ctx } from "./screen.js";
+import { beginFrame, ctx, uiFont } from "./screen.js";
 
 const TIPS = [
   "看准时机闪避，下一击必定暴击",
@@ -14,7 +14,7 @@ const TIPS = [
 const BAR = { x: 150, y: 214, w: 180, h: 9 };
 const FLOOR = 172;
 const DARK = "#0b0910";
-const STATUS_FONT = "bold 9px monospace";
+const STATUS_FONT = uiFont(8.5, true);
 const FADE_MS = 380;
 const firstTip = Date.now() % TIPS.length;
 
@@ -44,7 +44,7 @@ function backdrop() {
 
 function label(text, y, font, color) {
   ctx.font = font;
-  ctx.fillStyle = "#180a10"; ctx.fillText(text, W / 2 + 1, y + 1);
+  ctx.fillStyle = "#180a10"; ctx.fillText(text, W / 2 + 0.7, y + 0.7);
   ctx.fillStyle = color; ctx.fillText(text, W / 2, y);
 }
 
@@ -52,7 +52,7 @@ function label(text, y, font, color) {
 function progressBar(t) {
   const { x, y, w, h } = BAR, [fill, shine] = state === "failed" ? ["#5a4d75", "#7a6d95"] : ["#e03c48", "#ff8590"];
   ctx.fillStyle = "rgba(12, 10, 18, 0.85)"; ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = "#4c3e68"; ctx.lineWidth = 1; ctx.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+  ctx.strokeStyle = "#4c3e68"; ctx.lineWidth = 0.6; ctx.strokeRect(x - 0.3, y - 0.3, w + 0.6, h + 0.6);
   let from = 0, len = w * shown;
   if (!total) { // still fetching code: nothing to count yet, so a spark runs along instead of a made-up number
     const head = ((t * 0.7) % 1) * (w + 50);
@@ -69,6 +69,7 @@ function statusText() {
 }
 
 export function drawLoading(ts) {
+  beginFrame();
   const t = ts / 1000;
   ctx.save();
   backdrop();
@@ -76,11 +77,11 @@ export function drawLoading(ts) {
   renderBonfire(W / 2, 184, 0, t);
   progressBar(t);
   ctx.textAlign = "center";
-  label("暗影地下城", 78, "bold 24px monospace", "#ffd347");
+  label("暗影地下城", 78, uiFont(22, true), "#ffd347");
   if (state === "failed") label("加载失败，请检查网络后刷新页面", BAR.y + 22, STATUS_FONT, "#ff8590");
   else {
     label(statusText(), BAR.y + 22, STATUS_FONT, "#f0eaf8");
-    label(`✦ ${TIPS[(firstTip + Math.floor(t / 3.5)) % TIPS.length]}`, BAR.y + 40, "8px monospace", "#b8aecf");
+    label(`✦ ${TIPS[(firstTip + Math.floor(t / 3.5)) % TIPS.length]}`, BAR.y + 40, uiFont(7.8), "#b8aecf");
   }
   ctx.restore();
 }
@@ -89,6 +90,7 @@ export function drawLoading(ts) {
 export function drawLoadingFade(ts) {
   const left = 1 - (ts - endedAt) / FADE_MS;
   if (left <= 0) return;
+  beginFrame();
   ctx.save();
   ctx.globalAlpha = Math.min(1, left); ctx.fillStyle = DARK; ctx.fillRect(0, 0, W, H);
   ctx.restore();
