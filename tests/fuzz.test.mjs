@@ -33,13 +33,13 @@ test("随机输入 5 分钟、随机换装：不报错、无非法数值、列�
       equip(game.hero, slot, ids[Math.floor(rnd() * ids.length)]);
       game.hero.mp = game.hero.maxMp;
     }
-    // Kept alive for most of each room, then fragile so the run also goes through deaths
-    game.hero.hp = i % 2400 < 1800 ? Math.max(game.hero.hp, 70) : Math.min(game.hero.hp, 20);
+    // Kept alive for the opening of each room, then fragile while enemies are still active so deaths are exercised
+    game.hero.hp = i % 2400 < 900 ? Math.max(game.hero.hp, 70) : Math.min(game.hero.hp, 20);
     step(1);
     if (i % 3 === 0) render(); // the canvas stub throws on NaN/Infinity
     if (game.mode === "menu") { if (rnd() < 0.1) down("KeyB"); } else if (game.mode !== "play") { modes.add(game.mode); world.startRun(); }
     for (const k of ["x", "z", "h", "vx", "vh", "hp", "mp"]) assert.ok(Number.isFinite(game.hero[k]), `${k} @${i}`);
-    assert.ok(game.particles.length < 600 && game.slashes.length < 60 && game.projectiles.length < 20 && game.allies.length < 2, `leak @${i}`);
+    assert.ok(game.particles.length < 600 && game.slashes.length < 60 && game.projectiles.length < 20 && game.enemyProjectiles.length < 20 && game.allies.length < 2, `leak @${i}`);
     assert.ok(game.hero.stamina >= 0 && game.hero.stamina <= game.hero.maxStamina && Number.isInteger(game.progress.souls), `progress @${i}`);
   }
   assert.ok(modes.has("gameover"), "长跑应当包含死亡流程");

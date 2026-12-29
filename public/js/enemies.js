@@ -46,15 +46,43 @@ export function strikeFriends(e, inRange, amount, fromX, knockX, knockUp) {
   return hit;
 }
 
+export function spawnEnemyProjectile(spec) {
+  game.enemyProjectiles.push({ age: 0, ...spec });
+}
+
+function updateEnemyProjectiles(dt, room) {
+  for (let i = game.enemyProjectiles.length - 1; i >= 0; i--) {
+    const p = game.enemyProjectiles[i];
+    p.age += dt;
+    p.life -= dt;
+    p.x += p.vx * dt;
+    p.z += (p.vz || 0) * dt;
+    if (p.kind === "enemyMagma" && Math.random() < 0.65) {
+      burstParticles(p.x - p.dir * 8, p.z, 8, 1, "#ff7836", 55, 110);
+    }
+    const hit = strikeFriends(
+      p.owner,
+      (t) => Math.abs(t.x - p.x) <= p.rx && Math.abs(t.z - p.z) <= p.rz && t.h < p.maxH,
+      p.dmg, p.x - p.dir * 10, p.kbX || 95, p.kbUp || 0,
+    );
+    if (hit || p.life <= 0 || p.x < 14 || p.x > room.width - 14) {
+      burstParticles(p.x, p.z, p.h || 18, 8, p.kind === "enemyMagma" ? "#ff7836" : "#c8d0e0", 85, 120);
+      game.enemyProjectiles.splice(i, 1);
+    }
+  }
+}
+
 export function updateEnemies(dt) {
   const h = game.hero;
   const r = ROOMS[game.roomIdx];
+
+  updateEnemyProjectiles(dt, r);
 
   for (let i = game.enemies.length - 1; i >= 0; i--) {
     const e = game.enemies[i];
     updateStatus(e, dt);
     // Slow stretches the enemy's own clock, so wind-ups get longer along with movement
-    const acting = e.state !== "hurt" && e.state !== "dead";
+    const acting = e.state !== "hurt" && e.state !== "dead" && e.state !== "staggered";
     const caught = acting && (e.status.freeze > 0 || e.status.root > 0);
     const held = caught && e.type !== "boss"; // the boss is only slowed by it
     const slowed = caught || (acting && e.status.slow > 0);
@@ -64,8 +92,14 @@ export function updateEnemies(dt) {
     if (e.shakeT > 0) e.shakeT = Math.max(0, e.shakeT - dt);
     if (e.aiCd > 0) e.aiCd = Math.max(0, e.aiCd - edt);
 
-    // Airborne / bounce physics
-    if (e.h > 0 || e.vh < 0) {
+    // Slow poise decay if player stops pressuring an unbroken Elite/Boss
+    if (e.maxStagger > 0 && e.staggeredT <= 0 && e.stagger > 0) {
+      if (e.staggerDelay > 0) e.staggerDelay = Math.max(0, e.staggerDelay - dt);
+      else e.stagger = Math.max(0, e.stagger - e.maxStagger * 0.08 * dt);
+    }
+
+    // Airborne / bounce physics (skip gravity override during Boss controlled leap arc)
+    if (e.state !== "leap_air" && (e.h > 0 || e.vh < 0)) {
       e.vh += 780 * dt;
       e.h -= e.vh * dt;
       if (e.h <= 0) {
@@ -85,6 +119,23 @@ export function updateEnemies(dt) {
       e.x += e.vx * dt;
       e.deadTimer -= dt;
       if (e.deadTimer <= 0) game.enemies.splice(i, 1);
+      continue;
+    }
+
+    if (e.state === "staggered") {
+      e.superArmor = false;
+      e.telegraph = null;
+      e.vx *= Math.pow(0.04, dt);
+      e.x = Math.max(26, Math.min(r.width - 26, e.x + e.vx * dt));
+      e.staggeredT -= dt;
+      if (e.staggeredT <= 0) {
+        e.staggeredT = 0;
+        e.stagger = 0;
+        e.state = "idle";
+        e.stateTime = 0;
+        e.aiCd = 0.45;
+      }
+      if (e.hp <= 0) e.state = "dead";
       continue;
     }
 
@@ -143,6 +194,7 @@ export function updateEnemies(dt) {
 function updateMobAI(e, dt, dx, dz, absX, absZ) {
   if (e.state === "idle" || e.state === "chase") {
     e.superArmor = false;
+    e.telegraph = null;
     const aligned = turnTowards(e, dx, dt, 0.22);
     if (aligned && absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0) {
       e.state = "windup";
@@ -150,6 +202,15 @@ function updateMobAI(e, dt, dx, dz, absX, absZ) {
       e.didHit = false;
       e.vx = 0; e.vz = 0;
       if (e.elite) e.superArmor = true;
+    } else if (e.elite && aligned && absX > 92 && absX <= 290 && absZ <= 36 && e.aiCd <= 0) {
+      // Elite anti-kite spinning thrown battle-axe (dodgeable with L or jumpable with Space)
+      e.state = "axe_windup";
+      e.stateTime = 0;
+      e.superArmor = true;
+      e.vx = 0; e.vz = 0;
+      e.telegraph = { kind: "lane", dur: 0.52, x0: e.x, dir: e.facing, z: e.z };
+      addPopup(e.x, e.z - 84, "回旋飞斧!", "#ff9b42", 0.95);
+      sfx.swing(0.75);
     } else {
       e.state = "chase";
       // Approach hero's flank neatly without stacking identically
@@ -159,6 +220,23 @@ function updateMobAI(e, dt, dx, dz, absX, absZ) {
       e.vz = (dz / len) * (e.speed * 0.65);
       e.x += e.vx * dt;
       e.z += e.vz * dt;
+    }
+  } else if (e.state === "axe_windup") {
+    if (e.stateTime >= 0.52) {
+      e.telegraph = null;
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = 2.0 + Math.random() * 0.5;
+      sfx.swing(1.25);
+      spawnEnemyProjectile({
+        kind: "enemyAxe", owner: e, dir: e.facing,
+        x: e.x + e.facing * 24, z: e.z, h: 28,
+        vx: e.facing * 245, vz: 0,
+        rx: 18, rz: 20, maxH: 46,
+        dmg: Math.round(e.atk * 0.82), kbX: 85, kbUp: 0,
+        life: 1.3, maxLife: 1.3,
+      });
     }
   } else if (e.state === "windup") {
     const wind = e.type === "goblin" ? 0.34 : 0.46;
@@ -214,14 +292,41 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
         e.telegraph = { kind: "smash", dur: e.enraged ? 0.50 : 0.62, x: e.x + e.facing * 44, z: e.z, rx: 56, rz: 26 };
         sfx.bossRoar();
         return;
-      } else if (absX > 110 && absZ <= 34) {
-        // Obsidian Bull Rush!
-        e.state = "rush_windup";
+      } else if (absX > 96) {
+        // Rotate 3 anti-kite long-range attacks so ranged classes must read & dodge!
+        const pat = e.attackPattern % 3;
+        e.attackPattern += 1;
+        if (pat === 0 && absZ <= 38) {
+          // Obsidian Bull Rush!
+          e.state = "rush_windup";
+          e.stateTime = 0;
+          e.superArmor = true;
+          e.didHit = false;
+          e.rushDir = e.facing;
+          e.telegraph = { kind: "lane", dur: e.enraged ? 0.44 : 0.54, x0: e.x, dir: e.rushDir, z: e.z };
+          sfx.bossRoar();
+          return;
+        }
+        if (pat === 1 && absZ <= 42) {
+          // Magma Ground Wave!
+          e.state = "magma_windup";
+          e.stateTime = 0;
+          e.superArmor = true;
+          e.rushDir = e.facing;
+          e.telegraph = { kind: "lane", dur: e.enraged ? 0.48 : 0.58, x0: e.x, dir: e.rushDir, z: e.z };
+          addPopup(e.x, e.z - 96, "熔岩地波!", "#ff7836", 1.15);
+          sfx.bossRoar();
+          return;
+        }
+        // Cataclysm Leap Smash onto locked target position!
+        const tx = Math.max(54, Math.min(room.width - 54, e.x + dx));
+        const tz = Math.max(FLOOR_TOP + 8, Math.min(FLOOR_BOT - 6, e.z + dz));
+        e.state = "leap_windup";
         e.stateTime = 0;
         e.superArmor = true;
-        e.didHit = false;
-        e.rushDir = e.facing;
-        e.telegraph = { kind: "lane", dur: e.enraged ? 0.44 : 0.54, x0: e.x, dir: e.rushDir, z: e.z };
+        e.leapTarget = { x0: e.x, z0: e.z, x1: tx, z1: tz };
+        e.telegraph = { kind: "smash", dur: e.enraged ? 0.78 : 0.90, x: tx, z: tz, rx: 66, rz: 28 };
+        addPopup(e.x, e.z - 96, "毁灭跳砸!", "#ff4757", 1.15);
         sfx.bossRoar();
         return;
       }
@@ -233,6 +338,61 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
     e.vz = (dz / len) * e.speed * 0.72 * speedMul;
     e.x += e.vx * dt;
     e.z += e.vz * dt;
+  }
+  else if (e.state === "magma_windup") {
+    const wind = e.enraged ? 0.48 : 0.58;
+    if (e.stateTime >= wind) {
+      e.state = "smash";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(7);
+      const sx = e.x + e.rushDir * 40;
+      spawnShock(sx, e.z, 54);
+      const waves = e.enraged ? [-16, 0, 16] : [0];
+      for (const dzOff of waves) {
+        spawnEnemyProjectile({
+          kind: "enemyMagma", owner: e, dir: e.rushDir,
+          x: sx, z: Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, e.z + dzOff)), h: 12,
+          vx: e.rushDir * (e.enraged ? 285 : 245), vz: 0,
+          rx: 22, rz: 20, maxH: 30,
+          dmg: Math.round(e.atk * 0.9), kbX: 120, kbUp: 110,
+          life: 1.5, maxLife: 1.5,
+        });
+      }
+    }
+  }
+  else if (e.state === "leap_windup") {
+    const wind = e.enraged ? 0.28 : 0.34;
+    if (e.stateTime >= wind) {
+      e.state = "leap_air";
+      e.stateTime = 0;
+      sfx.jump();
+      burstParticles(e.x, e.z, 6, 16, "#ff7836", 110, 180);
+    }
+  }
+  else if (e.state === "leap_air") {
+    const airDur = e.enraged ? 0.50 : 0.56;
+    const t = Math.min(1, e.stateTime / airDur);
+    const lp = e.leapTarget;
+    if (lp) {
+      e.x = lp.x0 + (lp.x1 - lp.x0) * t;
+      e.z = lp.z0 + (lp.z1 - lp.z0) * t;
+      e.h = Math.sin(t * Math.PI) * 115;
+    }
+    if (t >= 1) {
+      e.h = 0; e.vh = 0;
+      e.state = "smash";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(10);
+      spawnShock(e.x, e.z, 84);
+      burstParticles(e.x, e.z, 8, 34, "#ff7836", 170, 300);
+      burstParticles(e.x, e.z, 6, 20, "#ffd347", 140, 240);
+      strikeFriends(e, (tObj) => Math.abs(tObj.x - e.x) <= 68 && Math.abs(tObj.z - e.z) <= 30 && tObj.h < 34,
+        Math.round(e.atk * 1.1), e.x, 155, 175);
+    }
   }
   else if (e.state === "roar") {
     const wind = e.enraged ? 0.50 : 0.62;

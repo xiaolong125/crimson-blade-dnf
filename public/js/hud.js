@@ -70,17 +70,19 @@ export function renderHUD() {
   const boss = game.enemies.find(e => e.type === "boss");
   const target = boss || (game.lastTargetTimer > 0 && game.lastTarget && game.lastTarget.hp > 0 ? game.lastTarget : null);
   if (target) {
+    const hasPoise = target.maxStagger > 0;
     const bw = target.type === "boss" ? 196 : 148;
     const bx = Math.round((W - bw) / 2);
     const by = 8;
+    const boxH = hasPoise ? 28 : 22;
     ctx.fillStyle = "rgba(10, 8, 16, 0.84)";
-    ctx.fillRect(bx - 4, by - 2, bw + 8, 22);
-    ctx.strokeStyle = target.type === "boss" ? "#ff4757" : "#584b70";
-    ctx.strokeRect(bx - 3.5, by - 1.5, bw + 7, 21);
+    ctx.fillRect(bx - 4, by - 2, bw + 8, boxH);
+    ctx.strokeStyle = target.staggeredT > 0 ? "#ffd347" : target.type === "boss" ? "#ff4757" : "#584b70";
+    ctx.strokeRect(bx - 3.5, by - 1.5, bw + 7, boxH - 1);
 
     ctx.fillStyle = target.type === "boss" ? "#ffd347" : "#f0eaf8";
     ctx.font = "bold 8px monospace";
-    ctx.fillText(target.name, bx, by + 7);
+    ctx.fillText(target.staggeredT > 0 ? `${target.name} · 破防!` : target.name, bx, by + 7);
 
     const bars = target.bars || 1;
     const barHp = target.maxHp / bars;
@@ -107,6 +109,55 @@ export function renderHUD() {
       ctx.fillStyle = "#ffd347"; ctx.font = "bold 8px monospace";
       ctx.fillText(`x${Math.max(0, remBars)}`, bx + bw - 16, by + 7);
     }
+    // Stagger / Poise Break gauge for Elites & Boss
+    if (hasPoise) {
+      ctx.fillStyle = "#1c1522";
+      ctx.fillRect(bx, by + 19, bw, 4);
+      const frac = target.staggeredT > 0 ? Math.max(0, target.staggeredT / 2.5) : Math.min(1, (target.stagger || 0) / target.maxStagger);
+      const flash = target.staggeredT > 0 && Math.floor(game.time * 14) % 2 === 0;
+      ctx.fillStyle = target.staggeredT > 0 ? (flash ? "#ffffff" : "#ffd347") : "#f5a623";
+      ctx.fillRect(bx, by + 19, Math.round(bw * frac), 4);
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      ctx.fillRect(bx, by + 19, Math.round(bw * frac), 1);
+    }
+    // Crisp status tags right below target HP/stagger bar
+    const badges = [];
+    if (target.staggeredT > 0) badges.push([`破防 ${target.staggeredT.toFixed(1)}s`, "#ffd347"]);
+    if (target.enraged) badges.push(["狂暴", "#ff4757"]);
+    if (target.status?.freeze > 0) badges.push([`冻结 ${target.status.freeze.toFixed(1)}s`, "#8cf0ff"]);
+    if (target.status?.root > 0) badges.push([`困住 ${target.status.root.toFixed(1)}s`, "#8fe08a"]);
+    if (target.status?.burn > 0) badges.push([`灼烧 ${target.status.burn.toFixed(0)}s`, "#ff8c2e"]);
+    if (target.status?.slow > 0) badges.push([`减速 ${target.status.slow.toFixed(0)}s`, "#58d5ff"]);
+    if (target.superArmor || target.stoneT > 0) badges.push(["霸体", "#ffcf40"]);
+    if (badges.length) {
+      let sx = bx;
+      const sy = by + boxH + 1;
+      ctx.font = "bold 7px monospace";
+      for (const [txt, col] of badges) {
+        const w = txt.length * 6 + 6;
+        ctx.fillStyle = "rgba(10, 8, 16, 0.82)";
+        ctx.fillRect(sx, sy, w, 10);
+        ctx.strokeStyle = col;
+        ctx.strokeRect(sx + 0.5, sy + 0.5, w - 1, 9);
+        ctx.fillStyle = col;
+        ctx.fillText(txt, sx + 3, sy + 8);
+        sx += w + 3;
+      }
+    }
+  } else if (r.safe) {
+    const tip = CLASSES[h.classId]?.tip || "F 篝火升级/换装 · L 完美闪避必暴击";
+    const tw = Math.min(256, tip.length * 7 + 20);
+    const tx = Math.round((W - tw) / 2);
+    const ty = (typeof document !== "undefined" && document.body?.classList?.contains("fs-mode")) ? 25 : 7;
+    ctx.fillStyle = "rgba(10, 8, 16, 0.72)";
+    ctx.fillRect(tx, ty, tw, 15);
+    ctx.strokeStyle = "#483a63";
+    ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 14);
+    ctx.fillStyle = CLASSES[h.classId]?.accent || "#ffd347";
+    ctx.font = "bold 7px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`✦ ${tip}`, W / 2, ty + 10);
+    ctx.textAlign = "left";
   }
 
   // Combo Counter (Top-Right below minimap)
@@ -369,11 +420,11 @@ export function renderOverlay() {
       ctx.fillText(foot, cx, card.y + 146);
     }
 
-    // Controls summary line
+    // Selected class mechanic highlight + compact controls line
     ctx.textAlign = "center";
-    ctx.fillStyle = "#b9b0cc";
-    ctx.font = "8px monospace";
-    ctx.fillText("←/→ 或 1-4 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/H/U/Y/I/O技能 · F篝火 · B装备", W / 2, 212);
+    ctx.fillStyle = selectedCls.accent || "#ffd347";
+    ctx.font = "bold 8px monospace";
+    ctx.fillText(`✦ ${selectedCls.name}特性：${selectedCls.tip || selectedCls.role}`, W / 2, 211);
 
     // Start / Continue CTA button
     const btn = TITLE_LAYOUT.startBtn;
@@ -390,6 +441,9 @@ export function renderOverlay() {
       : `以「${selectedCls.name}」开始战斗 (ENTER)`;
     ctx.fillText(cta, W / 2, btn.y + 18);
     ctx.globalAlpha = 1;
+    ctx.fillStyle = "#9d94b2";
+    ctx.font = "7px monospace";
+    ctx.fillText("←/→ 或 1-4 选职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/H/U/Y/I/O技能 · F篝火 · B装备 · N音乐", W / 2, 262);
     ctx.textAlign = "left";
   }
   else if (game.mode === "pause") {

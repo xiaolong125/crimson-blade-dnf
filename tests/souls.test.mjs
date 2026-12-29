@@ -145,11 +145,11 @@ test("打怪和木箱不掉药，只有宝箱掉；箱子里的魂会到账", ()
   for (let i = 0; i < 60; i++) {
     const h = fresh(); for (let r = 0; r < i; r++) Math.random();
     const e = world.spawnEnemy({ type: "skeleton", elite: true, x: h.x + 40, z: h.z }); e.hp = 1; game.enemies = [e]; strikeEnemy(e, { mult: 1 }, 1);
-    assert.deepEqual(game.pickups, []);
+    assert.deepEqual(game.pickups.filter((p) => p.kind !== "loot"), []);
   }
   const smash = (kind) => { const h = fresh(); game.enemies = []; game.waveIdx = 0; game.props = [{ id: 1, kind, x: h.x + 30, z: h.z, hp: 1, flash: 0, shakeT: 0, alive: true }]; h.hitIds.clear(); applyHeroHitbox({ reach: 60 }); return game.pickups.map((p) => p.kind); };
   for (const kind of ["barrel", "crate"]) assert.deepEqual([...new Set(smash(kind))], ["soul"], kind);
-  assert.deepEqual([...new Set(smash("chest"))].sort(), ["hp", "mp", "soul"]); render();
+  assert.deepEqual([...new Set(smash("chest"))].sort(), ["hp", "loot", "mp", "soul"]); render();
   const worth = game.pickups.reduce((a, p) => a + p.value, 0); assert.ok(worth >= 150);
   for (const p of game.pickups) Object.assign(p, { x: game.hero.x, z: game.hero.z, vx: 0, vz: 0 }); step(90);
   assert.equal(game.progress.souls, worth);

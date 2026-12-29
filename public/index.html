@@ -415,9 +415,42 @@
     width: 44%;
     height: 60%;
   }
+  body.fs-mode #pad-right {
+    width: 248px;
+    height: 196px;
+    right: max(18px, env(safe-area-inset-right, 14px));
+    bottom: max(12px, env(safe-area-inset-bottom, 10px));
+  }
+  body.fs-mode #tb-jump { right: 98px; bottom: 6px; }
+  body.fs-mode #tb-talent { right: 156px; bottom: 6px; }
+  body.fs-mode #tb-dodge { right: 86px; bottom: 66px; }
+  body.fs-mode #tb-launcher { right: 138px; bottom: 66px; }
+  body.fs-mode #tb-weapon2 { right: 194px; bottom: 66px; }
+  body.fs-mode #tb-weapon { right: 90px; bottom: 122px; }
+  body.fs-mode #tb-relic { right: 26px; bottom: 130px; }
+  body.fs-mode #tb-awaken { right: 158px; bottom: 128px; }
   body.fs-mode #pad-pots {
-    bottom: 204px;
-    right: 16px;
+    bottom: 212px;
+    right: 18px;
+  }
+  body.fs-mode #dm .box {
+    padding: 10px 14px;
+    max-width: min(520px, 92%);
+  }
+  body.fs-mode #dm-say {
+    font-size: 14px;
+    line-height: 1.45;
+    margin: 6px 0;
+  }
+  body.fs-mode #dm-facts {
+    font-size: 12px;
+    line-height: 1.4;
+    margin-bottom: 8px;
+    padding: 5px 10px;
+  }
+  body.fs-mode #dm .row .btn {
+    padding: 7px 10px;
+    font-size: 13px;
   }
 </style>
 </head>
