@@ -2,6 +2,7 @@ import { loadAllAssets } from "./assets.js";
 import { sfx } from "./audio.js";
 import { H, STEP, W } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
+import { connectDm } from "./dungeon-master.js";
 import { buffer, resetJoy, syncTouchUI, updateMuteBtn } from "./input.js";
 import { closeMenu, toggleMenu } from "./menu.js";
 import { render } from "./render.js";
@@ -114,8 +115,8 @@ const bindBtn = (id, fn) => {
 const doToggleTouch = () => { sfx.unlock(); document.body.classList.toggle("touch-on"); };
 const doToggleMute = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
 const doToggleEquip = () => { sfx.unlock(); toggleMenu(); };
-const doRestart = () => { sfx.unlock(); if (game.mode === "title") return; closeMenu(); startRun(); };
-const doSelectHero = () => { sfx.unlock(); writeSave(); closeMenu(); openCharacterSelect(); };
+const doRestart = () => { sfx.unlock(); if (game.mode === "title" || game.mode === "dm") return; closeMenu(); startRun(); };
+const doSelectHero = () => { sfx.unlock(); if (game.mode === "dm") return; writeSave(); closeMenu(); openCharacterSelect(); };
 
 bindBtn("btn-touch", doToggleTouch);
 bindBtn("fs-touch", doToggleTouch);
@@ -182,7 +183,7 @@ window.__GAME_DEBUG__ = {
   jumpRoom: (idx) => { if (game.mode === "play" && ROOMS[idx]) loadRoom(idx); },
 };
 
-loadAllAssets().then(() => {
+Promise.all([loadAllAssets(), connectDm()]).then(() => {
   loadSave();
   game.hero = createHero();
   game.mode = "title";

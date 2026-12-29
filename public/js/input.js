@@ -4,6 +4,7 @@ import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
 import { skillCost } from "./equipment.js";
 import { CLASS_ORDER, TITLE_LAYOUT } from "./hud.js";
+import { handleDmKey } from "./dungeon-master.js";
 import { handleMenuKey, openMenu } from "./menu.js";
 import { currentClassId } from "./save.js";
 import { canvas } from "./screen.js";
@@ -83,6 +84,11 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "KeyM" && !e.repeat) {
     sfx.muted = !sfx.muted;
     updateMuteBtn();
+    return;
+  }
+  if (game.mode === "dm") {
+    e.preventDefault();
+    if (!e.repeat) handleDmKey(e.code);
     return;
   }
   if (game.mode === "menu") {

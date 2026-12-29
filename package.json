@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "uv run --no-project python -m http.server 8080 --bind 127.0.0.1 --directory public",
+    "dev": "node --env-file-if-exists=.env server/dev.mjs",
+    "dev:lan": "HOST=0.0.0.0 node --env-file-if-exists=.env server/dev.mjs",
     "test": "node --test tests/*.test.mjs",
     "deploy": "cf deploy ./public",
     "deploy:dry-run": "cf deploy ./public --dry-run"

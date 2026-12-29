@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { damageHero } from "../public/js/combat.js";
 import { equip } from "../public/js/equipment.js";
 import { buyLevel, levelCost, newProgress, sanitizeProgress } from "../public/js/progress.js";
 import { exportSave, hasProgress, importSave, loadSave, writeSave } from "../public/js/save.js";
-import { down, dummy, env, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs";
+import { down, dummy, env, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs"; // sets up the DOM stand-in that combat.js needs
+import { damageHero } from "../public/js/combat.js";
 
 const KEY = "crimson-blade-save";
 const stored = () => JSON.parse(env.store[KEY]).chars.swordsman;

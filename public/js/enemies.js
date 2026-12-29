@@ -3,7 +3,10 @@ import { hurtAlly } from "./allies.js";
 import { damageHero, updateStatus } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { ROOMS } from "./data/rooms.js";
+import { ruled } from "./dm-events.js";
+import { onRoomCleared } from "./dungeon-master.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { updatePower } from "./powers.js";
 import { game } from "./state.js";
 import { spawnEnemy, spawnWave } from "./world.js";
 
@@ -27,13 +30,18 @@ function turnTowards(e, dx, dt, delay) {
 }
 
 // Damages everyone friendly inside the attack, not only the current target
-function strikeFriends(e, inRange, amount, fromX, knockX, knockUp) {
+export function strikeFriends(e, inRange, amount, fromX, knockX, knockUp) {
   let hit = false;
   for (const t of [game.hero, ...game.allies]) {
     if (!inRange(t)) continue;
     hit = true;
     if (t === game.hero) damageHero(amount, fromX, knockX, knockUp, e);
     else hurtAlly(t, amount);
+  }
+  if (hit && e.leechT > 0) {
+    const heal = Math.round(amount * 1.5);
+    e.hp = Math.min(e.maxHp, e.hp + heal);
+    addPopup(e.x, e.z - 60, `+${heal}`, "#ff2e4c", 0.9);
   }
   return hit;
 }
@@ -47,7 +55,7 @@ export function updateEnemies(dt) {
     updateStatus(e, dt);
     // Slow stretches the enemy's own clock, so wind-ups get longer along with movement
     const slowed = e.status.slow > 0 && e.state !== "hurt" && e.state !== "dead";
-    const edt = slowed ? dt * (e.type === "boss" ? 0.75 : 0.5) : dt;
+    const edt = slowed ? dt * (e.type === "boss" ? 0.75 : 0.5) : ruled(game.progress, "swift") ? dt * 1.3 : dt;
     e.stateTime += edt;
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
     if (e.shakeT > 0) e.shakeT = Math.max(0, e.shakeT - dt);
@@ -78,6 +86,7 @@ export function updateEnemies(dt) {
     }
 
     if (e.state === "hurt") {
+      if (e.type !== "boss") e.telegraph = null; // interrupted casts must not leave their warning on the floor
       e.vx *= Math.pow(0.06, dt);
       e.vz = 0;
       e.x += e.vx * dt;
@@ -97,7 +106,7 @@ export function updateEnemies(dt) {
 
     if (e.type === "boss") {
       updateBossAI(e, edt, dx, dz, absX, absZ, r);
-    } else {
+    } else if (!e.power || !updatePower(e, edt, target)) {
       updateMobAI(e, edt, dx, dz, absX, absZ);
     }
 
@@ -115,12 +124,14 @@ export function updateEnemies(dt) {
       addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
     } else if (game.roomIdx < ROOMS.length - 1) {
       game.roomCleared = true;
+      onRoomCleared();
       sfx.portal();
       game.bannerText = "ROOM CLEAR!";
       game.bannerSub = "向右前往下一房间 →";
       game.bannerTimer = 2.0;
     } else {
       game.roomCleared = true;
+      onRoomCleared();
     }
   }
 }

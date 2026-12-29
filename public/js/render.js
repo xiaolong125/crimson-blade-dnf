@@ -441,15 +441,15 @@ export function render() {
             : (e.state === "rush" || e.state === "rush_windup") ? IMG.boss.rush
             : IMG.boss.idle;
         } else if (e.type === "skeleton") {
-          sp = (e.state === "windup" || e.state === "attack") ? IMG.skeleton.atk : IMG.skeleton.idle;
+          sp = (e.state === "windup" || e.state === "attack" || e.state === "cast") ? IMG.skeleton.atk : IMG.skeleton.idle;
         } else {
-          sp = (e.state === "windup" || e.state === "attack") ? IMG.goblin.atk : IMG.goblin.idle;
+          sp = (e.state === "windup" || e.state === "attack" || e.state === "cast") ? IMG.goblin.atk : IMG.goblin.idle;
         }
         // Launched mobs tip backwards; the angle follows height so they are upright again on landing
         const rot = e.type === "boss" ? 0
           : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
           : e.state === "hurt" ? -1.0 * Math.min(1, e.h / 36) : 0;
-        const winding = e.state === "windup" || e.state === "roar" || e.state === "rush_windup";
+        const winding = e.state === "windup" || e.state === "cast" || e.state === "roar" || e.state === "rush_windup";
         const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
         drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
           flash: e.flash > 0,
@@ -460,6 +460,11 @@ export function render() {
           cold: e.status.slow > 0 ? 0.35 : 0,
           tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
         });
+        if (e.foe && e.hp > 0) {
+          ctx.textAlign = "center"; ctx.font = "bold 8px monospace"; ctx.fillStyle = "#ff8590";
+          ctx.fillText(e.name, Math.round(e.x - game.camX), Math.round(e.z - e.h - sp.h - 10));
+          ctx.textAlign = "left";
+        }
         // Small overhead HP bar for damaged non-boss mobs
         if (e.type !== "boss" && e.hp > 0 && e.hp < e.maxHp) {
           const sx = Math.round(e.x - game.camX);

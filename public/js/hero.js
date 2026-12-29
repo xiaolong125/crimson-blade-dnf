@@ -5,6 +5,8 @@ import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
+import { ruled } from "./dm-events.js";
+import { note } from "./dungeon-master.js";
 import { skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
@@ -91,6 +93,7 @@ function consumeSkill(slot, ix) {
   h.cds[id] = skillCooldown(h, slot);
   if (ix !== 0) h.facing = ix;
   startAction(id);
+  note("skill", id);
   return true;
 }
 
@@ -102,9 +105,10 @@ function tryDodge(ix, iz) {
   if (h.stamina <= 0) { addPopup(h.x, h.z - 58, "体力不足", "#8fd98a", 0.9); return false; }
   const d = CLASSES[h.classId].dodge;
   // Any stamina left is enough for one more roll; running dry only delays recovery
-  h.stamina = Math.max(0, h.stamina - d.cost - h.mods.dodgeCost);
+  h.stamina = Math.max(0, h.stamina - (d.cost + h.mods.dodgeCost) * (ruled(game.progress, "heavy_dodge") ? 2 : 1));
   h.staminaDelay = 0.5;
   startHeroState("dodge");
+  note("dodge");
   const rolling = ix !== 0 || iz !== 0;
   if (ix !== 0) h.facing = ix;
   h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
@@ -251,9 +255,14 @@ export function updateHero(dt) {
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
 
   // Quick potions
+  if (ruled(game.progress, "no_flask") && !game.roomCleared && (buffer.use_hp > 0 || buffer.use_mp > 0)) {
+    buffer.use_hp = buffer.use_mp = 0;
+    addPopup(h.x, h.z - 58, "诅咒：不能喝瓶子", "#ff5e6c", 0.95);
+  }
   if (consumeBuffer("use_hp")) {
     if (h.hpPots > 0 && h.hp < h.maxHp) {
       h.hpPots -= 1;
+      note("flask");
       const heal = Math.round(h.maxHp * 0.45);
       h.hp = Math.min(h.maxHp, h.hp + heal);
       sfx.potion();
@@ -264,6 +273,7 @@ export function updateHero(dt) {
   if (consumeBuffer("use_mp")) {
     if (h.mpPots > 0 && h.mp < h.maxMp) {
       h.mpPots -= 1;
+      note("flask");
       const rec = Math.round(h.maxMp * 0.55);
       h.mp = Math.min(h.maxMp, h.mp + rec);
       sfx.potion();

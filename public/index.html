@@ -287,7 +287,21 @@
   #menu footer em { color: var(--gold); font-style: normal; }
   #menu footer small { display: block; color: var(--muted); font-size: 11px; }
 
+  /* Dungeon master */
+  #dm { position: fixed; inset: 0; z-index: 70; background: radial-gradient(circle, rgba(40, 6, 14, 0.55), rgba(6, 3, 8, 0.88)); display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #dm[hidden], #dm [hidden] { display: none; }
+  #dm .box { width: min(560px, 100%); max-height: 100%; overflow-y: auto; background: #140a12; border: 1px solid #8c2433; border-radius: 10px; padding: 18px 20px; box-shadow: 0 0 60px rgba(200, 32, 47, 0.35); }
+  #dm header { color: #ff6e7a; font-size: 13px; letter-spacing: 3px; display: flex; justify-content: space-between; }
+  #dm header small { color: var(--muted); letter-spacing: 0; }
+  #dm-say { font-size: 19px; line-height: 1.7; margin: 14px 0; color: #ffeef0; }
+  #dm-facts { white-space: pre-line; font-size: 13px; line-height: 1.7; margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--gold); color: var(--gold); background: rgba(255, 207, 64, 0.06); }
+  #dm .row { display: flex; gap: 10px; }
+  #dm .row .btn { flex: 1; padding: 10px; font-size: 14px; }
+
   @media (max-height: 540px) {
+    #dm .box { padding: 10px 14px; }
+    #dm-say { font-size: 16px; line-height: 1.5; margin: 8px 0; }
+    #dm-facts { margin-bottom: 8px; padding: 5px 10px; line-height: 1.5; }
     #menu .box { padding: 8px 10px; gap: 6px; }
     #menu header { font-size: 14px; }
     #menu header .btn { padding: 3px 9px; }
@@ -385,6 +399,7 @@
   }
   body.fs-mode #touch-ui,
   body.fs-mode #menu,
+  body.fs-mode #dm,
   body.fs-mode #interact {
     position: absolute;
   }
@@ -442,6 +457,14 @@
     <button id="mobile-land-btn" class="btn primary" type="button">⛶ 点击进入横屏全屏游玩</button>
     <button id="interact" hidden><kbd>F</kbd> 在篝火休息</button>
     <div id="menu" hidden></div>
+    <div id="dm" role="dialog" aria-label="地下城主" hidden>
+      <div class="box">
+        <header>地下城主<small id="dm-source"></small></header>
+        <p id="dm-say"></p>
+        <p id="dm-facts"></p>
+        <div class="row"><button class="btn primary" id="dm-yes"></button><button class="btn" id="dm-no"></button></div>
+      </div>
+    </div>
 
     <div id="touch-ui" aria-label="虚拟触屏手柄">
       <div id="joy-zone">

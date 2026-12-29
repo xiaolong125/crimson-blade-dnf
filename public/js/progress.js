@@ -2,6 +2,7 @@
 import { CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
+import { holderOf, newDm, sanitizeDm } from "./dm-events.js";
 
 export const STATS = {
   vit: { name: "生命", desc: "生命上限 +12" },
@@ -23,6 +24,7 @@ export function newProgress(classId) {
     visited: [FIRST_BONFIRE],     // bonfires available for travel
     dropped: null,                // { room, x, z, amount } left behind by the last death
     clears: 0,
+    dm: newDm(),                  // the dungeon master's rules, enemies and memory
   };
 }
 
@@ -77,5 +79,7 @@ export function sanitizeProgress(classId, raw) {
   if (room && int(d.amount, 1e9) > 0) {
     p.dropped = { room: room.key, x: Math.max(30, int(d.x, room.width - 60)), z: Math.max(172, int(d.z, 244)), amount: int(d.amount, 1e9) };
   }
+  sanitizeDm(raw.dm, classId, p); // needs souls and dropped, so it comes last
+  for (const slot in p.loadout) if (holderOf(p, p.loadout[slot])) p.loadout[slot] = CLASSES[classId].loadout[slot];
   return p;
 }
