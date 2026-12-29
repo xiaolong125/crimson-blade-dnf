@@ -243,7 +243,7 @@
     </div>
     <div class="controls-inline">
       <span><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移动(双击冲刺)</span>
-      <span><kbd>J</kbd>/<kbd>X</kbd> 3段斩</span>
+      <span><kbd>J</kbd>/<kbd>X</kbd> 3段斩(可长按)</span>
       <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
       <span><kbd>K</kbd>/<kbd>Z</kbd> 上挑</span>
       <span><kbd>U</kbd>/<kbd>Q</kbd> 崩山击</span>
@@ -345,14 +345,17 @@ class SoundEngine {
     this._noise(0.09, 0.11, 900 * pitch, 3400 * pitch);
     this._tone("triangle", 340 * pitch, 110 * pitch, 0.08, 0.08);
   }
-  hit(heavy = false) {
+  hit(heavy = false, crit = false) {
+    // Slight random detune so rapid multi-hits don't sound like one looped sample
+    const p = 0.92 + Math.random() * 0.16;
+    if (crit) this._tone("square", 1500 * p, 620, 0.07, 0.06);
     if (heavy) {
       this._noise(0.16, 0.24, 140, 1800);
-      this._tone("sawtooth", 155, 38, 0.18, 0.22);
-      this._tone("square", 260, 72, 0.10, 0.12);
+      this._tone("sawtooth", 155 * p, 38, 0.18, 0.22);
+      this._tone("square", 260 * p, 72, 0.10, 0.12);
     } else {
       this._noise(0.08, 0.16, 400, 3200);
-      this._tone("square", 240, 75, 0.09, 0.13);
+      this._tone("square", 240 * p, 75, 0.09, 0.13);
     }
   }
   launch() {
@@ -433,7 +436,74 @@ function makeOutlineCanvas(img, color) {
   return c;
 }
 
+// Slash arcs are baked per-pixel once at startup: canvas arc() strokes are
+// anti-aliased and constant-width, which reads as a blurry ring at 480x270.
+const SLASH_SIZE = 128;
+const SLASH_FRAME_COUNT = 6;
+const PAL_CRIMSON = [[255, 190, 150], [255, 248, 226], [255, 46, 76], [122, 12, 40]];
+const PAL_FLAME = [[255, 214, 120], [255, 252, 228], [255, 140, 46], [150, 38, 20]];
+const PAL_ENEMY = [[196, 178, 236], [240, 236, 255], [138, 112, 196], [62, 44, 104]];
+// r/w: outer radius & max thickness, sq: vertical squash, a0->a1: sweep angles,
+// ox/oy: arc centre relative to the owner's feet
+const SLASH_KINDS = {
+  atk1:   { r: 58, w: 26, sq: 0.52, a0: -2.3, a1: 1.3,  ox: 6,  oy: 30, pal: PAL_CRIMSON },
+  atk2:   { r: 60, w: 24, sq: 0.80, a0: 1.3,  a1: -2.0, ox: 4,  oy: 34, pal: PAL_CRIMSON },
+  cleave: { r: 54, w: 20, sq: 1.00, a0: -2.5, a1: 0.7,  ox: 8,  oy: 32, pal: PAL_CRIMSON },
+  upper:  { r: 54, w: 18, sq: 1.00, a0: 1.0,  a1: -2.2, ox: 4,  oy: 34, pal: PAL_FLAME },
+  air:    { r: 56, w: 22, sq: 0.80, a0: -2.2, a1: 1.1,  ox: 8,  oy: 28, pal: PAL_CRIMSON },
+  dash:   { r: 62, w: 32, sq: 0.36, a0: -2.6, a1: 1.1,  ox: 4,  oy: 26, pal: PAL_CRIMSON },
+  enemy:  { r: 34, w: 9,  sq: 0.70, a0: -2.0, a1: 1.0,  ox: 6,  oy: 22, pal: PAL_ENEMY },
+};
+const SLASH_FRAMES = {};
+
+function bakeSlashFrames() {
+  const c0 = SLASH_SIZE / 2;
+  for (const [kind, k] of Object.entries(SLASH_KINDS)) {
+    SLASH_FRAMES[kind] = [];
+    for (let f = 0; f < SLASH_FRAME_COUNT; f++) {
+      const p = (f + 1) / SLASH_FRAME_COUNT;
+      const head = Math.min(1, 0.35 + p * 1.1);
+      const tail = Math.pow(Math.max(0, (p - 0.25) / 0.85), 1.2);
+      const c = document.createElement("canvas");
+      c.width = c.height = SLASH_SIZE;
+      const x = c.getContext("2d");
+      const im = x.createImageData(SLASH_SIZE, SLASH_SIZE);
+      for (let py = 0; py < SLASH_SIZE; py++) {
+        for (let px = 0; px < SLASH_SIZE; px++) {
+          const dx = px + 0.5 - c0, dy = (py + 0.5 - c0) / k.sq;
+          const u = (Math.atan2(dy, dx) - k.a0) / (k.a1 - k.a0);
+          const v = (u - tail) / (head - tail); // 0 = fading tail, 1 = blade tip
+          if (v <= 0 || v >= 1) continue;
+          const width = k.w * Math.pow(v, 0.7) * Math.min(1, (1 - v) / 0.12) * (1 - tail * 0.5);
+          const d = (k.r - Math.hypot(dx, dy)) / Math.max(width, 0.001);
+          if (d < 0 || d > 1) continue;
+          // Dithered dissolve keeps the tail crisp instead of alpha-blurred
+          const noise = ((px * 37 + py * 91 + ((px * py) % 17) * 13) % 64) / 64;
+          if (noise > v * 2.6 * (1 - tail * 0.6)) continue;
+          const col = k.pal[d < 0.16 ? 0 : d < 0.42 ? 1 : d < 0.74 ? 2 : 3];
+          const o = (py * SLASH_SIZE + px) * 4;
+          im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
+        }
+      }
+      x.putImageData(im, 0, 0);
+      SLASH_FRAMES[kind].push(c);
+    }
+  }
+}
+
+const hurtVignette = document.createElement("canvas");
+hurtVignette.width = W; hurtVignette.height = H;
+{
+  const x = hurtVignette.getContext("2d");
+  const g = x.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, 285);
+  g.addColorStop(0, "rgba(200, 10, 30, 0)");
+  g.addColorStop(1, "rgba(200, 10, 30, 0.45)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+}
+
 function loadAllAssets() {
+  bakeSlashFrames();
   const jobs = [];
   const loadOne = (meta, assign) => jobs.push(new Promise((res, rej) => {
     const im = new Image();
@@ -471,7 +541,7 @@ let lastDirTap = { dir: 0, time: -99 };
 let dashTapFlag = false;
 const touchStick = { active: false, id: null, ix: 0, iz: 0, sprint: false };
 let touchAtkHeld = false;
-let touchAtkRepeat = 0;
+let atkHoldTime = 0;
 
 const ACTION_MAP = {
   KeyJ: "attack", KeyX: "attack",
@@ -524,6 +594,14 @@ window.addEventListener("keydown", (e) => {
 window.addEventListener("keyup", (e) => {
   keys[e.code] = false;
   if (!keys.KeyA && !keys.KeyD && !keys.ArrowLeft && !keys.ArrowRight) dashTapFlag = false;
+});
+
+// keyup never arrives once the window loses focus; without this the hero keeps
+// running / auto-attacking after alt-tab.
+window.addEventListener("blur", () => {
+  for (const k in keys) keys[k] = false;
+  dashTapFlag = false;
+  touchAtkHeld = false;
 });
 
 canvas.addEventListener("mousedown", () => {
@@ -638,7 +716,7 @@ document.querySelectorAll("#touch-ui .tbtn").forEach((btn) => {
     }
     btn.classList.add("active");
     buffer[act] = 0.14;
-    if (act === "attack") { touchAtkHeld = true; touchAtkRepeat = 0.14; }
+    if (act === "attack") touchAtkHeld = true;
   };
   const release = (e) => {
     e.preventDefault();
@@ -776,7 +854,11 @@ const game = {
   shake: 0,
   shakeX: 0,
   shakeY: 0,
+  kickX: 0,
   dimAlpha: 0,
+  screenFlash: 0,
+  hurtVig: 0,
+  comboPop: 0,
   roomIdx: 0,
   waveIdx: 0,
   roomCleared: false,
@@ -800,6 +882,9 @@ const game = {
   props: [],
   pickups: [],
   slashes: [],
+  shocks: [],
+  impacts: [],
+  ghosts: [],
   particles: [],
   popups: [],
   pillars: [],
@@ -812,7 +897,7 @@ function createHero() {
     x: 92, z: 210, h: 0,
     vx: 0, vz: 0, vh: 0,
     facing: 1,
-    hp: 260, maxHp: 260,
+    hp: 260, maxHp: 260, lagHp: 260,
     mp: 120, maxMp: 120,
     hpPots: 2, mpPots: 2,
     atk: 26,
@@ -825,6 +910,9 @@ function createHero() {
     sprinting: false,
     atkStepDone: false,
     dashCount: 0,
+    comboNext: 1, comboGrace: 0,
+    airSpeed: 124, airSwings: 0,
+    landT: 0, ghostTimer: 0,
     hitIds: new Set(),
     cds: { upper: 0, slam: 0, dash3: 0, awaken: 0 },
   };
@@ -892,6 +980,9 @@ function loadRoom(idx) {
   }));
   game.pickups = [];
   game.slashes = [];
+  game.shocks = [];
+  game.impacts = [];
+  game.ghosts = [];
   game.pillars = [];
   game.hero.x = 76;
   game.hero.z = 212;
@@ -926,7 +1017,10 @@ function startNewGame() {
   game.slowMoTimer = 0;
   game.hitStop = 0;
   game.shake = 0;
+  game.kickX = 0;
   game.dimAlpha = 0;
+  game.screenFlash = 0;
+  game.hurtVig = 0;
   game.score = 0;
   game.gold = 0;
   game.hitsTaken = 0;
@@ -977,12 +1071,43 @@ function burstParticles(x, z, h, count, color, speed = 95, gravity = 320) {
   }
 }
 
-function spawnSlashArc(x, z, h, facing, kind) {
-  game.slashes.push({
-    x, z, h, facing, kind,
-    life: kind === "slam" ? 0.28 : kind === "upper" ? 0.22 : 0.16,
-    maxLife: kind === "slam" ? 0.28 : kind === "upper" ? 0.22 : 0.16,
-  });
+function spawnSlash(owner, kind) {
+  game.slashes.push({ owner, facing: owner.facing, kind, life: 0.18, maxLife: 0.18 });
+}
+
+// Directional streaks + star flash at the contact point
+function spawnImpact(x, z, h, dir, color, big) {
+  game.impacts.push({ x, z, h, big, color, rot: Math.random() * 0.8 - 0.4, life: big ? 0.17 : 0.12, maxLife: big ? 0.17 : 0.12 });
+  const n = big ? 12 : 6;
+  for (let i = 0; i < n; i++) {
+    const a = (Math.random() - 0.5) * 1.7;
+    const sp = (big ? 300 : 220) * (0.45 + Math.random() * 0.75);
+    const life = 0.12 + Math.random() * 0.16;
+    game.particles.push({
+      x, z, h, streak: true,
+      vx: Math.cos(a) * sp * dir, vz: 0, vh: Math.sin(a) * sp,
+      size: 2, color: i % 3 === 0 ? "#fff6d8" : color, gravity: 260,
+      life, maxLife: life,
+    });
+  }
+}
+
+function spawnShock(x, z, radius) {
+  const cracks = [];
+  for (let i = 0; i < 8; i++) {
+    let a = (i / 8) * Math.PI * 2 + Math.random() * 0.5, px = 0, py = 0;
+    const pts = [[0, 0]];
+    for (let j = 0; j < 3; j++) {
+      const len = radius * (0.18 + Math.random() * 0.2);
+      a += (Math.random() - 0.5) * 1.8;
+      px += Math.cos(a) * len; py += Math.sin(a) * len * 0.36;
+      pts.push([Math.round(px), Math.round(py)]);
+    }
+    cracks.push(pts);
+  }
+  // Integer origin: keeps the decal locked to the floor pixels while the camera pans
+  game.shocks.push({ x: Math.round(x), z: Math.round(z), radius, cracks, age: 0, dur: 1.1 });
+  burstParticles(x, z, 4, Math.round(radius / 7), "#8c829e", 130, 420);
 }
 
 function spawnPickup(kind, x, z, value = 0) {
@@ -1006,6 +1131,7 @@ function registerCombo(hits = 1) {
   game.combo += hits;
   if (game.combo > game.maxCombo) game.maxCombo = game.combo;
   game.comboTimer = 2.6;
+  game.comboPop = 0.14;
 }
 
 // ========================
@@ -1048,7 +1174,7 @@ function applyHeroHitbox(opts) {
   }
 
   // Hit enemies
-  let landed = false;
+  let landed = false, anyCrit = false, anyKill = false;
   for (const e of game.enemies) {
     if (e.hp <= 0 || hero.hitIds.has(e.id)) continue;
     if (e.x >= xMin - 14 && e.x <= xMax + 14 && Math.abs(e.z - hero.z) <= zTol) {
@@ -1062,10 +1188,10 @@ function applyHeroHitbox(opts) {
       let dmg = Math.round(hero.atk * (opts.mult || 1.0) * atkBonus * (0.93 + Math.random() * 0.14));
       if (backAttack) dmg = Math.round(dmg * 1.15);
       if (counter) dmg = Math.round(dmg * 1.2);
-      if (crit) dmg = Math.round(dmg * 1.45);
+      if (crit) { dmg = Math.round(dmg * 1.45); anyCrit = true; }
 
       e.hp = Math.max(0, e.hp - dmg);
-      e.flash = 0.11;
+      e.flash = 0.05; // hit-stop freezes this timer, so the white frame already lasts longer than 50ms
       e.shakeT = 0.16;
       game.lastTarget = e;
       game.lastTargetTimer = 4.5;
@@ -1099,19 +1225,26 @@ function applyHeroHitbox(opts) {
       if (counter) addPopup(e.x, e.z - e.h - 60, "COUNTER!", "#ff6b6b", 0.85);
       else if (backAttack) addPopup(e.x, e.z - e.h - 60, "BACK!", "#66d9ff", 0.85);
 
-      burstParticles(e.x - hero.facing * 6, e.z, e.h + 26, opts.heavy ? 16 : 9, crit ? "#ffd347" : "#ff5263", opts.heavy ? 135 : 95);
+      const fxColor = crit ? "#ffd347" : "#ff5263";
+      burstParticles(e.x - hero.facing * 6, e.z, e.h + 26, opts.heavy ? 12 : 6, fxColor, opts.heavy ? 135 : 95);
+      spawnImpact(e.x - hero.facing * 6, e.z, e.h + 28, hero.facing, fxColor, !!opts.heavy || crit);
 
       if (e.hp <= 0) {
+        anyKill = true;
         onEnemyKilled(e);
       }
     }
   }
 
   if (landed) {
-    game.hitStop = Math.max(game.hitStop, opts.hitStop || 0.05);
+    // Crits and kills bite a little longer; capped so crowd hits never feel like lag
+    const stop = (opts.hitStop || 0.05) * (anyCrit ? 1.35 : 1) + (anyKill ? 0.03 : 0);
+    game.hitStop = Math.max(game.hitStop, Math.min(0.16, stop));
     addShake(opts.shake || (opts.heavy ? 5.5 : 2.6));
-    sfx.hit(!!opts.heavy);
+    game.kickX = -f * (opts.heavy ? 6 : 2.5);
+    sfx.hit(!!opts.heavy, anyCrit);
   }
+  return landed;
 }
 
 function onEnemyKilled(e) {
@@ -1122,11 +1255,13 @@ function onEnemyKilled(e) {
   e.vh = -160;
   e.h = Math.max(e.h, 3);
   game.score += e.type === "boss" ? 5000 : e.elite ? 1200 : 400;
+  burstParticles(e.x, e.z, e.h + 18, e.type === "boss" ? 26 : 12, "#b48cff", 55, -170); // soul embers drift up
 
   if (e.type === "boss") {
     // EPIC DNF SLOW-MO KO + GOLDEN EPIC BEAM!
     game.slowMoTimer = 0.95;
     game.timeScale = 0.22;
+    game.screenFlash = 0.45;
     addShake(11);
     sfx.slam();
     burstParticles(e.x, e.z, 34, 42, "#ffd347", 170, 260);
@@ -1146,6 +1281,7 @@ function damageHero(amount, fromX, knockX = 95, knockUp = 0) {
   hero.hp = Math.max(0, hero.hp - amount);
   hero.flash = 0.14;
   hero.invuln = 0.65;
+  game.hurtVig = 1;
   game.hitsTaken += 1;
   game.combo = 0;
   sfx.hurt();
@@ -1176,80 +1312,83 @@ function startHeroState(st) {
   h.hitIds.clear();
   h.atkStepDone = false;
   h.superArmor = false;
+  if (st !== "idle") h.comboGrace = 0;
 }
 
-function tryStartSkill(canCancel) {
+function startAttack(step, ix) {
   const h = game.hero;
-  if (!canCancel) return false;
+  if (ix !== 0) h.facing = ix;
+  startHeroState("atk" + step);
+  h.vx = h.facing * ([52, 66, 88][step - 1] + (ix !== 0 ? 36 : 0));
+  sfx.swing([1.0, 1.12, 0.82][step - 1]);
+  if (step < 3) spawnSlash(h, "atk" + step); // atk3 draws its arc when the blade actually drops
+  // Outlives the swing by ~0.2s so slightly late taps continue the string instead of restarting it
+  h.comboNext = step % 3 + 1;
+  h.comboGrace = 0.45;
+}
+
+// Consumes a buffered skill press; on success pays the cost and enters the skill state.
+function consumeSkill(id, ix) {
+  const h = game.hero, sk = SKILLS[id];
+  if (!(buffer[id] > 0)) return false;
+  // Cooldown ends before the buffered press expires: keep the press queued instead of eating it
+  if (h.cds[id] > 0 && h.cds[id] <= buffer[id]) return false;
+  buffer[id] = 0;
+  if (h.cds[id] > 0) { addPopup(h.x, h.z - 58, "冷却中", "#b8aecf", 0.85); return false; }
+  if (h.mp < sk.mp) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
+  h.mp -= sk.mp;
+  h.cds[id] = sk.cd;
+  if (ix !== 0) h.facing = ix;
+  startHeroState(id);
+  return true;
+}
+
+function landHero() {
+  const h = game.hero;
+  h.landT = 0.1;
+  burstParticles(h.x, h.z, 2, 6, "#8c829e", 45, 160);
+}
+
+function tryStartSkill(ix) {
+  const h = game.hero;
   if (h.h > 4) return false;
 
   // Awakening Ultimate (O / R)
-  if (consumeBuffer("awaken")) {
-    const sk = SKILLS.awaken;
-    if (h.cds.awaken <= 0 && h.mp >= sk.mp) {
-      h.mp -= sk.mp;
-      h.cds.awaken = sk.cd;
-      startHeroState("awaken");
-      h.superArmor = true;
-      h.invuln = Math.max(h.invuln, 0.85);
-      h.vx = 0; h.vz = 0;
-      game.dimAlpha = 0.65;
-      sfx.awaken();
-      addShake(6);
-      addPopup(h.x, h.z - 68, "血气怒涛!!", "#ff66ff", 1.3);
-      return true;
-    } else if (h.mp < sk.mp && h.cds.awaken <= 0) {
-      addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9);
-    }
+  if (consumeSkill("awaken", ix)) {
+    h.superArmor = true;
+    h.invuln = Math.max(h.invuln, 0.85);
+    h.vx = 0; h.vz = 0;
+    game.dimAlpha = 0.65;
+    sfx.awaken();
+    addShake(6);
+    addPopup(h.x, h.z - 68, "血气怒涛!!", "#ff66ff", 1.3);
+    return true;
   }
   // Mountain Cleave (U / Q)
-  if (consumeBuffer("slam")) {
-    const sk = SKILLS.slam;
-    if (h.cds.slam <= 0 && h.mp >= sk.mp) {
-      h.mp -= sk.mp;
-      h.cds.slam = sk.cd;
-      startHeroState("slam");
-      h.superArmor = true;
-      h.vx = h.facing * 155;
-      h.vh = -195;
-      h.h = 2;
-      sfx.jump();
-      addPopup(h.x, h.z - 62, "崩山击!", "#ff5e6c", 1.1);
-      return true;
-    } else if (h.mp < sk.mp && h.cds.slam <= 0) {
-      addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9);
-    }
+  if (consumeSkill("slam", ix)) {
+    h.superArmor = true;
+    h.vx = h.facing * 155;
+    h.vh = -195;
+    h.h = 2;
+    sfx.jump();
+    addPopup(h.x, h.z - 62, "崩山击!", "#ff5e6c", 1.1);
+    return true;
   }
   // Triple Dash Slash (I / E)
-  if (consumeBuffer("dash3")) {
-    const sk = SKILLS.dash3;
-    if (h.cds.dash3 <= 0 && h.mp >= sk.mp) {
-      h.mp -= sk.mp;
-      h.cds.dash3 = sk.cd;
-      startHeroState("dash3");
-      h.superArmor = true;
-      h.dashCount = 0;
-      sfx.swing(1.25);
-      addPopup(h.x, h.z - 62, "疾风三段斩!", "#66d9ff", 1.05);
-      return true;
-    } else if (h.mp < sk.mp && h.cds.dash3 <= 0) {
-      addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9);
-    }
+  if (consumeSkill("dash3", ix)) {
+    h.superArmor = true;
+    h.dashCount = 0;
+    sfx.swing(1.25);
+    spawnSlash(h, "dash");
+    addPopup(h.x, h.z - 62, "疾风三段斩!", "#66d9ff", 1.05);
+    return true;
   }
   // Uppercut Launch (K / Z)
-  if (consumeBuffer("upper")) {
-    const sk = SKILLS.upper;
-    if (h.cds.upper <= 0 && h.mp >= sk.mp) {
-      h.mp -= sk.mp;
-      h.cds.upper = sk.cd;
-      startHeroState("upper");
-      h.vx = h.facing * 95;
-      sfx.launch();
-      spawnSlashArc(h.x + h.facing * 22, h.z, 22, h.facing, "upper");
-      return true;
-    } else if (h.mp < sk.mp && h.cds.upper <= 0) {
-      addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9);
-    }
+  if (consumeSkill("upper", ix)) {
+    h.vx = h.facing * 95;
+    sfx.launch();
+    spawnSlash(h, "upper");
+    return true;
   }
   return false;
 }
@@ -1262,6 +1401,8 @@ function updateHero(dt) {
   h.animTimer += dt;
   if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
   if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
+  if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
+  if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
   // Passive MP regen
   h.mp = Math.min(h.maxMp, h.mp + 4.5 * dt);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
@@ -1297,13 +1438,12 @@ function updateHero(dt) {
     if (touchStick.ix !== 0) ix = touchStick.ix;
     if (touchStick.iz !== 0) iz = touchStick.iz;
   }
-  if (touchAtkHeld) {
-    touchAtkRepeat -= dt;
-    if (touchAtkRepeat <= 0) {
-      buffer.attack = 0.14;
-      touchAtkRepeat = 0.13;
-    }
-  }
+  atkHoldTime = (touchAtkHeld || keys.KeyJ || keys.KeyX) ? atkHoldTime + dt : 0;
+  // Holding attack auto-chains. Read live rather than refilling the buffer, so
+  // releasing the button never leaks one extra swing.
+  const wantAttack = () => consumeBuffer("attack") || atkHoldTime > 0.18;
+  // Moving or jumping may cut the tail of a normal attack's recovery
+  const canRecover = (t) => h.stateTime >= t && (ix !== 0 || iz !== 0 || buffer.jump > 0);
   const wantSprint = keys.ShiftLeft || keys.ShiftRight || dashTapFlag || touchStick.sprint;
 
   // State machine
@@ -1312,22 +1452,20 @@ function updateHero(dt) {
     if (h.stateTime >= 0.30 && h.h <= 0) startHeroState("idle");
   }
   else if (h.state === "idle" || h.state === "run") {
-    if (tryStartSkill(true)) {
+    if (tryStartSkill(ix)) {
       // skill started
     } else if (consumeBuffer("jump")) {
       startHeroState("jump");
       h.vh = -285;
       h.h = 1;
-      h.vx = ix * (wantSprint ? 155 : 112);
+      h.airSpeed = wantSprint ? 168 : 124; // sprint momentum carries through the jump
+      h.airSwings = 0;
+      h.vx = ix * h.airSpeed;
       h.vz = iz * 64;
       sfx.jump();
       burstParticles(h.x, h.z, 2, 6, "#8c829e", 55, 180);
-    } else if (consumeBuffer("attack")) {
-      if (ix !== 0) h.facing = ix;
-      startHeroState("atk1");
-      h.vx = h.facing * 52;
-      sfx.swing(1.0);
-      spawnSlashArc(h.x + h.facing * 26, h.z, 26, h.facing, "atk1");
+    } else if (wantAttack()) {
+      startAttack(h.comboGrace > 0 ? h.comboNext : 1, ix);
     } else {
       if (ix !== 0) h.facing = ix;
       const spdX = wantSprint ? 168 : 112;
@@ -1346,21 +1484,24 @@ function updateHero(dt) {
     }
   }
   else if (h.state === "jump" || h.state === "air_atk") {
-    if (ix !== 0) { h.vx = ix * 124; if (h.state === "jump") h.facing = ix; }
+    if (ix !== 0) { h.vx = ix * h.airSpeed; if (h.state === "jump") h.facing = ix; }
     else h.vx *= Math.pow(0.25, dt);
     h.vz = iz * 60;
-    if (h.state === "jump" && consumeBuffer("attack")) {
+    if (h.state === "air_atk" && h.stateTime >= 0.20) h.state = "jump";
+    if (h.state === "jump" && h.airSwings < 3 && wantAttack()) {
+      h.airSwings += 1;
       h.state = "air_atk";
       h.stateTime = 0;
       h.hitIds.clear();
       sfx.swing(1.18);
-      spawnSlashArc(h.x + h.facing * 24, h.z, h.h + 20, h.facing, "atk2");
+      spawnSlash(h, h.airSwings === 2 ? "atk2" : "air");
     }
     if (h.state === "air_atk" && h.stateTime >= 0.04 && h.stateTime <= 0.18) {
-      applyHeroHitbox({ reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.045, mpGain: 4 });
+      const hit = applyHeroHitbox({ reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 });
+      if (hit) h.vh = Math.min(h.vh, -70); // brief hang so follow-up air swings can connect
     }
     if (h.h <= 0 && h.vh >= 0) {
-      burstParticles(h.x, h.z, 2, 6, "#8c829e", 45, 160);
+      landHero();
       startHeroState("idle");
     }
   }
@@ -1368,36 +1509,25 @@ function updateHero(dt) {
     h.vx *= Math.pow(0.02, dt);
     h.vz = 0;
     if (h.stateTime >= 0.04 && h.stateTime <= 0.15) {
-      applyHeroHitbox({ reach: 58, zTol: 26, mult: 1.0, kbX: 48, juggleLift: 150, hitStop: 0.045, mpGain: 5 });
+      applyHeroHitbox({ reach: 58, zTol: 26, mult: 1.0, kbX: 48, juggleLift: 150, hitStop: 0.05, mpGain: 5 });
     }
     if (h.stateTime >= 0.12) {
-      if (tryStartSkill(true)) {}
-      else if (consumeBuffer("attack")) {
-        if (ix !== 0) h.facing = ix;
-        startHeroState("atk2");
-        h.vx = h.facing * 66;
-        sfx.swing(1.12);
-        spawnSlashArc(h.x + h.facing * 28, h.z, 28, h.facing, "atk2");
-      }
+      if (tryStartSkill(ix)) {}
+      else if (wantAttack()) startAttack(2, ix);
     }
-    if (h.stateTime >= 0.24) startHeroState("idle");
+    if (h.stateTime >= 0.24 || canRecover(0.18)) startHeroState("idle");
   }
   else if (h.state === "atk2") {
     h.vx *= Math.pow(0.02, dt);
     h.vz = 0;
     if (h.stateTime >= 0.05 && h.stateTime <= 0.16) {
-      applyHeroHitbox({ reach: 62, zTol: 28, mult: 1.18, kbX: 56, juggleLift: 165, hitStop: 0.05, mpGain: 5 });
+      applyHeroHitbox({ reach: 62, zTol: 28, mult: 1.18, kbX: 56, juggleLift: 165, hitStop: 0.06, mpGain: 5 });
     }
     if (h.stateTime >= 0.14) {
-      if (tryStartSkill(true)) {}
-      else if (consumeBuffer("attack")) {
-        if (ix !== 0) h.facing = ix;
-        startHeroState("atk3");
-        h.vx = h.facing * 88;
-        sfx.swing(0.82);
-      }
+      if (tryStartSkill(ix)) {}
+      else if (wantAttack()) startAttack(3, ix);
     }
-    if (h.stateTime >= 0.27) startHeroState("idle");
+    if (h.stateTime >= 0.27 || canRecover(0.20)) startHeroState("idle");
   }
   else if (h.state === "atk3") {
     h.vx *= Math.pow(0.03, dt);
@@ -1405,14 +1535,15 @@ function updateHero(dt) {
     if (h.stateTime >= 0.12 && !h.atkStepDone) {
       h.atkStepDone = true;
       sfx.slam();
-      spawnSlashArc(h.x + h.facing * 32, h.z, 14, h.facing, "slam");
+      spawnSlash(h, "cleave");
+      spawnShock(h.x + h.facing * 40, h.z, 46);
       burstParticles(h.x + h.facing * 38, h.z, 4, 14, "#ff6b4a", 120, 280);
     }
     if (h.stateTime >= 0.12 && h.stateTime <= 0.24) {
-      applyHeroHitbox({ reach: 70, zTol: 30, mult: 1.62, kbX: 155, launch: 175, heavy: true, hitStop: 0.09, shake: 6, mpGain: 8 });
+      applyHeroHitbox({ reach: 70, zTol: 30, mult: 1.62, kbX: 155, launch: 175, heavy: true, hitStop: 0.105, shake: 6, mpGain: 8 });
     }
-    if (h.stateTime >= 0.22 && tryStartSkill(true)) {}
-    else if (h.stateTime >= 0.36) startHeroState("idle");
+    if (h.stateTime >= 0.22 && tryStartSkill(ix)) {}
+    else if (h.stateTime >= 0.36 || canRecover(0.28)) startHeroState("idle");
   }
   else if (h.state === "upper") {
     h.vx *= Math.pow(0.04, dt);
@@ -1424,7 +1555,10 @@ function updateHero(dt) {
       // Classic DNF jump-cancel into air juggle!
       startHeroState("jump");
       h.vh = -275; h.h = 2; h.vx = h.facing * 90;
+      h.airSpeed = 124; h.airSwings = 0;
       sfx.jump();
+    } else if (h.stateTime >= 0.20 && tryStartSkill(ix)) {
+      // launcher cancels into another skill
     } else if (h.stateTime >= 0.28) {
       startHeroState("idle");
     }
@@ -1437,10 +1571,12 @@ function updateHero(dt) {
       h.vx = 0; h.vz = 0;
       sfx.slam();
       addShake(8.5);
-      spawnSlashArc(h.x + h.facing * 34, h.z, 8, h.facing, "slam");
+      landHero();
+      spawnSlash(h, "cleave");
+      spawnShock(h.x + h.facing * 34, h.z, 84);
       burstParticles(h.x + h.facing * 34, h.z, 6, 26, "#ff3c4d", 160, 320);
       burstParticles(h.x + h.facing * 34, h.z, 4, 16, "#ffb84d", 130, 260);
-      applyHeroHitbox({ reach: 96, back: 28, zTol: 40, mult: 2.25, kbX: 130, launch: 230, heavy: true, breakArmor: true, hitStop: 0.11, shake: 8.5 });
+      applyHeroHitbox({ reach: 96, back: 28, zTol: 40, mult: 2.25, kbX: 130, launch: 230, heavy: true, breakArmor: true, hitStop: 0.13, shake: 8.5 });
     }
     if (h.atkStepDone && h.stateTime >= 0.52) startHeroState("idle");
   }
@@ -1452,7 +1588,7 @@ function updateHero(dt) {
       h.hitIds.clear();
       if (ix !== 0) h.facing = ix;
       sfx.swing(1.1 + seg * 0.12);
-      spawnSlashArc(h.x + h.facing * 26, h.z, 24, h.facing, seg === 2 ? "upper" : "atk1");
+      spawnSlash(h, seg === 2 ? "cleave" : "dash");
     }
     if (h.stateTime < 0.44) {
       h.vx = h.facing * 255;
@@ -1475,11 +1611,23 @@ function updateHero(dt) {
   }
   else if (h.state === "awaken") {
     h.vx = 0; h.vz = 0;
+    // Charge-up: blood motes converge on the blade
+    if (h.stateTime < 0.18) {
+      for (let i = 0; i < 3; i++) {
+        const a = Math.random() * Math.PI * 2, d = 46 + Math.random() * 30;
+        game.particles.push({
+          x: h.x + Math.cos(a) * d, z: h.z, h: Math.max(2, 40 + Math.sin(a) * d), streak: true,
+          vx: -Math.cos(a) * d / 0.18, vz: 0, vh: Math.sin(a) * d / 0.18,
+          size: 2, color: i === 0 ? "#ffd0e0" : "#ff3c6c", gravity: 0, life: 0.18, maxLife: 0.18,
+        });
+      }
+    }
     // Summon 5 erupting blood-sword pillars ahead!
     if (h.stateTime >= 0.18 && !h.atkStepDone) {
       h.atkStepDone = true;
       sfx.slam();
       addShake(10);
+      game.screenFlash = 0.2;
       for (let i = 0; i < 5; i++) {
         const px = Math.max(36, Math.min(r.width - 36, h.x + h.facing * (48 + i * 48)));
         const pz = Math.max(FLOOR_TOP + 10, Math.min(FLOOR_BOT - 8, h.z + (i % 2 === 0 ? -10 : 12)));
@@ -1492,6 +1640,14 @@ function updateHero(dt) {
       }
     }
     if (h.stateTime >= 0.72) startHeroState("idle");
+  }
+
+  // Crimson afterimage trail
+  const trailing = h.state === "dash3" || h.state === "slam" || (h.sprinting && h.state === "run");
+  h.ghostTimer -= dt;
+  if (trailing && h.ghostTimer <= 0) {
+    h.ghostTimer = h.state === "run" ? 0.07 : 0.035;
+    game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, life: 0.2, maxLife: 0.2 });
   }
 
   // Integrate hero physics
@@ -1624,6 +1780,7 @@ function updateMobAI(e, dt, dx, dz, absX, absZ) {
       e.state = "attack";
       e.stateTime = 0;
       e.vx = e.facing * (e.type === "goblin" ? 130 : 40);
+      spawnSlash(e, "enemy");
       sfx.swing(e.type === "goblin" ? 1.35 : 0.78);
     }
   } else if (e.state === "attack") {
@@ -1671,7 +1828,7 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
         e.stateTime = 0;
         e.superArmor = true;
         e.didHit = false;
-        e.telegraph = { kind: "smash", x: e.x + e.facing * 44, z: e.z, rx: 56, rz: 26 };
+        e.telegraph = { kind: "smash", dur: e.enraged ? 0.50 : 0.62, x: e.x + e.facing * 44, z: e.z, rx: 56, rz: 26 };
         sfx.bossRoar();
         return;
       } else if (absX > 110 && absZ <= 34) {
@@ -1681,7 +1838,7 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
         e.superArmor = true;
         e.didHit = false;
         e.rushDir = e.facing;
-        e.telegraph = { kind: "lane", x0: e.x, dir: e.rushDir, z: e.z };
+        e.telegraph = { kind: "lane", dur: e.enraged ? 0.44 : 0.54, x0: e.x, dir: e.rushDir, z: e.z };
         sfx.bossRoar();
         return;
       }
@@ -1703,6 +1860,7 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
       sfx.slam();
       addShake(9);
       const sx = e.x + e.facing * 46;
+      spawnShock(sx, e.z, 72);
       burstParticles(sx, e.z, 6, 28, "#ff9933", 155, 300);
       burstParticles(sx, e.z, 4, 18, "#ff3c4d", 125, 250);
       if (Math.abs(h.x - sx) <= 60 && Math.abs(h.z - e.z) <= 28 && h.h < 32) {
@@ -1785,7 +1943,9 @@ function updateWorldEffects(dt) {
           registerCombo(1);
           if (e.type !== "boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
           addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, "#ff66ff", 1.3);
-          burstParticles(e.x, e.z, e.h + 28, 14, "#ff66ff", 135);
+          burstParticles(e.x, e.z, e.h + 28, 8, "#ff66ff", 135);
+          spawnImpact(e.x, e.z, e.h + 30, h.facing, "#ff66ff", true);
+          game.hitStop = Math.max(game.hitStop, 0.045);
           if (e.hp <= 0) onEnemyKilled(e);
         }
       }
@@ -1854,10 +2014,32 @@ function updateWorldEffects(dt) {
     }
   }
 
-  // Slashes, particles, popups
   for (let i = game.slashes.length - 1; i >= 0; i--) {
     game.slashes[i].life -= dt;
     if (game.slashes[i].life <= 0) game.slashes.splice(i, 1);
+  }
+  for (let i = game.shocks.length - 1; i >= 0; i--) {
+    game.shocks[i].age += dt;
+    if (game.shocks[i].age >= game.shocks[i].dur) game.shocks.splice(i, 1);
+  }
+
+  // Smooth camera tracking
+  const targetCam = Math.max(0, Math.min(r.width - W, h.x - W * 0.42));
+  game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
+}
+
+// Purely cosmetic layer. Also runs during hit-stop: actors and blades freeze on
+// contact while sparks, numbers and shake keep moving, which is what sells the impact.
+function updateFx(dt) {
+  if (game.comboPop > 0) game.comboPop = Math.max(0, game.comboPop - dt);
+  for (const a of [game.hero, ...game.enemies]) {
+    a.lagHp = Math.max(a.hp, (a.lagHp ?? a.maxHp) - a.maxHp * 0.35 * dt);
+  }
+  for (const list of [game.impacts, game.ghosts]) {
+    for (let i = list.length - 1; i >= 0; i--) {
+      list[i].life -= dt;
+      if (list[i].life <= 0) list.splice(i, 1);
+    }
   }
   for (let i = game.particles.length - 1; i >= 0; i--) {
     const pt = game.particles[i];
@@ -1876,13 +2058,10 @@ function updateWorldEffects(dt) {
     if (pp.life <= 0) game.popups.splice(i, 1);
   }
 
-  // Smooth camera tracking
-  const targetCam = Math.max(0, Math.min(r.width - W, h.x - W * 0.42));
-  game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
-
-  // Camera shake decay
-  if (game.shake > 0.1) {
-    game.shakeX = Math.round((Math.random() * 2 - 1) * game.shake);
+  // Camera shake decay, plus a short directional kick away from the hit
+  game.kickX = Math.abs(game.kickX) > 0.3 ? game.kickX * Math.pow(0.00002, dt) : 0;
+  if (game.shake > 0.1 || game.kickX !== 0) {
+    game.shakeX = Math.round((Math.random() * 2 - 1) * game.shake + game.kickX);
     game.shakeY = Math.round((Math.random() * 2 - 1) * game.shake);
     game.shake *= Math.pow(0.0008, dt);
   } else {
@@ -1908,26 +2087,28 @@ function tick(dt) {
 
   if (game.mode !== "play") return;
 
-  tickBuffers(dt);
-
   if (game.slowMoTimer > 0) {
     game.slowMoTimer -= dt;
     if (game.slowMoTimer <= 0) game.timeScale = 1;
   }
   const sdt = dt * game.timeScale;
   game.runTime += dt;
+  game.screenFlash = Math.max(0, game.screenFlash - 2.2 * dt);
+  game.hurtVig = Math.max(0, game.hurtVig - 2.4 * dt);
 
   if (game.hitStop > 0) {
     game.hitStop -= dt;
-    // Still decay shake slightly during hitstop for crunch!
-    game.shakeX = Math.round((Math.random() * 2 - 1) * Math.max(1.5, game.shake));
-    game.shakeY = Math.round((Math.random() * 2 - 1) * Math.max(1.5, game.shake));
+    updateFx(dt);
     return;
   }
 
+  // Buffers must not age during hit-stop, or presses made on impact expire before
+  // the hero is able to act on them.
+  tickBuffers(dt);
   updateHero(sdt);
   updateEnemies(sdt);
   updateWorldEffects(sdt);
+  updateFx(sdt);
 }
 
 // ========================
@@ -1937,14 +2118,20 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   if (!sp) return;
   const sx = Math.round(wx - game.camX + (opts.jitterX || 0));
   const sy = Math.round(wz - wh);
-  const src = opts.flash ? sp.flash : opts.gold ? sp.gold : sp.img;
+  const src = opts.flash ? sp.flash : opts.red ? sp.redTint : opts.gold ? sp.gold : sp.img;
   const pad = opts.gold ? 1 : 0;
 
   ctx.save();
   if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
   ctx.translate(sx, sy);
   if (facing < 0) ctx.scale(-1, 1);
+  if (opts.rot) { ctx.translate(0, -sp.h / 2); ctx.rotate(opts.rot); ctx.translate(0, sp.h / 2); }
+  if (opts.squash) ctx.scale(1 + opts.squash, 1 - opts.squash);
   ctx.drawImage(src, Math.round(-sp.ax - pad), Math.round(-sp.ay - pad));
+  if (opts.tint > 0 && !opts.flash) {
+    ctx.globalAlpha *= opts.tint;
+    ctx.drawImage(sp.redTint, Math.round(-sp.ax), Math.round(-sp.ay));
+  }
   ctx.restore();
 }
 
@@ -1971,7 +2158,8 @@ function getHeroSprite() {
 
 function renderBackground(room) {
   // Seamless horizontal tiling of our 480x270 ASF Hi-bit dungeon plate
-  const ox = Math.floor(-game.camX) % W;
+  // round(), like the sprites: floor() made props jitter 1px against the floor while panning
+  const ox = Math.round(-game.camX) % W;
   ctx.drawImage(IMG.plate.img, ox, 0);
   if (ox < 0) ctx.drawImage(IMG.plate.img, ox + W, 0);
 
@@ -2038,42 +2226,82 @@ function renderShadow(wx, wz, rx, ry, hAir = 0) {
 }
 
 function renderSlash(sl) {
+  const k = SLASH_KINDS[sl.kind], o = sl.owner;
   const t = 1 - sl.life / sl.maxLife;
-  const sx = Math.round(sl.x - game.camX);
-  const sy = Math.round(sl.z - sl.h);
+  const frame = SLASH_FRAMES[sl.kind][Math.min(SLASH_FRAME_COUNT - 1, Math.floor(t * SLASH_FRAME_COUNT))];
   ctx.save();
-  ctx.translate(sx, sy);
+  ctx.translate(Math.round(o.x + sl.facing * k.ox - game.camX), Math.round(o.z - o.h - k.oy));
   if (sl.facing < 0) ctx.scale(-1, 1);
-  ctx.globalAlpha = Math.max(0, 1 - t * 0.9);
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  // Additive second pass = cheap bloom
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.45 * (1 - t);
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  ctx.restore();
+}
 
-  if (sl.kind === "atk1") {
-    // Crisp horizontal crimson-white crescent
-    ctx.strokeStyle = "#ff2e4c"; ctx.lineWidth = 7;
-    ctx.beginPath(); ctx.arc(-10, 0, 34, -0.75, 0.55); ctx.stroke();
-    ctx.strokeStyle = "#fff1c2"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(-8, 0, 34, -0.65, 0.45); ctx.stroke();
-  } else if (sl.kind === "atk2") {
-    ctx.strokeStyle = "#ff4757"; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.arc(-8, 6, 38, -1.25, 0.35); ctx.stroke();
-    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(-6, 6, 38, -1.1, 0.25); ctx.stroke();
-  } else if (sl.kind === "upper") {
-    ctx.strokeStyle = "#ff9b42"; ctx.lineWidth = 8;
-    ctx.beginPath(); ctx.arc(-6, 2, 36, -1.55, 0.2); ctx.stroke();
-    ctx.strokeStyle = "#fff8d6"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(-4, 2, 36, -1.45, 0.1); ctx.stroke();
-  } else if (sl.kind === "slam") {
-    // Ground shockwave rings + jagged crimson spikes!
-    const rad = 18 + t * 52;
-    ctx.strokeStyle = "#ff3c4d"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.ellipse(0, 6, rad, rad * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(0, 6, rad * 0.72, rad * 0.26, 0, 0, Math.PI * 2); ctx.stroke();
-    for (let k = -2; k <= 2; k++) {
-      const sh = Math.round((1 - t) * 26);
-      ctx.fillStyle = k % 2 === 0 ? "#ff4757" : "#ffb84d";
-      ctx.fillRect(k * 14 - 3, 6 - sh, 6, sh);
+function renderShockGround(s) {
+  ctx.save();
+  ctx.translate(Math.round(s.x - game.camX), s.z);
+  const fade = 1 - s.age / s.dur;
+  const path = () => {
+    ctx.beginPath();
+    for (const pts of s.cracks) {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
     }
+    ctx.stroke();
+  };
+  ctx.globalAlpha = Math.min(1, fade * 1.6);
+  ctx.strokeStyle = "#12080e"; ctx.lineWidth = 3; path();
+  ctx.globalAlpha = Math.max(0, 1 - s.age / 0.6);
+  ctx.strokeStyle = s.age < 0.12 ? "#ffb35c" : "#ff5a34"; ctx.lineWidth = 1.5; path();
+  const t = s.age / 0.32;
+  if (t < 1) {
+    const rad = s.radius * (0.3 + 0.8 * (1 - (1 - t) * (1 - t)));
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = "#ff3c4d"; ctx.lineWidth = 1 + 5 * (1 - t);
+    ctx.beginPath(); ctx.ellipse(0, 0, rad, rad * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#ffd98a"; ctx.lineWidth = 1 + 2 * (1 - t);
+    ctx.beginPath(); ctx.ellipse(0, 0, rad * 0.82, rad * 0.29, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Tapered shards thrown up by the shockwave
+function renderShockSpikes(s) {
+  const t = s.age / 0.26;
+  if (t >= 1) return;
+  const x0 = Math.round(s.x - game.camX);
+  const grow = t < 0.25 ? t / 0.25 : 1 - (t - 0.25) / 0.75;
+  for (let k = -3; k <= 3; k++) {
+    const sh = Math.round(grow * s.radius * (0.62 - Math.abs(k) * 0.12));
+    const bx = x0 + Math.round(k * s.radius * 0.17);
+    const lean = k * 0.22;
+    for (let y = 0; y < sh; y += 2) {
+      const w = Math.max(1, Math.round(7 * (1 - y / sh)));
+      const x = bx + Math.round(y * lean) - (w >> 1);
+      ctx.fillStyle = "#ff3c4d"; ctx.fillRect(x, s.z - y - 2, w, 2);
+      if (w > 3) { ctx.fillStyle = "#ffd98a"; ctx.fillRect(x + 2, s.z - y - 2, w - 4, 2); }
+    }
+  }
+}
+
+function renderImpact(im) {
+  const t = 1 - im.life / im.maxLife;
+  const len = (im.big ? 30 : 18) * (0.55 + 0.45 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2));
+  const thick = (im.big ? 7 : 4.5) * (1 - t);
+  ctx.save();
+  ctx.translate(Math.round(im.x - game.camX), Math.round(im.z - im.h));
+  ctx.rotate(im.rot);
+  ctx.globalCompositeOperation = "lighter";
+  for (const [col, m] of [[im.color, 1], ["#ffffff", 0.6]]) {
+    const l = len * m, w = thick * m;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(l, 0); ctx.lineTo(w, w); ctx.lineTo(0, l * 0.6); ctx.lineTo(-w, w);
+    ctx.lineTo(-l, 0); ctx.lineTo(-w, -w); ctx.lineTo(0, -l * 0.6); ctx.lineTo(w, -w);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -2082,12 +2310,14 @@ function renderBossTelegraphs() {
   for (const e of game.enemies) {
     if (!e.telegraph) continue;
     const tg = e.telegraph;
-    const blink = 0.25 + 0.22 * Math.sin(game.time * 28);
+    const blink = 0.25 + 0.10 * Math.sin(game.time * 28);
+    const fill = Math.min(1, e.stateTime / tg.dur); // fills up exactly when the hit lands
     ctx.save();
     if (tg.kind === "smash") {
       const sx = Math.round(tg.x - game.camX);
       ctx.fillStyle = `rgba(255, 45, 65, ${blink})`;
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx * fill, tg.rz * fill, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.stroke();
     } else if (tg.kind === "lane") {
@@ -2096,6 +2326,7 @@ function renderBossTelegraphs() {
       const rx = Math.min(xStart, xStart + len);
       ctx.fillStyle = `rgba(255, 45, 65, ${blink})`;
       ctx.fillRect(rx, tg.z - 18, Math.abs(len), 36);
+      ctx.fillRect(tg.dir > 0 ? xStart : xStart + len * fill, tg.z - 18, Math.abs(len) * fill, 36);
       ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 1.5;
       ctx.strokeRect(rx, tg.z - 18, Math.abs(len), 36);
     }
@@ -2105,23 +2336,38 @@ function renderBossTelegraphs() {
 
 function renderPillars() {
   for (const p of game.pillars) {
-    if (p.delay > 0) continue;
-    const t = p.age / p.dur;
     const sx = Math.round(p.x - game.camX);
     const sy = Math.round(p.z);
-    const w = Math.round((1 - t * 0.5) * 34);
-    const alpha = Math.max(0, 1 - t);
     ctx.save();
-    ctx.globalAlpha = alpha * 0.85;
-    ctx.fillStyle = "#c81d4e";
-    ctx.fillRect(sx - w / 2, sy - 190, w, 192);
-    ctx.fillStyle = "#ff5c8a";
-    ctx.fillRect(sx - w * 0.3, sy - 190, Math.max(2, w * 0.6), 192);
-    ctx.fillStyle = "#fff5d6";
-    ctx.fillRect(sx - Math.max(2, w * 0.14), sy - 190, Math.max(4, w * 0.28), 192);
-    // Ground ring
+    if (p.delay > 0) {
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = "#ff2e5c";
+      ctx.beginPath(); ctx.ellipse(sx, sy, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    const t = p.age / p.dur;
+    const height = 168 * Math.min(1, 0.35 + p.age / 0.08);
+    const base = 40 * (t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65);
+    const seed = Math.floor(game.time * 30);
+    ctx.globalAlpha = Math.min(1, (1 - t) * 1.8);
+    // Flickering tapered blade: dark rim, crimson body, white-hot core
+    for (const [col, m] of [["#7a0c34", 1], ["#ff2e5c", 0.72], ["#ff9ab4", 0.42], ["#fff5e6", 0.2]]) {
+      ctx.fillStyle = col;
+      for (let y = 0; y < height; y += 4) {
+        const taper = 1 - Math.pow(y / height, 2.4);
+        const n = ((y * 31 + seed * 57 + Math.round(p.x) * 7) % 11) / 11;
+        const w = Math.round(base * m * taper * (0.78 + n * 0.4));
+        if (w > 0) ctx.fillRect(sx - (w >> 1), sy - y - 4, w, 4);
+      }
+    }
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = (1 - t) * 0.3;
+    ctx.fillStyle = "#ff2e5c";
+    ctx.beginPath(); ctx.ellipse(sx, sy, 34 + t * 22, 12 + t * 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1 - t;
     ctx.strokeStyle = "#ff80aa"; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.ellipse(sx, sy, 22 + t * 18, 9 + t * 6, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(sx, sy, 22 + t * 26, 8 + t * 9, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 }
@@ -2187,6 +2433,9 @@ function renderHUD() {
       ctx.fillRect(bx, by + 10, bw, 7);
     }
     if (remBars >= 1) {
+      const lagFrac = Math.min(1, ((target.lagHp ?? target.hp) - (remBars - 1) * barHp) / barHp);
+      ctx.fillStyle = "#fff0c8";
+      ctx.fillRect(bx, by + 10, Math.round(bw * lagFrac), 7);
       ctx.fillStyle = palette[(remBars - 1) % palette.length];
       ctx.fillRect(bx, by + 10, Math.round(bw * curFrac), 7);
     }
@@ -2203,7 +2452,7 @@ function renderHUD() {
     const cx = W - 92, cy = 42;
     const rank = game.combo >= 25 ? "UNSTOPPABLE!" : game.combo >= 15 ? "SICK!!" : game.combo >= 8 ? "AWESOME!" : "GOOD!";
     ctx.fillStyle = "#ffd347";
-    ctx.font = "bold 18px monospace";
+    ctx.font = `bold ${18 + Math.round(game.comboPop / 0.14 * 9)}px monospace`;
     ctx.fillText(`${game.combo}`, cx, cy);
     ctx.fillStyle = "#ff5e6c";
     ctx.font = "bold 9px monospace";
@@ -2244,6 +2493,7 @@ function renderHUD() {
 
   // HP
   ctx.fillStyle = "#28141c"; ctx.fillRect(8, hy + 12, 112, 6);
+  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(8, hy + 12, Math.round(112 * (h.lagHp / h.maxHp)), 6);
   ctx.fillStyle = "#e53946"; ctx.fillRect(8, hy + 12, Math.round(112 * (h.hp / h.maxHp)), 6);
   ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 12, Math.round(112 * (h.hp / h.maxHp)), 2);
   ctx.font = "bold 7px monospace";
@@ -2443,19 +2693,25 @@ function render() {
     return;
   }
 
+  const room = ROOMS[game.roomIdx];
+  // Underlay: the shaken frame leaves an uncovered strip at the edges, which would
+  // otherwise show smeared pixels from the previous frame.
+  if (game.shakeX || game.shakeY) renderBackground(room);
   ctx.save();
   ctx.translate(game.shakeX, game.shakeY);
-
-  const room = ROOMS[game.roomIdx];
   renderBackground(room);
 
   // Awakening dramatic dim overlay behind actors
   if (game.dimAlpha > 0) {
     ctx.fillStyle = `rgba(12, 4, 16, ${game.dimAlpha})`;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(-20, -20, W + 40, H + 40);
   }
 
+  for (const s of game.shocks) renderShockGround(s);
   renderBossTelegraphs();
+  for (const g of game.ghosts) {
+    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { red: true, alpha: 0.5 * g.life / g.maxLife });
+  }
 
   // Build Y-sorted (2.5D Z-depth sorted) render list
   const drawables = [];
@@ -2534,12 +2790,19 @@ function render() {
         } else {
           sp = (e.state === "windup" || e.state === "attack") ? IMG.goblin.atk : IMG.goblin.idle;
         }
+        // Launched mobs tip backwards; the angle follows height so they are upright again on landing
+        const rot = e.type === "boss" ? 0
+          : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
+          : e.state === "hurt" ? -1.0 * Math.min(1, e.h / 36) : 0;
+        const winding = e.state === "windup" || e.state === "roar" || e.state === "rush_windup";
         const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
         drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
           flash: e.flash > 0,
           gold: e.superArmor && e.flash <= 0,
           jitterX: jx,
           alpha,
+          rot,
+          tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
         });
         // Small overhead HP bar for damaged non-boss mobs
         if (e.type !== "boss" && e.hp > 0 && e.hp < e.maxHp) {
@@ -2560,14 +2823,12 @@ function render() {
       draw: () => {
         renderShadow(h.x, h.z, 19, 6, h.h);
         const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && h.state !== "awaken";
-        // Crimson sprint/dash afterimage
-        if (h.state === "dash3" || h.sprinting) {
-          drawSprite(getHeroSprite(), h.x - h.facing * 9, h.z, h.h, h.facing, { alpha: 0.30, flash: false });
-        }
+        const swingPop = h.state.startsWith("atk") && h.stateTime < 0.06 ? 0.06 : 0;
         drawSprite(getHeroSprite(), h.x, h.z, h.h, h.facing, {
           flash: h.flash > 0,
           gold: h.superArmor && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
+          squash: h.landT > 0 ? h.landT * 1.4 : swingPop,
         });
       },
     });
@@ -2576,7 +2837,8 @@ function render() {
   drawables.sort((a, b) => a.z - b.z);
   for (const d of drawables) d.draw();
 
-  // Slashes & Awakening Pillars
+  // Slashes, shock spikes & Awakening Pillars
+  for (const s of game.shocks) renderShockSpikes(s);
   for (const sl of game.slashes) renderSlash(sl);
   renderPillars();
 
@@ -2588,8 +2850,15 @@ function render() {
     ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
     ctx.fillStyle = pt.color;
     ctx.fillRect(sx, sy, pt.size, pt.size);
+    if (pt.streak) {
+      for (let i = 1; i <= 5; i++) {
+        const w = i < 3 ? 2 : 1;
+        ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
+      }
+    }
     ctx.restore();
   }
+  for (const im of game.impacts) renderImpact(im);
 
   // Ambient dust motes
   ctx.fillStyle = "#ffe5ad";
@@ -2606,7 +2875,8 @@ function render() {
     ctx.save();
     ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.6);
     ctx.textAlign = "center";
-    const sz = Math.round(10 * pp.scale);
+    const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
+    const sz = Math.round(10 * pp.scale * punch);
     ctx.font = `bold ${sz}px monospace`;
     ctx.fillStyle = "#140912";
     ctx.fillText(pp.text, sx + 1, sy + 1);
@@ -2616,6 +2886,16 @@ function render() {
   }
 
   ctx.restore();
+
+  if (game.hurtVig > 0) {
+    ctx.globalAlpha = game.hurtVig;
+    ctx.drawImage(hurtVignette, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+  if (game.screenFlash > 0) {
+    ctx.fillStyle = `rgba(255, 236, 214, ${game.screenFlash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
 
   if (game.hero && (game.mode === "play" || game.mode === "pause")) renderHUD();
   renderOverlay();
@@ -2627,7 +2907,10 @@ function render() {
 let lastTs = 0, acc = 0;
 function loop(ts) {
   if (!lastTs) lastTs = ts;
-  const dt = Math.min(0.05, (ts - lastTs) / 1000);
+  let dt = Math.min(0.05, (ts - lastTs) / 1000);
+  // Snap near-60Hz frames to exactly one step; timer jitter otherwise yields
+  // occasional 0-tick / 2-tick frames that read as stutter.
+  if (Math.abs(dt - STEP) < 0.0025) dt = STEP;
   lastTs = ts;
   acc += dt;
   while (acc >= STEP) {
