@@ -14,7 +14,7 @@ export const CLASSES = {
     walk: [112, 68], run: [168, 88],
     stamina: 100,
     // i-frames cover iFrom..iTo; dodging a hit before `perfect` counts as a perfect dodge
-    dodge: { cost: 25, dur: 0.38, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [290, 150], backstep: 230 },
+    dodge: { cost: 30, dur: 0.38, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [290, 150], backstep: 230 },
     airWalk: 124, airRun: 168,
     combo: ["atk1", "atk2", "atk3"],
     air: {
@@ -36,8 +36,8 @@ export const CLASSES = {
     sprites: "striker",
     hp: 245, mp: 125, atk: 24,
     walk: [130, 76], run: [192, 96],
-    stamina: 115,
-    dodge: { cost: 22, dur: 0.34, iFrom: 0.03, iTo: 0.23, perfect: 0.12, speed: [315, 165], backstep: 245 },
+    stamina: 110,
+    dodge: { cost: 27, dur: 0.34, iFrom: 0.03, iTo: 0.23, perfect: 0.12, speed: [315, 165], backstep: 245 },
     airWalk: 138, airRun: 186,
     combo: ["str_atk1", "str_atk2", "str_atk3", "str_atk4"],
     air: {
@@ -64,14 +64,14 @@ export const CLASSES = {
     sprites: "ranger",
     hp: 230, mp: 135, atk: 23,
     walk: [122, 74], run: [182, 94],
-    stamina: 110,
-    dodge: { cost: 23, dur: 0.36, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [305, 160], backstep: 255 },
+    stamina: 105,
+    dodge: { cost: 28, dur: 0.36, iFrom: 0.04, iTo: 0.24, perfect: 0.12, speed: [305, 160], backstep: 255 },
     airWalk: 132, airRun: 178,
     combo: ["rng_atk1", "rng_atk2", "rng_atk3"],
     air: {
       maxSwings: 3, dur: 0.18, slashes: ["rangerKick", "rangerKick", "rangerKick"],
       projectile: { kind: "bullet", opts: { mult: 0.95, kbX: 48, juggleLift: 150, hitStop: 0.035, mpGain: 4 } },
-      hit: { from: 0.04, to: 0.15, reach: 44, zTol: 26, mult: 0.85, kbX: 60, juggleLift: 160, hitStop: 0.04, mpGain: 4 },
+      hit: { from: 0.04, to: 0.15, reach: 44, zTol: 26, mult: 0.2, kbX: 60, juggleLift: 160, hitStop: 0.04, mpGain: 4 },
     },
     // Looks only. `muzzles`: [front, back] barrel tips per sprite as [ahead, up] from the feet
     look: {

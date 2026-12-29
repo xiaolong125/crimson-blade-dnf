@@ -64,25 +64,26 @@ const DRAW = {
   inchBlast: (t, seed) => {
     for (let i = 0; i < 3; i++) {
       const u = Math.min(1, t * 1.5 - i * 0.18);
-      if (u > 0) ring(38 + i * 20 + u * 22, -42, 6 + u * 9, 18 + u * (30 - i * 5), 5 * (1 - u) + 1, { pal: i === 1 ? GOLD : BLUE, gone: u * 0.85 });
+      if (u > 0) ring(38 + i * 20 + u * 22, -42, 6 + u * 9, 18 + u * (24 - i * 5), 3 * (1 - u) + 1, { pal: i === 1 ? GOLD : BLUE, gone: u * 0.85 });
     }
-    for (let i = 0; i < 6; i++) {
-      const a = -1 + i * 0.4;
-      bolt(38, -42, 38 + Math.cos(a) * (46 + t * 44), -42 + Math.sin(a) * (30 + t * 26), { pal: i % 2 ? GOLD : BLUE, w: 7 * (1 - t) + 2, seed: seed + i });
+    for (let i = 0; i < 4; i++) {
+      const a = -0.75 + i * 0.5;
+      bolt(38, -42, 38 + Math.cos(a) * (40 + t * 30), -42 + Math.sin(a) * (26 + t * 18), { pal: i % 2 ? GOLD : BLUE, w: 7 * (1 - t) + 2, seed: seed + i });
     }
   },
 
   // Whirlwind that the spinning kicks carry along
   cyclone: (t) => {
     const fade = Math.max(0, (t - 0.7) / 0.3);
-    for (let i = 0; i < 6; i++) {
+    ctx.globalAlpha *= 0.65; // the kicks inside have to stay readable
+    for (let i = 0; i < 5; i++) {
       const a = t * 34 + i * 1.3, r = 17 + i * 5;
-      ring(Math.sin(t * 20 + i) * 3, -4 - i * 13, r, r * 0.3, 4, { pal: i % 3 === 2 ? BLUE : JADE, from: a, to: a + 3.6, gone: fade });
+      ring(Math.sin(t * 20 + i) * 3, -4 - i * 13, r, r * 0.3, 3, { pal: i % 3 === 2 ? BLUE : JADE, from: a, to: a + 3.6, gone: fade });
     }
   },
   kickBurst: (t, seed) => {
-    thrust(34, -30, 36, 28, t, JADE, seed);
-    ring(20, -30, 20 + t * 34, 20 + t * 26, 5 * (1 - t) + 1, { pal: JADE, from: -1.2, to: 1.2, gone: t * 0.8 });
+    thrust(34, -30, 30, 20, t, JADE, seed);
+    ring(20, -30, 18 + t * 26, 18 + t * 20, 3 * (1 - t) + 1, { pal: JADE, from: -1.2, to: 1.2, gone: t * 0.8 });
   },
   palm: (t, seed) => {
     ring(38, -36, 5 + t * 8, 12 + t * 14, 4 * (1 - t) + 1, { gone: t * 0.8 });
@@ -91,7 +92,7 @@ const DRAW = {
 
   // Awakening: lightning crawls over the body
   aura: (t, seed) => {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 3; i++) {
       const x = noise(seed + i * 7) * 22, y = -8 - (i * 15 + seed * 5) % 62;
       bolt(x, y, x + noise(seed + i) * 16, y - 22, { pal: i % 2 ? GOLD : BLUE, amp: 6, w: 3, seed: seed + i });
     }
@@ -156,11 +157,10 @@ export function renderSkyBolt(p, x, y) {
   } else {
     const t = p.age / p.dur, left = 1 - t, seed = Math.floor(p.age * 22) + p.x;
     ctx.globalAlpha = Math.min(1, left * 1.8);
-    bolt(x + noise(p.x) * 34, 0, x, y, { amp: 15, w: 15 * left + 2, seed });
-    bolt(x + noise(p.x + 1) * 60, 0, x, y, { pal: GOLD, amp: 20, w: 5 * left + 1, seed: seed + 9 });
+    bolt(x + noise(p.x) * 34, 0, x, y, { amp: 13, w: 9 * left + 1, seed });
     for (const side of [-1, 1]) bolt(x, y - 6, x + side * (24 + t * 26), y - 16 + noise(seed + side) * 14, { amp: 6, w: 4 * left + 1, seed: seed + side });
-    ring(x, y, 16 + t * 34, 6 + t * 12, 5 * left + 1, { gone: t * 0.8 });
-    ring(x, y, 9 + t * 20, 4 + t * 7, 3, { pal: GOLD, gone: t });
+    ring(x, y, 14 + t * 24, 5 + t * 8, 3 * left + 1, { gone: t * 0.8 });
+    ring(x, y, 8 + t * 14, 3 + t * 5, 2, { pal: GOLD, gone: t });
   }
   ctx.restore();
 }

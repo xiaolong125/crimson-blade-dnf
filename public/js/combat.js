@@ -10,7 +10,7 @@ import { writeSave } from "./save.js";
 import { game } from "./state.js";
 
 // Situational damage from equipment
-function bonusMul(e, backAttack, opts) {
+export function bonusMul(e, backAttack, opts) {
   const h = game.hero, m = h.mods;
   let mul = 1;
   if (backAttack) mul += m.back;
@@ -22,7 +22,7 @@ function bonusMul(e, backAttack, opts) {
   return mul;
 }
 
-function onDamageDealt(dmg) {
+export function onDamageDealt(dmg) {
   const h = game.hero;
   const share = (h.buffs.lifesteal > 0 ? 0.12 : 0) + (ruled(game.progress, "leech") ? 0.05 : 0);
   if (share) h.hp = Math.min(h.maxHp, h.hp + dmg * share);

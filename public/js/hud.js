@@ -154,7 +154,7 @@ export function renderHUD() {
   ctx.fillText(`${CLASSES[h.classId].name} LV.${level(game.progress)}`, 8, hy + 8);
 
   // Active buffs, just above the bar
-  const BUFFS = { lifesteal: ["血誓", "#ff5e6c"], stone: ["石像", "#ffcf40"] };
+  const BUFFS = { lifesteal: ["血誓", "#ff5e6c"], stone: ["石像", "#ffcf40"], haste: ["疾射", "#ff8ae0"] };
   let bx0 = 8;
   for (const k in BUFFS) {
     if (!(h.buffs[k] > 0)) continue;
@@ -182,7 +182,7 @@ export function renderHUD() {
   ctx.fillStyle = "#080f1a"; ctx.fillText(mpTxt, 12, hy + 23);
   ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, 11, hy + 22);
 
-  // Stamina; turns grey while too winded to sprint
+  // Stamina; turns grey while too winded to sprint or dodge
   ctx.fillStyle = "#16241a"; ctx.fillRect(8, hy + 24, 112, 3);
   ctx.fillStyle = h.winded ? "#8a8f86" : "#5fc46a"; ctx.fillRect(8, hy + 24, Math.round(112 * (h.stamina / h.maxStamina)), 3);
 

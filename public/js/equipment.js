@@ -15,7 +15,7 @@ export function computeStats(classId, loadout, levels, reforged) {
     const item = EQUIP_SLOTS[slot].items[loadout[slot]];
     for (const k in item?.mods) mods[k] += item.mods[k] * (k === "dodgeCost" ? 1 : 1 + 0.3 * (reforged[loadout[slot]] || 0));
   }
-  mods.skillDmg += levels.foc * 0.02;
+  mods.skillDmg += levels.foc * 0.04;
   const weapon = WEAPONS[loadout.weapon];
   return {
     mods,
@@ -49,6 +49,10 @@ export function equip(h, slot, id) {
   applyLoadout(h);
   return true;
 }
+
+// Fractions added to walking speed and to normal-attack speed while `haste` (the ranger's awakening) lasts
+const NO_HASTE = { move: 0, fire: 0 }, HASTE = { move: 0.15, fire: 0.2 };
+export const hasteOf = (h) => (h.buffs.haste > 0 ? WEAPONS[h.loadout.weapon].haste || HASTE : NO_HASTE);
 
 export function skillCost(h, id) {
   return Math.round(ACTIONS[id].mp * (1 - h.mods.mpCost) * (ruled(game.progress, "quick") ? 0.5 : 1));

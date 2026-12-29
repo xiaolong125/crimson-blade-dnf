@@ -7,7 +7,7 @@ import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { ruled, sealed } from "./dm-events.js";
 import { note } from "./dungeon-master.js";
-import { skillCooldown, skillCost } from "./equipment.js";
+import { hasteOf, skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { openMenu } from "./menu.js";
@@ -103,11 +103,12 @@ function tryDodge(ix, iz) {
   const h = game.hero;
   if (h.h > 0 || !(buffer.dodge > 0)) return false;
   buffer.dodge = 0;
-  if (h.stamina <= 0) { addPopup(h.x, h.z - 58, "体力不足", "#8fd98a", 0.9); return false; }
+  if (h.stamina <= 0 || h.winded) { addPopup(h.x, h.z - 58, "体力不足", "#8fd98a", 0.9); return false; }
   const d = CLASSES[h.classId].dodge;
-  // Any stamina left is enough for one more roll; running dry only delays recovery
+  // Any stamina left is enough for one more roll, but running dry means catching breath first (`winded`)
   h.stamina = Math.max(0, h.stamina - (d.cost + h.mods.dodgeCost) * (ruled(game.progress, "heavy_dodge") ? 2 : 1));
-  h.staminaDelay = 0.5;
+  if (h.stamina <= 0) h.winded = true;
+  h.staminaDelay = 0.7;
   startHeroState("dodge");
   note("dodge");
   const rolling = ix !== 0 || iz !== 0;
@@ -123,13 +124,13 @@ function tryDodge(ix, iz) {
 function updateStamina(h, sprintingNow, dt) {
   // Sprinting is free once the room is safe, so walking back for souls is not a chore
   if (sprintingNow && !game.roomCleared) {
-    h.stamina = Math.max(0, h.stamina - 12 * dt);
-    h.staminaDelay = 0.5;
+    h.stamina = Math.max(0, h.stamina - 15 * dt);
+    h.staminaDelay = 0.7;
     if (h.stamina <= 0) h.winded = true;
   } else if (h.staminaDelay > 0) {
     h.staminaDelay = Math.max(0, h.staminaDelay - dt);
   } else {
-    h.stamina = Math.min(h.maxStamina, h.stamina + 45 * (1 + h.mods.staRegen) * dt);
+    h.stamina = Math.min(h.maxStamina, h.stamina + 32 * (1 + h.mods.staRegen) * dt);
   }
   if (h.stamina >= 25) h.winded = false;
 }
@@ -246,8 +247,10 @@ export function updateHero(dt) {
   const r = ROOMS[game.roomIdx];
   const cls = CLASSES[h.classId];
 
-  h.stateTime += dt;
-  h.animTimer += dt;
+  const haste = hasteOf(h);
+  // Only normal attacks speed up: a skill's timeline is what its damage is balanced around
+  h.stateTime += dt * (h.state in ATTACKS || h.state === "air_atk" ? 1 + haste.fire : 1);
+  h.animTimer += dt * (1 + haste.move);
   if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
   if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
   if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
@@ -321,7 +324,7 @@ export function updateHero(dt) {
       startHeroState("jump");
       h.vh = -285;
       h.h = 1;
-      h.airSpeed = wantSprint ? cls.airRun : cls.airWalk; // sprint momentum carries through the jump
+      h.airSpeed = (wantSprint ? cls.airRun : cls.airWalk) * (1 + haste.move); // sprint momentum carries through the jump
       h.airSwings = 0;
       h.vx = ix * h.airSpeed;
       h.vz = iz * 64;
@@ -333,8 +336,8 @@ export function updateHero(dt) {
       if (ix !== 0) h.facing = ix;
       const [spdX, spdZ] = wantSprint ? cls.run : cls.walk;
       h.sprinting = wantSprint && (ix !== 0 || iz !== 0);
-      h.vx = ix * spdX;
-      h.vz = iz * spdZ;
+      h.vx = ix * spdX * (1 + haste.move);
+      h.vz = iz * spdZ * (1 + haste.move);
       if (ix !== 0 || iz !== 0) {
         h.state = "run";
         if (h.sprinting && Math.random() < 0.25) {
@@ -386,7 +389,7 @@ export function updateHero(dt) {
   updateStamina(h, h.sprinting && h.state === "run", dt);
 
   // Afterimage trail
-  const trailing = ACTIONS[h.state]?.ghosts || h.state === "dodge" || (h.sprinting && h.state === "run");
+  const trailing = ACTIONS[h.state]?.ghosts || h.state === "dodge" || ((h.sprinting || h.buffs.haste > 0) && h.state === "run");
   h.ghostTimer -= dt;
   if (trailing && h.ghostTimer <= 0) {
     h.ghostTimer = h.state === "run" ? 0.07 : 0.035;

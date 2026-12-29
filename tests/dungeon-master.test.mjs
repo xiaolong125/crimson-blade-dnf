@@ -252,7 +252,7 @@ test("三个职业都抢不走初始武器和初始遗物，抢光其他装备�
 test("喂 Boss：魂被吃掉、Boss 变强，击败后连本带利吐出来", async () => {
   await meet({ say: "喂", effect: { type: "feed", percent: 50 } }, { souls: 3000 }); read(); down("Enter"); off();
   assert.equal(game.progress.souls, 1500); assert.equal(game.progress.dm.fed, 1500);
-  world.loadRoom(roomIndex("throne")); const boss = game.enemies[0]; assert.equal(boss.maxHp, 1200);
+  world.loadRoom(roomIndex("throne")); const boss = game.enemies[0]; assert.equal(boss.maxHp, 1500);
   boss.hp = 1; strikeEnemy(boss, { mult: 1 }, 1); assert.equal(game.progress.souls, 1500 + 2000 + 2250); assert.equal(game.progress.dm.fed, 0);
 });
 

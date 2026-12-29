@@ -4,7 +4,7 @@ import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { renderHUD, renderOverlay } from "./hud.js";
-import { renderCoatTails, renderGunTwirl } from "./gunfire.js";
+import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
 import { ctx } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
 import { game } from "./state.js";
@@ -77,7 +77,7 @@ const GAITS = {
       } else if (h.state === "run" && h.sprinting) pose.rot = 0.12;
       else if (h.state === "run") pose.rot = Math.sin(h.animTimer * 7 * Math.PI / 2) * 0.04 - 0.03; // unhurried, leaning back
       // A sprinting jump turns twice around itself, coat flying
-      else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.turned = h.stateTime > 0.1 && h.stateTime < 0.42 && Math.floor((h.stateTime - 0.1) / 0.08) % 2 === 0;
+      else if (h.state === "jump" && h.airSpeed >= airRun && !h.airSwings) pose.turned = h.stateTime > 0.1 && h.stateTime < 0.42 && Math.floor((h.stateTime - 0.1) / 0.08) % 2 === 0;
       else if (h.state === "air_atk") pose.rot = 0.18; // aims down at the floor
       // Braced to shoot: lowers the guns from above a goblin's head to its face, so that level shots visibly connect
       else if (["atk1", "atk2"].includes(heroFrame(h))) { pose.rot = 0.09; pose.squash = 0.08; }
@@ -565,6 +565,7 @@ export function render() {
         const spin = ACTIONS[h.state]?.spin;
         const pose = heroPose(h), gait = gaitOf(h);
         const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
+        if (h.buffs.haste > 0) renderHaste(h);
         if (gait && h.sprinting && h.state === "run") gait.trail(h);
         drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
           rot: pose.rot,

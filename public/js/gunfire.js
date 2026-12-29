@@ -218,6 +218,25 @@ export function renderCoatTails(h) {
   ctx.restore();
 }
 
+// Haste after the awakening: dark rose flames lick up behind the body. Flickers during the last second.
+export function renderHaste(h) {
+  const left = h.buffs.haste, seed = Math.floor(game.time * 14);
+  if (left < 1 && Math.floor(game.time * 10) % 2) return;
+  ctx.save();
+  ctx.translate(Math.round(h.x - game.camX), Math.round(h.z - h.h));
+  ctx.globalAlpha = 0.8;
+  for (let i = 0; i < 7; i++) {
+    const x = (i - 3) * 9 - 3, base = [-2, -14, -34, -46, -34, -14, -2][i], tall = 36 + noise(seed + i * 3) * 9;
+    for (const [col, m] of [[VIOLET[0], 1], [ROSE[0], 0.8], [ROSE[1], 0.5]]) {
+      ctx.fillStyle = col;
+      for (let y = 0; y < tall * m; y += 2) block(x + Math.sin(game.time * 11 + i * 2 + y * 0.2) * y * 0.12, base - y, 14 * m * (1 - y / (tall * m)) + 1, 2);
+    }
+  }
+  const a = game.time * 7;
+  for (const turn of [0, Math.PI]) ring(0, 0, 22, 7, 2, { pal: ROSE, from: a + turn, to: a + turn + 1.6 });
+  ctx.restore();
+}
+
 // Now and then the front revolver is spun around the finger
 export function renderGunTwirl(h) {
   const t = (game.time % 3.6) / 0.55;

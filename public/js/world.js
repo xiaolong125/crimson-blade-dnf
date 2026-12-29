@@ -1,6 +1,6 @@
 import { updateAllies } from "./allies.js";
 import { sfx } from "./audio.js";
-import { onEnemyKilled } from "./combat.js";
+import { bonusMul, onDamageDealt, onEnemyKilled } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
@@ -30,7 +30,7 @@ export function createHero(classId = currentClassId()) {
     hpPots: p.flasks.hp, mpPots: p.flasks.mp,
     stamina: cls.stamina, maxStamina: cls.stamina, staminaDelay: 0, winded: false,
     critNext: 0, dodge: null,
-    buffs: { lifesteal: 0, stone: 0 },
+    buffs: { lifesteal: 0, stone: 0, haste: 0 },
     state: "idle", // idle, run, jump, air_atk, hurt, or an id from ACTIONS
     stateTime: 0,
     animTimer: 0,
@@ -95,7 +95,7 @@ export function spawnEnemy(spec) {
     id, type: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
     x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
     facing: -1,
-    hp: 960, maxHp: 960, atk: 48, speed: 58,
+    hp: 1200, maxHp: 1200, atk: 48, speed: 58,
     rangeX: 74, rangeZ: 28,
     state: "idle", stateTime: 0, aiCd: 0.9,
     flash: 0, shakeT: 0, superArmor: false,
@@ -273,8 +273,9 @@ function updateWorldEffects(dt) {
         if (e.hp <= 0 || p.hitIds.has(e.id)) continue;
         if (Math.abs(e.x - p.x) <= 36 && Math.abs(e.z - p.z) <= 32) {
           p.hitIds.add(e.id);
-          const dmg = Math.round(h.atk * 1.85);
+          const dmg = Math.round(h.atk * 4.5 * bonusMul(e, false, { skill: true }));
           e.hp = Math.max(0, e.hp - dmg);
+          onDamageDealt(dmg);
           e.flash = 0.14; e.shakeT = 0.16;
           game.lastTarget = e; game.lastTargetTimer = 4.5;
           game.score += dmg * 3;

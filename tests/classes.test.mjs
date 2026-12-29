@@ -4,7 +4,7 @@ import { CLASSES } from "../public/js/data/classes.js";
 import { equip } from "../public/js/equipment.js";
 import { canEquip } from "../public/js/progress.js";
 import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/save.js";
-import { down, dummy, env, fresh, game, render, step, tap, world } from "./harness.mjs";
+import { down, dummy, env, fresh, game, render, step, tap, up, world } from "./harness.mjs";
 import { SLASH_KINDS } from "../public/js/assets.js";
 import { ACTIONS } from "../public/js/data/skills.js";
 import { bulletHeight } from "../public/js/gunfire.js";
@@ -229,4 +229,23 @@ test("枪手弹道：地面开枪水平直飞且高度打得到哥布林，空�
     const [p] = game.projectiles; assert.ok(p.drop > 0); assert.ok(Math.abs(bulletHeight(p, e.x) - 26) < 1, `${bulletHeight(p, e.x)}`);
   }
   fresh({ classId: "ranger" }); game.enemies[0].x = 0; game.hero.x = 200; tap("Space"); step(12); tap("KeyJ"); step(1); assert.ok(game.projectiles[0].drop < 0.3, "没有目标时不会往脚下打");
+});
+
+test("枪手觉醒后 5 秒加移速和射速，死亡左轮加得更多，到时恢复；技能时间轴不变", () => {
+  const measure = (weapon, buffed) => {
+    const h = fresh({ classId: "ranger", dx: 600 }); equip(h, "weapon", weapon); game.enemies[0].x = 9999;
+    if (buffed) { tap("KeyO"); step(48); assert.equal(h.buffs.haste, 0, "打完六轮才给"); step(4); assert.ok(h.buffs.haste > 4.9); }
+    h.x = 60; const x0 = h.x; down("KeyD"); step(30); const walked = h.x - x0; keysUp(); step(5);
+    let shots = 0; const known = new Set(game.projectiles); down("KeyJ"); step(110, () => { for (const p of game.projectiles) if (!known.has(p)) { known.add(p); shots++; } render(); });
+    keysUp(); step(30); tap("KeyU"); let frames = 0; step(60, () => { if (h.state.startsWith("rng_")) frames++; });
+    step(240); assert.equal(h.buffs.haste, 0); assert.equal(h.state, "idle");
+    const x1 = h.x = 60; down("KeyD"); step(30); const after = h.x - x1; keysUp();
+    return { walked, shots, frames, after };
+  };
+  const keysUp = () => { for (const k of ["KeyD", "KeyJ"]) up(k); };
+  const base = measure("twin_revolvers", false), some = measure("twin_revolvers", true), more = measure("crimson_revolver", true), plain = measure("crimson_revolver", false);
+  assert.ok(Math.abs(some.walked / base.walked - 1.15) < 0.02 && Math.abs(more.walked / base.walked - 1.25) < 0.02, `${base.walked} ${some.walked} ${more.walked}`);
+  assert.ok(some.shots > base.shots && more.shots > some.shots, `${base.shots} ${some.shots} ${more.shots}`);
+  assert.equal(some.frames, base.frames); assert.equal(more.frames, plain.frames);
+  assert.ok(Math.abs(some.after - base.after) < 0.01 && Math.abs(more.after - base.after) < 0.01);
 });

@@ -68,7 +68,7 @@ export const ATTACKS = {
       ["sfx", "gunshot", false],
       ["projectile", "bullet", { mult: 0.96, kbX: 44, juggleLift: 155, hitStop: 0.03, mpGain: 5 }],
     ],
-    hits: [{ from: 0.02, to: 0.10, reach: 40, zTol: 26, mult: 0.85, kbX: 50, hitStop: 0.035, mpGain: 4 }],
+    hits: [{ from: 0.02, to: 0.10, reach: 40, zTol: 26, mult: 0.2, kbX: 50, hitStop: 0.035, mpGain: 4 }],
     cancelAt: 0.10, chain: true, recoverAt: 0.15, end: 0.21,
   },
   rng_atk2: {
@@ -86,7 +86,7 @@ export const ATTACKS = {
   rng_atk3: {
     sprite: "windup", lunge: 58, drag: 0.03,
     start: [["sfx", "punch", 1.2], ["slash", "rangerKick"]],
-    hits: [{ from: 0.04, to: 0.18, reach: 60, zTol: 30, mult: 1.32, kbX: 165, launch: 165, heavy: true, hitStop: 0.065, shake: 4.5, mpGain: 7 }],
+    hits: [{ from: 0.04, to: 0.18, reach: 60, zTol: 30, mult: 1.0, kbX: 165, launch: 165, heavy: true, hitStop: 0.065, shake: 4.5, mpGain: 7 }],
     cancelAt: 0.16, recoverAt: 0.22, end: 0.29,
   },
 };
@@ -109,7 +109,7 @@ export const SKILLS = {
         ["stop"], ["sfx", "slam"], ["shake", 8.5], ["touchdown"], ["slash", "cleave"], ["shock", 34, 84],
         ["burst", 34, 6, 26, "#ff3c4d", 160, 320], ["burst", 34, 4, 16, "#ffb84d", 130, 260],
       ],
-      hit: { reach: 96, back: 28, zTol: 40, mult: 2.25, kbX: 130, launch: 230, heavy: true, breakArmor: true, hitStop: 0.13, shake: 8.5 },
+      hit: { reach: 96, back: 28, zTol: 40, mult: 3.1, kbX: 130, launch: 230, heavy: true, breakArmor: true, hitStop: 0.13, shake: 8.5 },
     },
     end: 0.52,
   },
@@ -166,7 +166,7 @@ export const SKILLS = {
       ["sfx", "slam"], ["shake", 8.5], ["slash", "inchBlast", 0.32], ["shock", 38, 76],
       ["burst", 38, 24, 24, "#5cc8ff", 170, 180], ["burst", 38, 24, 16, "#ffd347", 145, 160],
     ] }],
-    hits: [{ from: 0.09, to: 0.22, reach: 96, back: 18, zTol: 36, mult: 2.35, kbX: 195, launch: 215, heavy: true, breakArmor: true, hitStop: 0.125, shake: 8.5 }],
+    hits: [{ from: 0.09, to: 0.22, reach: 96, back: 18, zTol: 36, mult: 3.2, kbX: 195, launch: 215, heavy: true, breakArmor: true, hitStop: 0.125, shake: 8.5 }],
     end: 0.42,
   },
   str_kick: {
@@ -179,8 +179,8 @@ export const SKILLS = {
       { at: 0.28, fx: [["rehit"], ["turn"], ["sfx", "slam"], ["slash", "kickBurst", 0.24]] },
     ],
     hits: [
-      { from: 0, to: 0.42, reach: 60, back: 16, zTol: 28, mult: 0.95, kbX: 75, hitStop: 0.032 },
-      { from: 0.28, to: 0.42, reach: 62, back: 16, zTol: 28, mult: 1.4, kbX: 145, launch: 195, heavy: true, hitStop: 0.075 },
+      { from: 0, to: 0.42, reach: 60, back: 16, zTol: 28, mult: 1.15, kbX: 75, hitStop: 0.032 },
+      { from: 0.28, to: 0.42, reach: 62, back: 16, zTol: 28, mult: 1.7, kbX: 145, launch: 195, heavy: true, hitStop: 0.075 },
     ],
     end: 0.50,
   },
@@ -189,9 +189,9 @@ export const SKILLS = {
     sprite: { cycle: ["atk1", "slam"], every: 0.07 }, armor: true, drag: 0.02,
     start: [["popup", 62, "雷光波动拳!", "#80e0ff", 1.1]],
     events: [
-      { at: 0.10, fx: [["sfx", "punch", 1.0], ["slash", "palm"], ["projectile", "thunderWave", { mult: 0.92, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
-      { at: 0.24, fx: [["sfx", "punch", 1.1], ["slash", "palm"], ["projectile", "thunderWave", { mult: 0.92, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
-      { at: 0.38, fx: [["sfx", "slam"], ["slash", "straight", 0.24], ["shake", 5], ["projectile", "thunderWave", { mult: 1.35, kbX: 150, launch: 175, heavy: true, hitStop: 0.06, status: { slow: 3 } }]] },
+      { at: 0.10, fx: [["sfx", "punch", 1.0], ["slash", "palm"], ["projectile", "thunderWave", { mult: 1.15, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
+      { at: 0.24, fx: [["sfx", "punch", 1.1], ["slash", "palm"], ["projectile", "thunderWave", { mult: 1.15, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
+      { at: 0.38, fx: [["sfx", "slam"], ["slash", "straight", 0.24], ["shake", 5], ["projectile", "thunderWave", { mult: 1.7, kbX: 150, launch: 175, heavy: true, hitStop: 0.06, status: { slow: 3 } }]] },
     ],
     end: 0.58,
   },
@@ -200,7 +200,7 @@ export const SKILLS = {
     sprite: { first: "windup", until: 0.18, then: "upper" }, armor: true, invuln: 0.85, drag: 0,
     start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["slash", "aura", 0.7], ["popup", 68, "雷鸣极意!!", "#7ce2ff", 1.3]],
     chargeUntil: 0.18,
-    events: [{ at: 0.18, fx: [["sfx", "slam"], ["shake", 10], ["flash", 0.2], ["pillars"]] }],
+    events: [{ at: 0.18, fx: [["sfx", "slam"], ["shake", 10], ["flash", 0.08], ["pillars"]] }],
     end: 0.70,
   },
 
@@ -218,9 +218,9 @@ export const SKILLS = {
     sprite: "slam", armor: true, drag: 0.04,
     start: [["push", -32], ["popup", 62, "穿甲连射!", "#ffd347", 1.1]],
     events: [
-      { at: 0.06, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
-      { at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
-      { at: 0.30, fx: [["sfx", "gunshot", true], ["shake", 5], ["projectile", "pierceBullet", { mult: 1.55, kbX: 140, launch: 165, heavy: true, breakArmor: true, hitStop: 0.06 }]] },
+      { at: 0.06, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.05, kbX: 90, heavy: true, hitStop: 0.04 }]] },
+      { at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.05, kbX: 90, heavy: true, hitStop: 0.04 }]] },
+      { at: 0.30, fx: [["sfx", "gunshot", true], ["shake", 5], ["projectile", "pierceBullet", { mult: 1.4, kbX: 140, launch: 165, heavy: true, breakArmor: true, hitStop: 0.06 }]] },
     ],
     end: 0.44,
   },
@@ -249,24 +249,24 @@ export const SKILLS = {
       fx: [
         ["sfx", "gunshot", idx === 3],
         ["shake", idx === 3 ? 5 : 2],
-        ["projectile", "fireBullet", { mult: idx === 3 ? 1.45 : 0.98, kbX: idx === 3 ? 140 : 60, launch: idx === 3 ? 155 : 0, heavy: idx === 3, hitStop: idx === 3 ? 0.05 : 0.025, status: { burn: 3 } }],
+        ["projectile", "fireBullet", { mult: idx === 3 ? 1.2 : 0.8, kbX: idx === 3 ? 140 : 60, launch: idx === 3 ? 155 : 0, heavy: idx === 3, hitStop: idx === 3 ? 0.05 : 0.025, status: { burn: 3 } }],
       ],
     })),
     end: 0.52,
   },
   rng_awaken: {
-    name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌，双枪向前后两侧连开六轮穿甲弹", cd: 12.0, mp: 35, color: "#d66bff",
+    name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌，双枪向前后两侧连开六轮，之后 5 秒移速射速提升", cd: 12.0, mp: 35, color: "#d66bff",
     sprite: "dash", spin: 0.1, armor: true, invuln: 0.92, drag: 0,
     start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["slash", "drum", 0.84], ["popup", 68, "绯红死亡左轮!!", "#ff80ff", 1.3]],
-    events: [0.14, 0.24, 0.34, 0.44, 0.54, 0.64].map((at, idx) => ({
+    events: [...[0.14, 0.24, 0.34, 0.44, 0.54, 0.64].map((at, idx) => ({
       at,
       fx: [
         ["sfx", "gunshot", true],
         ["shake", 4],
-        ["projectile", "pierceBullet", { mult: 1.15, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
-        ["backProjectile", "pierceBullet", { mult: 1.05, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
+        ["projectile", "pierceBullet", { mult: 0.9, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
+        ["backProjectile", "pierceBullet", { mult: 0.85, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
       ],
-    })),
+    })), { at: 0.8, fx: [["buff", "haste", 5], ["popup", 62, "疾射!", "#ff8ae0", 1.1]] }],
     end: 0.82,
   },
 
@@ -298,7 +298,7 @@ export const SKILLS = {
     sprite: { first: "windup", until: 0.12, then: "slam" }, drag: 0,
     start: [["popup", 62, "荆棘突刺!", "#a8efa3", 1.0]],
     events: [50, 100, 150].map((dx, i) => (
-      { at: 0.12 + i * 0.1, fx: [["sfx", "breakProp"], ["eruption", dx, { mult: 1.3, kbX: 20, launch: 165, hitStop: 0.03, status: { slow: 3 } }]] }
+      { at: 0.12 + i * 0.1, fx: [["sfx", "breakProp"], ["eruption", dx, { mult: 2.0, kbX: 20, launch: 165, hitStop: 0.03, status: { slow: 3 } }]] }
     )),
     end: 0.48,
   },

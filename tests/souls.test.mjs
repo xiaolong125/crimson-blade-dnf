@@ -52,7 +52,7 @@ test("体力：用完不能再闪，会恢复；战斗中冲刺耗体力，安�
   let rolls = 0; for (let i = 0; i < 8; i++) { tap("KeyL"); step(1); if (h.state === "dodge") rolls++; step(26); }
   assert.ok(rolls >= 4 && rolls <= 6, `连续闪避 ${rolls} 次`);
   step(240); assert.equal(h.stamina, h.maxStamina);
-  down("ShiftLeft"); down("KeyD"); step(60); assert.ok(h.stamina < 90 && h.stamina > 85);
+  down("ShiftLeft"); down("KeyD"); step(60); assert.ok(h.stamina < 87 && h.stamina > 83);
   h.stamina = 0.1; step(3); assert.ok(h.winded); step(2); assert.equal(h.vx, 112); // drops to walking speed
   game.roomCleared = true; h.stamina = 50; h.winded = false; h.x = 100; step(60); assert.ok(h.stamina > 50);
 });
@@ -120,7 +120,7 @@ test("升级：花费公式、属性生效、魂不够不能升", () => {
 
 test("专注只加成技能伤害", () => {
   const avg = (foc, key) => { let s = 0; for (let i = 0; i < 120; i++) { const h = fresh(); h.levels.foc = foc; equip(h, "ring", null); const e = dummy(45); for (let r = 0; r < i; r++) Math.random(); tap(key); step(45); s += 9999 - e.hp; } return s / 120; };
-  assert.ok(Math.abs(avg(20, "KeyU") / avg(0, "KeyU") - 1.4) < 0.06);
+  assert.ok(Math.abs(avg(20, "KeyU") / avg(0, "KeyU") - 1.8) < 0.08);
   assert.ok(Math.abs(avg(20, "KeyJ") / avg(0, "KeyJ") - 1) < 0.04);
 });
 
@@ -185,4 +185,19 @@ test("整局流程：营地 → 三关 → 祭坛 → Boss → 通关回营地",
   assert.deepEqual(visited, [0, 1, 2, 3, 4]); assert.equal(game.mode, "victory"); render();
   assert.equal(game.progress.souls, 3190); assert.equal(stored().clears, 1);
   wake(); assert.equal(game.roomIdx, 0); assert.equal(game.progress.souls, 3190);
+});
+
+test("体力有约束：满体力能连闪 4~5 次，见底后要喘约 1.5 秒，不能靠狂按一直闪", () => {
+  for (const classId of ["swordsman", "striker", "ranger"]) {
+    const h = fresh({ classId, dx: 600 }), far = () => { h.x = 300; };
+    let rolls = 0, last = 0, pause = 0;
+    for (let i = 0; i < 600; i++) {
+      const before = h.state;
+      if (before !== "dodge") tap("KeyL");
+      step(1, far);
+      if (before !== "dodge" && h.state === "dodge") { rolls++; if (rolls > 1) pause = Math.max(pause, (i - last) / 60); last = i; if (pause > 1) break; }
+    }
+    assert.ok(rolls - 1 >= 4 && rolls - 1 <= 5, `${classId} 连闪 ${rolls - 1}`);
+    assert.ok(pause > 1.3 && pause < 1.7, `${classId} 喘息 ${pause}`);
+  }
 });

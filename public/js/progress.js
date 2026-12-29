@@ -8,7 +8,7 @@ export const STATS = {
   vit: { name: "生命", desc: "生命上限 +12" },
   end: { name: "耐力", desc: "体力上限 +4" },
   str: { name: "攻击", desc: "攻击力 +1" },
-  foc: { name: "专注", desc: "蓝量上限 +5，技能伤害 +2%" },
+  foc: { name: "专注", desc: "蓝量上限 +5，技能伤害 +4%" },
 };
 export const MAX_STAT = 40;
 export const TOTAL_FLASKS = 4;

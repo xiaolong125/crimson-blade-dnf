@@ -18,7 +18,7 @@ export const WEAPONS = {
   // 绯影枪侠
   twin_revolvers: { name: "银管双轮", rarity: "common", classId: "ranger", atk: 0, skill: "rng_pierce", desc: "跪姿三连高伤穿甲狙击" },
   wild_pistols: { name: "绯影连发枪", rarity: "rare", classId: "ranger", atk: -1, skill: "rng_wild", desc: "霸体移动同时前后倾泻弹幕" },
-  crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_fan", extraPillars: 2, desc: "炽炎灼烧弹幕，觉醒更猛烈" },
+  crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_fan", haste: { move: 0.25, fire: 0.35 }, desc: "炽炎灼烧弹幕，觉醒后的加速更强" },
 };
 
 export const RELICS = {

@@ -21,7 +21,7 @@ export function bolt(x0, y0, x1, y1, { pal = BLUE, amp = 7, w = 5, seed = 0 } = 
     const off = i === 0 || i === n ? 0 : noise(seed * 13.7 + i) * amp;
     pts.push([x0 + (x1 - x0) * i / n + nx * off, y0 + (y1 - y0) * i / n + ny * off]);
   }
-  for (const [col, m] of [[pal[1], 1], [pal[2], 0.6], [pal[3], 0.25]]) {
+  for (const [col, m] of [[pal[0], 1.2], [pal[1], 0.75], [pal[2], 0.3]]) {
     ctx.fillStyle = col;
     for (let i = 0; i < n; i++) {
       const [ax, ay] = pts[i], [bx, by] = pts[i + 1], steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2));
