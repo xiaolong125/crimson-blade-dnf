@@ -313,6 +313,11 @@ docs/               设计计划与样稿
 | --- | --- |
 | 技能的伤害、冷却、蓝耗 | `data/skills.js` 里的 `mult`、`cd`、`mp` |
 | 普攻的伤害；子弹打中第一个敌人就消失，不穿透 | 同下一行的两处，改 `mult`；子弹参数加 `singleHit: true` |
+| 空中攻击每一段的姿势 | `data/classes.js` 的 `air.swings`：`phases` 是按秒切换的贴图，`lean` 是身体从哪个角度摆到哪个角度（弧度，正数前倾）。只影响画面；枪侠每段的第一张图必须在 `look.muzzles` 里有枪口坐标 |
+| 地面普攻和技能的姿势 | `data/skills.js` 的 `sprite`：`phases` 同样是按秒切换的贴图，名字见 `data/sprites.js`。每招至少两个姿势，测试会检查。枪侠开枪那一刻的贴图必须在 `look.muzzles` 里有枪口坐标，前后同时开枪用 `dash`。补新图时要和这个职业的 `idle0` 是同一个角色，放进游戏连续看一遍再提交 |
+| 走路、冲刺换图的快慢 | `render.js` 的 `GAITS`：`walk` 和 `sprint` 是每秒换几张，`run0` 到 `run7` 共 8 张一轮。只影响画面，移动速度在 `data/classes.js` |
+| 跳跃各阶段何时换图 | `render.js` 的 `jumpFrame`：按上升、下落的速度换 `jump0` 到 `jump5`。不带数字的 `jump` 用于翻滚、空翻和部分招式，不要删 |
+| 哥布林、骷髅兵走路换图的快慢 | `render.js` 的 `foeFrame` |
 | 普攻回多少蓝 | `data/skills.js` 的 `ATTACKS` 和 `data/classes.js` 的 `air` 里的 `mpGain` |
 | 职业的生命、攻击、速度、初始装备 | `data/classes.js` |
 | 武器、遗物、护甲、戒指 | `data/items.js` |
@@ -381,6 +386,27 @@ docs/               设计计划与样稿
 1. 在 `data/items.js` 的 `WEAPONS` 里加一条，写明 `classId`、`skill` 和 `skill2`。装备页和强化页会自动出现。
 2. 在 `dm-events.js` 的 `SAME_POWER` 里给它的 `skill`（第一下那招）指定一个敌人版技能，否则盗贼抢走后不会用。
 3. 测试要求每个职业正好 5 把武器，加完要同步改 `tests/equipment.test.mjs` 里的数量和本文件的武器表。
+
+### 给角色补动作图
+
+`tools/art/poses.py` 把角色现有的贴图发给出图模型当参考，一次生成一张大图，里面排好 6 或 8 个姿势，再切成游戏尺寸。
+
+1. **出图**：每运行一次扣一次费，失败不会自动重试。名字是“角色-动作”，动作有 `run`（跑步 8 张）、`jump`（跳跃 6 张）和 `mob`（怪物走路 4 张加受击）。
+
+   ```bash
+   uv run --env-file .env tools/art/poses.py gen striker-run /tmp/striker-run.png
+   ```
+
+2. **切图**：打印出来的几行直接贴进 `data/sprites.js`。看 `compare.png`，上排是旧图，下排是新图，调 `--scale` 直到头一样大。
+
+   ```bash
+   uv run tools/art/poses.py cut striker-run /tmp/striker-run.png /tmp/out --scale 0.188
+   ```
+
+3. **核对**：确认每张都是同一个角色，再把图放进 `public/assets/<角色>/`，进游戏连续看一遍。`tests/polish-area2.test.mjs` 里有每个角色的贴图清单，加了新名字要同步改。
+4. **魔女**：新图要在 `data/classes.js` 的 `look.staff` 里填月牙的位置，施法的光才会对准杖头。
+
+新角色或新动作：在脚本的 `WHO`、`HOLD` 里加外貌和持武器的描述。
 
 ### 加一个新场景
 

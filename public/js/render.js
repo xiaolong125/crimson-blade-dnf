@@ -5,6 +5,7 @@ import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
+import { SPRITES } from "./data/sprites.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
 import { TEXT, beginFrame, ctx, uiFont } from "./screen.js";
@@ -42,11 +43,12 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   ctx.restore();
 }
 
-// How each class carries itself. `walk` frames at `fps`; a sprint always opens into full strides.
+const RUN_FRAMES = 8;
+// How each class carries itself. `walk` and `sprint`: run sprites per second, 8 make a cycle.
 // pose() adjusts { rot, lift, squash, glow, shift, turned, hidden } on top of the sprite.
 const GAITS = {
   blade: {
-    walk: ["run0", "run1", "run2", "run3"], fps: 10, trail: renderBladeTrail, idle: renderBladeIdle,
+    walk: 20, sprint: 28, trail: renderBladeTrail, idle: renderBladeIdle,
     pose(h, pose, { dodge }) {
       if (h.state === "dodge" && h.dodge.rolling) {
         pose.rot = Math.min(1, h.stateTime / dodge.dur) * Math.PI * 2;
@@ -57,21 +59,20 @@ const GAITS = {
     },
   },
   boxer: {
-    walk: ["idle0", "run1", "idle0", "run3"], fps: 9, dodge: "run0", trail: renderSprintArcs,
-    pose(h, pose, { dodge, airRun }) {
+    walk: 18, sprint: 28, flips: true, dodge: "run0", trail: renderSprintArcs,
+    pose(h, pose, { dodge }) {
       if (h.state === "dodge") {
         // Thunder step: slides low and long, and turns to lightning exactly while it cannot be hit
         pose.rot = h.dodge.rolling ? 0.2 : -0.2;
         pose.squash = 0.16 * (1 - h.stateTime / dodge.dur);
-      } else if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
+      } else if (h.state === "idle" && h.landT <= 0) pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
       else if (h.state === "run" && h.sprinting) pose.rot = 0.17;
-      else if (h.state === "run") pose.lift = Math.abs(Math.sin(h.animTimer * 9 * Math.PI / 2)) * 4;
       // A sprinting jump goes into a front flip, finished well before landing
-      else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
+      else if (h.state === "jump" && sprintJump(h)) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
     },
   },
   gunslinger: {
-    walk: ["idle0", "run1", "idle1", "run3"], fps: 7, trail: renderCoatTails, idle: renderGunTwirl,
+    walk: 14, sprint: 28, flips: true, trail: renderCoatTails, idle: renderGunTwirl,
     pose(h, pose, { dodge, airRun }) {
       const flash = game.slashes.findLast((s) => s.kind === "muzzle" && s.owner === h);
       if (flash) pose.shift = -flash.dir * 4 * flash.life / flash.maxLife; // recoil
@@ -90,7 +91,7 @@ const GAITS = {
     },
   },
   witch: {
-    walk: ["run0", "run1", "run2", "run3"], fps: 10, dodge: "dash", flies: true, trail: renderBroomTrail, idle: renderStaffGlow,
+    walk: 9, sprint: 13, dodge: "dash", flies: true, trail: renderBroomTrail, idle: renderStaffGlow,
     pose(h, pose, { dodge }) {
       if (h.state === "dodge") {
         const t = h.stateTime / dodge.dur;
@@ -104,9 +105,12 @@ const GAITS = {
     },
   },
 };
+const sprintJump = (h) => h.airSpeed >= CLASSES[h.classId].airRun && !h.airSwings; // >=: haste adds to the speed
 // A sprinting jump stays on the broom until the first shot
-const gliding = (h) => h.state === "jump" && h.airSpeed >= CLASSES[h.classId].airRun && !h.airSwings;
+const gliding = (h) => h.state === "jump" && sprintJump(h);
 const gaitOf = (h) => GAITS[CLASSES[h.classId].look?.gait];
+
+const airSwing = (h) => h.state === "air_atk" ? CLASSES[h.classId].air.swings[h.airSwings - 1] : null;
 
 // Looks only, hitboxes never read it
 export function heroPose(h) {
@@ -119,6 +123,11 @@ export function heroPose(h) {
     pose.rot = Math.min(1, h.stateTime / cls.dodge.dur) * Math.PI * 2;
     pose.lift = -Math.sin(pose.rot / 2) * 14; // the tucked body turns lower than standing height
   }
+  const lean = airSwing(h)?.lean;
+  if (lean) {
+    const left = 1 - Math.min(1, h.stateTime / cls.air.dur);
+    pose.rot = lean[1] + (lean[0] - lean[1]) * left * left; // fast into the blow, then settles
+  }
   return pose;
 }
 
@@ -129,28 +138,52 @@ export function onSprite(h, [ahead, up]) {
   return [x * Math.cos(rot) - y * Math.sin(rot), mid - x * Math.sin(rot) - y * Math.cos(rot) + lift];
 }
 
+const runFrame = (h, gait) => "run" + Math.floor(h.animTimer * (h.sprinting || gait.flies && h.state !== "run" ? gait.sprint : gait.walk)) % RUN_FRAMES;
+
+// Whether a direction is still held shows one tick after touchdown: until then a moving hero must not crouch, or running on would flicker
+function landFrame(h, gait) {
+  if (!h.vx && !h.vz) return "jump5";
+  return gait.flies && sprintJump(h) ? runFrame(h, gait) : "jump4";
+}
+
+// Follows the vertical speed, so jumps cut short by an air attack or a hit still match the movement
+function jumpFrame(h, gait) {
+  // Somersaults and spins turn the compact old pose: the others are not centred on their middle
+  if (gait.flips && sprintJump(h) && h.stateTime < 0.48) return "jump";
+  if (h.h <= 0) return landFrame(h, gait); // touchdown clears the speed one tick before the state changes
+  if (h.stateTime < 0.04 && !h.airSwings) return "jump0";
+  return h.vh < -130 ? "jump1" : h.vh < -20 ? "jump2" : h.vh < 90 ? "jump3" : "jump4";
+}
+
 // Name of the sprite the hero shows right now
 export function heroFrame(h) {
-  const { air } = CLASSES[h.classId], gait = gaitOf(h);
+  const gait = gaitOf(h);
   if (h.state === "hurt") return "hurt";
   if (h.state === "dodge" && gait?.dodge && (h.dodge.rolling || gait.flies)) return gait.dodge;
-  if (gait?.flies && gliding(h)) return "run1";
-  if (h.state === "jump" || h.state === "dodge") return "jump";
-  if (h.state === "air_atk") return air.sprites?.[h.airSwings - 1] || "atk2";
-  const act = ACTIONS[h.state];
-  if (act) {
-    const s = act.sprite;
+  if (gait?.flies && gliding(h)) return runFrame(h, gait);
+  if (h.state === "jump") return jumpFrame(h, gait);
+  if (h.state === "dodge") return "jump";
+  const s = airSwing(h) || ACTIONS[h.state]?.sprite;
+  if (s) {
     if (typeof s === "string") return s;
     if (s.phases) return (s.phases.find(([until]) => h.stateTime < until) || s.phases[s.phases.length - 1])[1];
     if (s.cycle) return s.cycle[Math.floor(h.stateTime / s.every) % s.cycle.length];
     if (s.rise) return h.vh < 0 ? s.rise : s.fall;
     return h.stateTime < s.until ? s.first : s.then;
   }
-  if (h.state === "run") {
-    if (gait && !h.sprinting) return gait.walk[Math.floor(h.animTimer * gait.fps) % 4];
-    return "run" + Math.floor(h.animTimer * (h.sprinting ? 14 : 10)) % 4;
-  }
+  if (h.state === "run") return runFrame(h, gait);
+  if (h.landT > 0) return landFrame(h, gait);
   return Math.floor(game.time * 2.1) % 2 === 0 ? "idle0" : "idle1";
+}
+
+// Name of the sprite a common enemy shows right now
+export function foeFrame(e) {
+  const grp = SPRITES[e.type] || SPRITES.goblin, quick = e.type === "goblin";
+  if (e.state === "hurt" || e.state === "dead") return "hurt";
+  if (["windup", "attack", "cast", "axe_windup", "shot_windup", "lance_windup", "lance_dash"].includes(e.state)) return "atk";
+  if (e.state !== "chase") return "idle";
+  if (grp.walk0) return "walk" + Math.floor(game.time * (quick ? 10 : 7)) % 4;
+  return Math.floor(game.time * (quick ? 8 : 6.5)) % 2 ? "walk" : "idle";
 }
 export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroFrame(game.hero)];
 
@@ -621,8 +654,7 @@ export function render() {
         const rx = isBoss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
         renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
         const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
-        const bob = (e.state === "chase" && e.h <= 0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
-        const stride = e.state === "chase" && Math.floor(game.time * (e.type === "goblin" ? 8 : 6.5)) % 2 === 1;
+        const bob = (e.state === "chase" && e.h <= 0 && !SPRITES[e.type]?.walk0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
         let sp;
         if (isBoss) {
           const grp = IMG[e.type];
@@ -631,13 +663,7 @@ export function render() {
             : (e.state === "rush" || e.state === "rush_windup") ? grp.rush
             : grp.idle;
         } else {
-          const grp = IMG[e.type] || IMG.goblin;
-          const attacking = e.state === "windup" || e.state === "attack" || e.state === "cast"
-            || e.state === "axe_windup" || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "lance_dash";
-          if ((e.state === "hurt" || e.state === "dead") && grp.hurt) sp = grp.hurt;
-          else if (attacking) sp = grp.atk;
-          else if (stride && grp.walk) sp = grp.walk;
-          else sp = grp.idle;
+          sp = (IMG[e.type] || IMG.goblin)[foeFrame(e)];
         }
         // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
         const rot = e.state === "staggered" ? 0.14
@@ -781,9 +807,9 @@ export function render() {
           flash: h.flash > 0,
           gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
-          squash: h.landT > 0 ? h.landT * 1.4 : pose.squash || swingPop,
+          squash: h.landT > 0 && h.state !== "idle" ? h.landT * 1.4 : pose.squash || swingPop,
         });
-        if (h.state === "idle") gait?.idle?.(h);
+        if (h.state === "idle" && h.landT <= 0) gait?.idle?.(h);
         if (h.buffs.ward > 0) renderWard(h);
       },
     });

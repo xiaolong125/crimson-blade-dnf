@@ -2,6 +2,8 @@
 export const CHAINS = { launcher: "talent", weapon: "weapon2" };
 
 // Speeds are px/s as [x, z]. `slots` are the class-fixed skills; weapon and relic come from `loadout`.
+// `air.swings`: looks of each air attack in turn. `phases` as in skills.js, `lean` tips the body from one angle to the other.
+// The ranger's first phase must be a sprite with `muzzles`: the shot leaves the barrel on the first frame.
 export const CLASSES = {
   swordsman: {
     name: "赤鬼刃客",
@@ -23,6 +25,11 @@ export const CLASSES = {
     combo: ["atk1", "atk2", "atk3"],
     air: {
       maxSwings: 3, dur: 0.20, slashes: ["air", "atk2", "air"],
+      swings: [ // down, back up, then a chop with the whole body: same directions as the slashes
+        { phases: [[0.04, "windup"], [0.12, "atk1"], [1, "slam"]], lean: [-0.12, 0.16] },
+        { phases: [[0.04, "slam"], [0.13, "atk2"], [1, "upper"]], lean: [0.2, -0.14] },
+        { phases: [[0.06, "windup"], [1, "slam"]], lean: [-0.3, 0.38] },
+      ],
       hit: { from: 0.04, to: 0.18, reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 },
     },
     look: {
@@ -50,7 +57,12 @@ export const CLASSES = {
     airWalk: 138, airRun: 186,
     combo: ["str_atk1", "str_atk2", "str_atk3", "str_atk4"],
     air: {
-      maxSwings: 3, dur: 0.17, slashes: ["jab", "thunderKick", "dropKick"], sprites: ["atk1", "windup", "dash"],
+      maxSwings: 3, dur: 0.17, slashes: ["jab", "thunderKick", "dropKick"],
+      swings: [
+        { phases: [[0.03, "jump"], [0.12, "atk1"], [1, "atk2"]], lean: [-0.08, 0.14] },
+        { phases: [[0.03, "jump"], [1, "windup"]], lean: [0.12, -0.2] },
+        { phases: [[0.04, "upper"], [1, "dash"]], lean: [-0.15, 0.24] },
+      ],
       hit: { from: 0.03, to: 0.15, reach: 52, zTol: 26, mult: 1.0, kbX: 65, juggleLift: 175, hitStop: 0.045, mpGain: 4 },
     },
     // Looks only: lightning colours, a fighter's footwork, and thunder in place of blades
@@ -80,6 +92,11 @@ export const CLASSES = {
     combo: ["rng_atk1", "rng_atk2", "rng_atk3"],
     air: {
       maxSwings: 3, dur: 0.18, slashes: ["rangerKick", "rangerKick", "rangerKick"],
+      swings: [
+        { phases: [[0.12, "atk1"], [1, "jump"]] },
+        { phases: [[0.12, "slam"], [1, "windup"]] },
+        { phases: [[0.13, "dash"], [1, "jump"]] },
+      ],
       projectile: { kind: "bullet", opts: { mult: 0.95, kbX: 48, juggleLift: 150, hitStop: 0.035, mpGain: 4 } },
       hit: { from: 0.04, to: 0.15, reach: 44, zTol: 26, mult: 0.2, kbX: 60, juggleLift: 160, hitStop: 0.04, mpGain: 4 },
     },
@@ -112,6 +129,11 @@ export const CLASSES = {
     combo: ["mag_atk1", "mag_atk2", "mag_atk3"],
     air: {
       maxSwings: 3, dur: 0.19, slashes: ["castFlash", "castFlash", "castFlash"],
+      swings: [
+        { phases: [[0.12, "atk2"], [1, "jump"]], lean: [-0.06, 0.1] },
+        { phases: [[0.11, "upper"], [1, "atk2"]], lean: [0.08, -0.1] },
+        { phases: [[0.07, "windup"], [1, "slam"]], lean: [-0.14, 0.16] },
+      ],
       projectile: { kind: "arcaneBolt", sfx: "cast", opts: { mult: 0.87, kbX: 48, juggleLift: 155, hitStop: 0.032, mpGain: 5 } },
       hit: { from: 0.04, to: 0.14, reach: 44, zTol: 26, mult: 0.2, kbX: 55, juggleLift: 160, hitStop: 0.035, mpGain: 4 },
     },
@@ -119,7 +141,8 @@ export const CLASSES = {
       spark: "#7ee8ff", charge: ["#fff0a8", "#a46bff"], shock: ["#ffffff", "#6ee7ff", "#a45cff", "#fff0a8"],
       ghost: "coldTint", gait: "witch", dodgeFx: "blinkFlash", meteors: true,
       // Where the moon of the staff is per sprite, as [ahead, up] from the feet
-      staff: { idle0: [33, 55], idle1: [33, 55], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run1: [32, 38] },
+      staff: { idle0: [33, 55], idle1: [33, 55], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run0: [31, 32], run1: [31, 32], run2: [31, 32], run3: [31, 32], run4: [31, 32], run5: [31, 32], run6: [31, 32], run7: [31, 32],
+        jump0: [33, 45], jump1: [31, 67], jump2: [30, 65], jump3: [33, 61], jump4: [29, 59], jump5: [31, 42] },
     },
     slots: { launcher: "mag_ice_spike", talent: "mag_missiles", awaken: "mag_meteor" },
     loadout: { weapon: "apprentice_staff", relic: "shadow_cloak", armor: null, ring: null },
