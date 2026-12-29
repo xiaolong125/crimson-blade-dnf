@@ -1,3 +1,6 @@
+// First skill -> the one its key turns into for a moment. The second ones have no key of their own (see activeSlot in equipment.js)
+export const CHAINS = { launcher: "talent", weapon: "weapon2" };
+
 // Speeds are px/s as [x, z]. `slots` are the class-fixed skills; weapon and relic come from `loadout`.
 export const CLASSES = {
   swordsman: {

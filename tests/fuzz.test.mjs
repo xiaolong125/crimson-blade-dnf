@@ -5,14 +5,14 @@ import { ACTIONS } from "../public/js/data/skills.js";
 import { ROOMS } from "../public/js/data/rooms.js";
 import { equip } from "../public/js/equipment.js";
 import { canEquip } from "../public/js/progress.js";
-import { down, fresh, game, render, step, up, world } from "./harness.mjs";
+import { cast, down, fresh, game, render, step, up, world } from "./harness.mjs";
 
 test("每个动作都能自行结束回到待机", async () => {
   for (const id of Object.keys(ACTIONS)) {
     const h = fresh({ dx: 300 });
     const slot = Object.keys(h.slots).find((s) => h.slots[s] === id);
     if (!slot) continue; // normal attacks are covered by feel.test.mjs
-    down({ launcher: "KeyK", talent: "KeyH", weapon: "KeyU", weapon2: "KeyY", relic: "KeyI", awaken: "KeyO" }[slot]);
+    cast({ launcher: "KeyK", talent: "KeyH", weapon: "KeyU", weapon2: "KeyY", relic: "KeyI", awaken: "KeyO" }[slot]);
     step(1); assert.equal(h.state, id);
     step(90); assert.equal(h.state, "idle", id);
   }

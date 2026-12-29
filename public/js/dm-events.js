@@ -45,7 +45,7 @@ export const POWERS = ["shadow_step", "whirl", "stone_skin", "blood_oath", "summ
 
 // Class weapons whose skill an enemy performs as one of the powers above
 const SAME_POWER = {
-  swd_frost: "fire_wave", swd_bloodmoon: "whirl",
+  swd_frost: "fire_wave", swd_icicle: "thorn_burst", swd_stabs: "dash3", swd_bloodmoon: "whirl",
   str_kick: "dash3", str_bolt: "fire_wave", str_rend: "dash3", str_burst: "whirl",
   rng_wild: "fire_wave", rng_fan: "fire_wave", rng_shotgun: "fire_wave", rng_mortar: "thorn_burst",
   mag_frost_ring: "whirl", mag_chain_lightning: "fire_wave", mag_fireball: "fire_wave", mag_tornado: "fire_wave", mag_singularity: "thorn_burst",

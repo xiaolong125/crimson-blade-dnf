@@ -3,12 +3,12 @@ import { staffHeight } from "./arcane.js";
 import { sfx } from "./audio.js";
 import { applyHeroHitbox, applyZoneHit, impactFeedback, strikeEnemy } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
-import { CLASSES } from "./data/classes.js";
+import { CHAINS, CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { ruled, sealed } from "./dm-events.js";
 import { note } from "./dungeon-master.js";
-import { hasteOf, skillCooldown, skillCost } from "./equipment.js";
+import { LINK_WINDOW, activeSlot, hasteOf, skillCooldown, skillCost } from "./equipment.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { openMenu } from "./menu.js";
@@ -28,7 +28,7 @@ const EFFECTS = {
   flash: (h, alpha) => { game.screenFlash = alpha; },
   dim: (h, alpha) => { game.dimAlpha = alpha; },
   push: (h, speed) => { h.vx = h.facing * speed; },
-  leap: (h, speed) => { h.vh = -speed; h.h = 2; },
+  leap: (h, speed) => { h.vh = -speed; h.h = Math.max(h.h, 2); },
   stop: (h) => { h.vx = 0; h.vz = 0; },
   touchdown: () => landHero(),
   rehit: (h) => h.hitIds.clear(),
@@ -100,7 +100,7 @@ function startAttack(step, ix) {
 
 // Consumes a buffered press for a skill slot; on success pays the cost and enters the skill.
 function consumeSkill(slot, ix) {
-  const h = game.hero, id = h.slots[slot];
+  const h = game.hero, cast = activeSlot(h, slot), id = h.slots[cast];
   if (!(buffer[slot] > 0)) return false;
   if (sealed(game, "skill")) { buffer[slot] = 0; addPopup(h.x, h.z - 58, "技能被封住", "#ff5e6c", 0.95); return false; }
   // Cooldown ends before the buffered press expires: keep the press queued instead of eating it
@@ -110,8 +110,10 @@ function consumeSkill(slot, ix) {
   const cost = skillCost(h, id);
   if (h.mp < cost) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
   h.mp -= cost;
-  h.cds[id] = skillCooldown(h, slot);
+  h.cds[id] = skillCooldown(h, cast);
+  if (CHAINS[slot]) h.links[slot] = cast === slot ? LINK_WINDOW : 0;
   if (ix !== 0) h.facing = ix;
+  else if (cast !== slot) faceFoe(h);
   startAction(id);
   note("skill", id);
   return true;
@@ -161,10 +163,11 @@ function landHero() {
 }
 
 // Strongest first, so mashing several keys never wastes the big one
-const SLOT_PRIORITY = ["awaken", "weapon", "weapon2", "relic", "talent", "launcher"];
+const SLOT_PRIORITY = ["awaken", "weapon", "relic", "launcher"];
 function tryStartSkill(ix) {
-  if (game.hero.h > 4) return false;
-  return SLOT_PRIORITY.some((slot) => consumeSkill(slot, ix));
+  const h = game.hero;
+  // Off the ground only a leap can start: that is how the striker dives straight out of the uppercut
+  return SLOT_PRIORITY.some((slot) => (h.h <= 4 || ACTIONS[h.slots[activeSlot(h, slot)]].land) && consumeSkill(slot, ix));
 }
 
 function spawnPillars(count) {
@@ -185,6 +188,13 @@ const distTo = (h) => (e) => Math.abs(e.x - h.x) + Math.abs(e.z - h.z);
 function nearestEnemy(h, accept) {
   const dist = distTo(h);
   return game.enemies.filter((e) => e.hp > 0 && accept(e)).sort((a, b) => dist(a) - dist(b))[0];
+}
+
+// The first skill of a chain may have dashed past its target: turn around if everyone close by is behind
+function faceFoe(h) {
+  const near = (e) => Math.abs(e.x - h.x) <= 120;
+  if (nearestEnemy(h, (e) => near(e) && (e.x - h.x) * h.facing >= 0)) return;
+  if (nearestEnemy(h, near)) h.facing = -h.facing;
 }
 
 // The nearest enemy in front within `range`, or a spot a fixed way ahead (but inside the room) when there is none
@@ -313,6 +323,11 @@ function updateAction(h, act, dt, ix, iz, wantAttack) {
     sfx.jump();
     return;
   }
+  const chained = Object.keys(h.links).find((slot) => h.slots[slot] === h.state);
+  if (chained && buffer[chained] > 0 && activeSlot(h, chained) !== chained) {
+    if (t >= (act.linkAt ?? act.cancelAt) && (!act.land || h.landed)) { if (consumeSkill(chained, ix)) return; }
+    else buffer[chained] = 0.14; // however early the second press comes, it waits for the link point
+  }
   if (act.cancelAt && t >= act.cancelAt) {
     if (tryStartSkill(ix)) return;
     if (act.chain && wantAttack()) { startAttack(h.comboNext, ix); return; }
@@ -340,6 +355,7 @@ export function updateHero(dt) {
   const settled = h.state === "idle" || h.state === "air_atk" || h.state in ACTIONS;
   if (cls.manaFlow && (settled || h.buffs.ward > 0)) h.mp = Math.min(h.maxMp, h.mp + cls.manaFlow * dt);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
+  for (const k in h.links) h.links[k] = Math.max(0, h.links[k] - dt);
 
   // Quick potions
   if ((sealed(game, "flask") || (ruled(game.progress, "no_flask") && !game.roomCleared)) && (buffer.use_hp > 0 || buffer.use_mp > 0)) {

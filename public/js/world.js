@@ -10,6 +10,7 @@ import { updateEnemies } from "./enemies.js";
 import { applyLoadout } from "./equipment.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, updateFx } from "./fx.js";
 import { updateHero } from "./hero.js";
+import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
 import { FIRST_BONFIRE } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
@@ -44,6 +45,7 @@ export function createHero(classId = currentClassId()) {
     landT: 0, ghostTimer: 0,
     hitIds: new Set(),
     cds: {},
+    links: {}, // slot -> seconds left to follow up with the second skill of its chain
   };
   applyLoadout(h); // adds the max values, atk, mods, slots, pillars
   refill(h);
@@ -422,5 +424,6 @@ export function tick(dt) {
   updateProjectiles(sdt);
   updateWorldEffects(sdt);
   updateFx(sdt);
+  updateHints();
   updateDm();
 }

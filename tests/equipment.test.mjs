@@ -4,7 +4,7 @@ import { EQUIP_SLOTS, RELICS, WEAPONS } from "../public/js/data/items.js";
 import { SKILLS } from "../public/js/data/skills.js";
 import { equip, itemSkill } from "../public/js/equipment.js";
 import { CLASSES } from "../public/js/data/classes.js";
-import { down, dummy, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs"; // sets up the DOM stand-in that combat.js needs
+import { cast, down, dummy, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs"; // sets up the DOM stand-in that combat.js needs
 import { damageHero } from "../public/js/combat.js";
 
 const wear = (h, o) => { for (const s in o) assert.ok(equip(h, s, o[s]), `${s}:${o[s]}`); };
@@ -26,7 +26,7 @@ function average(setup, key, frames, n = 60) {
 test("换武器和遗物，U / Y / I 立刻变成对应技能", () => {
   for (const [slot, key, items, second] of SKILL_KEYS) {
     for (const id in items) for (const classId of wearers(items[id])) {
-      const h = fresh({ classId }); wear(h, { [slot]: id }); tap(key); step(1);
+      const h = fresh({ classId }); wear(h, { [slot]: id }); cast(key); step(1);
       assert.equal(h.state, second ? items[id].skill2 : itemSkill(items[id], classId), `${classId} ${id} ${key}`);
     }
   }
@@ -37,7 +37,7 @@ test("所有技能都会结束，进攻类技能都能打到人", () => {
   for (const [slot, key, items] of SKILL_KEYS) {
     for (const id in items) for (const classId of wearers(items[id])) {
       const h = fresh({ classId }); wear(h, { [slot]: id }); const e = dummy(52);
-      const mp = h.mp; tap(key); step(1); assert.ok(h.mp < mp);
+      const mp = h.mp; cast(key); step(1); assert.ok(h.mp < mp);
       step(150); render();
       assert.equal(h.state, "idle", id);
       if (!support.has(itemSkill(items[id], classId))) assert.ok(dealt(e) > 0, `${classId} ${id} ${key} 没有造成伤害`);
@@ -53,22 +53,22 @@ test("每个职业 5 把武器、每把两个专属技能，除遗物外共 4 �
       for (const sk of [w.skill, w.skill2]) { assert.ok(!seen.has(sk), sk); seen.add(sk); }
       const h = fresh({ classId }); wear(h, { weapon: id }); assert.equal(new Set(Object.values(h.slots)).size, 6);
     }
-    for (const key of ["KeyK", "KeyH"]) { const h = fresh({ classId }), e = dummy(45); tap(key); step(90); assert.equal(h.state, "idle"); assert.ok(dealt(e) > 0, `${classId} ${key}`); }
+    for (const key of ["KeyK", "KeyH"]) { const h = fresh({ classId }), e = dummy(45); cast(key); step(90); assert.equal(h.state, "idle"); assert.ok(dealt(e) > 0, `${classId} ${key}`); }
   }
 });
 
 test("疾咒之戒和夺回强化对武器的两个技能都有效", () => {
   const h = fresh({ dx: 300 }); wear(h, { weapon: "gale_rapier", ring: "haste_ring" }); game.progress.dm.reforged.gale_rapier = 1;
-  tap("KeyY"); step(1); const id = WEAPONS.gale_rapier.skill2;
+  cast("KeyY"); step(1); const id = WEAPONS.gale_rapier.skill2;
   assert.ok(Math.abs(h.cds[id] - SKILLS[id].cd * 0.85 * 0.8) < 0.05, `${h.cds[id]}`);
 });
 
 test("雷球会连续电击，重炮炮弹命中后溅射到旁边的敌人", () => {
   let h = fresh({ classId: "striker" }); wear(h, { weapon: "thunder_gloves" }); let e = dummy(60), hits = 0, hp = e.hp;
-  tap("KeyY"); step(110, () => { if (e.hp < hp) hits++; hp = e.hp; }); assert.ok(hits >= 2, `${hits}`);
+  cast("KeyY"); step(110, () => { if (e.hp < hp) hits++; hp = e.hp; }); assert.ok(hits >= 2, `${hits}`);
   h = fresh({ classId: "ranger" }); wear(h, { weapon: "thunder_cannon" }); game.props = []; e = dummy(120);
   const beside = world.spawnEnemy({ type: "goblin", x: e.x + 45, z: e.z }); beside.hp = beside.maxHp = 9999; beside.speed = 0; beside.aiCd = 999; game.enemies.push(beside);
-  tap("KeyY"); step(80); assert.ok(dealt(e) > 0 && dealt(beside) > 0);
+  cast("KeyY"); step(80); assert.ok(dealt(e) > 0 && dealt(beside) > 0);
 });
 
 const mage = (gear = {}) => { const h = fresh({ classId: "mage" }); wear(h, gear); game.props = []; h.x = 300; return h; };
@@ -80,7 +80,7 @@ test("魔女：除了护身的冰环、星环和护盾，所有技能在 150 外
     ...staves.flatMap((weapon) => [["KeyU", "weapon", { weapon }], ["KeyY", "weapon2", { weapon }]])];
   for (const [key, slot, gear] of uses) {
     const h = mage(gear), e = dummy(150), { x } = e, skill = h.slots[slot]; let nearest = Infinity;
-    tap(key); step(200, () => { render(); nearest = Math.min(nearest, x - h.x); });
+    cast(key); step(200, () => { render(); nearest = Math.min(nearest, x - h.x); });
     assert.equal(h.state, "idle", skill); assert.ok(nearest >= 149, `${skill} 靠近到 ${nearest}`);
     if (!["mag_orbit", "mag_bones"].includes(skill)) assert.equal(game.projectiles.length, 0, skill); // the stars still circle, the summoner still casts
     if (!close.has(skill)) assert.ok(dealt(e) > 0, `${skill} 远处打不到`);
@@ -105,7 +105,7 @@ test("虚空奇点把前后的敌人吸到中间，最后一起爆发", () => {
 test("贴着墙、前方没有敌人时，暴风雪和奇点仍落在房间里", () => {
   for (const [gear, wall] of [["frost_staff", 1], ["void_orb", 1], ["frost_staff", -1]]) {
     const h = mage({ weapon: gear }); game.enemies = []; extra(400, h.z); h.x = wall > 0 ? 730 : 30; h.facing = wall;
-    tap(gear === "void_orb" ? "KeyU" : "KeyY"); step(30); assert.equal(game.projectiles.length, 1, `${gear} ${wall}`);
+    cast(gear === "void_orb" ? "KeyU" : "KeyY"); step(30); assert.equal(game.projectiles.length, 1, `${gear} ${wall}`);
   }
 });
 
@@ -116,7 +116,7 @@ test("魔女贴身跳打不比枪侠疼多少：法术弹才是主要伤害", ()
 
 test("追星弹会拐到别的路线上打人，双星轨扫过上下两侧", () => {
   for (const [gear, key, dz] of [[{}, "KeyH", 45], [{}, "KeyH", -45], [{ weapon: "void_orb" }, "KeyY", 34], [{ weapon: "void_orb" }, "KeyY", -34]]) {
-    const h = mage(gear); h.z = 212; const e = dummy(170); e.z = h.z + dz; tap(key); step(90); assert.ok(dealt(e) > 0, `${key} ${dz}`);
+    const h = mage(gear); h.z = 212; const e = dummy(170); e.z = h.z + dz; cast(key); step(90); assert.ok(dealt(e) > 0, `${key} ${dz}`);
   }
 });
 
@@ -149,7 +149,7 @@ test("枪手的技能和普攻都不用近身：站在 150 外也能打到，而
   for (const [key, gear] of uses) {
     const h = fresh({ classId: "ranger" }), what = `${key} ${Object.values(gear)}`; wear(h, gear); game.props = []; h.x = 300; // crates stop bullets
     const e = dummy(150), x = e.x;
-    let nearest = Infinity; tap(key); step(150, () => { nearest = Math.min(nearest, x - h.x); });
+    let nearest = Infinity; cast(key); step(150, () => { nearest = Math.min(nearest, x - h.x); });
     assert.ok(dealt(e) > 0, `${what} 远处打不到`);
     if (h.slots.weapon !== "rng_wild" || key !== "KeyU") assert.ok(nearest >= 149, `${what} 靠近到 ${nearest}`); // 移动乱射 is a sliding skill by design
   }
@@ -315,7 +315,7 @@ test("装备界面：打开即暂停，安全区可换装，战斗区只能看",
   down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "rusty_greatsword");
   down("KeyB"); assert.equal(game.mode, "play"); step(5); assert.equal(h.vx, 0);
   world.loadRoom(roomIndex("camp"));
-  down("KeyB"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "gale_rapier"); assert.equal(h.slots.weapon, "dash3");
+  down("KeyB"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "gale_rapier"); assert.equal(h.slots.weapon, "swd_stabs");
   down("ArrowRight"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.relic, "bone_horn");
   down("KeyB"); world.startRun(); assert.equal(game.hero.loadout.relic, "bone_horn"); // the build survives
 });

@@ -24,6 +24,12 @@ export { buffer, env, game, held, render, world };
 export const down = (code) => env.fire("keydown", { code });
 export const up = (code) => env.fire("keyup", { code });
 export const tap = (code) => { down(code); up(code); };
+// KeyH and KeyY stand for the second skills of K and U: opens their window, then presses the real key
+export function cast(code) {
+  const [first, slot] = { KeyH: ["KeyK", "launcher"], KeyY: ["KeyU", "weapon"] }[code] || [];
+  if (!first) return tap(code);
+  game.hero.links[slot] = 1; tap(first);
+}
 export function step(n = 1, each) {
   for (let i = 0; i < n; i++) { env.now += 1000 / 60; world.tick(1 / 60); each?.(i); }
 }

@@ -6,13 +6,13 @@ export const RARITY = {
   epic: { name: "史诗", color: "#ffcf40" },
 };
 
-// `skill` is the U key, `skill2` the Y key
+// `skill` is the U key, `skill2` what that key turns into right after
 export const WEAPONS = {
   // 赤鬼刃客
   rusty_greatsword: { name: "锈铁阔剑", rarity: "common", classId: "swordsman", atk: 0, skill: "slam", skill2: "swd_sweep", desc: "攻守均衡的旧剑" },
-  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, skill: "dash3", skill2: "swd_stabs", desc: "攻击略低，换来高速突进" },
+  gale_rapier: { name: "疾风细剑", rarity: "rare", classId: "swordsman", atk: -2, skill: "swd_stabs", skill2: "dash3", desc: "攻击略低，换来高速突进" },
   crimson_sword: { name: "赤炎魔剑", rarity: "epic", classId: "swordsman", atk: 5, skill: "fire_wave", skill2: "swd_blaze", extraPillars: 2, desc: "觉醒额外召出 2 根剑柱" },
-  frost_greatsword: { name: "霜寒巨剑", rarity: "rare", classId: "swordsman", atk: -1, skill: "swd_frost", skill2: "swd_icicle", desc: "两个技能都会让敌人减速 4 秒" },
+  frost_greatsword: { name: "霜寒巨剑", rarity: "rare", classId: "swordsman", atk: -1, skill: "swd_icicle", skill2: "swd_frost", desc: "两个技能都会让敌人减速 4 秒" },
   blood_katana: { name: "噬血妖刀", rarity: "epic", classId: "swordsman", atk: 5, skill: "swd_bloodmoon", skill2: "swd_phantom", mods: { killMp: 4 }, desc: "击杀回复 4 点蓝" },
   // 雷鸣拳皇
   brass_gauntlets: { name: "黄铜重拳套", rarity: "common", classId: "striker", atk: 0, skill: "str_inch", skill2: "str_ram", desc: "刚猛破防的霸体寸拳" },
@@ -61,7 +61,7 @@ export const RINGS = {
 };
 
 export const EQUIP_SLOTS = {
-  weapon: { name: "武器", key: "U", key2: "Y", items: WEAPONS },
+  weapon: { name: "武器", key: "U", key2: "再按 U", items: WEAPONS },
   relic: { name: "遗物", key: "I", items: RELICS },
   armor: { name: "护甲", items: ARMORS },
   ring: { name: "戒指", items: RINGS },

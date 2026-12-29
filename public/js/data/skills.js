@@ -6,6 +6,8 @@
 //   hits       melee windows; when windows overlap the last matching one wins
 //   drag       per-second velocity retention while acting (0 = rooted)
 //   cancelAt   skills (and the next combo step, if `chain`) may interrupt from here
+//   linkAt     the second skill on the same key (CHAINS in classes.js) may interrupt from here, for a leap once it has landed;
+//              not before the last hit is out. Skills with a cancelAt do not need it
 //   recoverAt  moving or jumping may cut the rest of the recovery
 //   end        returns to idle (leaps additionally have to have landed)
 //
@@ -151,7 +153,7 @@ export const SKILLS = {
       ],
       hit: { reach: 96, back: 28, zTol: 40, mult: 3.1, kbX: 130, launch: 230, heavy: true, breakArmor: true, hitStop: 0.13, shake: 8.5 },
     },
-    end: 0.52,
+    linkAt: 0, end: 0.52,
   },
   dash3: {
     name: "疾风突进", short: "突进", icon: "疾", desc: "向前突进连斩三次，可中途转向", cd: 5.5, mp: 20, color: "#58b8ff",
@@ -187,7 +189,7 @@ export const SKILLS = {
       { at: 0.26, fx: [["sfx", "swing", 1.0], ["slash", "upper"], ["projectile", "fireWave", { mult: 0.9, kbX: 60, hitStop: 0.03, status: { burn: 3 } }]] },
       { at: 0.42, fx: [["sfx", "slam"], ["slash", "upper"], ["shake", 5], ["projectile", "fireWave", { mult: 1.3, kbX: 150, launch: 170, heavy: true, hitStop: 0.06, status: { burn: 3 } }]] },
     ],
-    end: 0.62,
+    linkAt: 0.46, end: 0.62,
   },
 
   // ---- 雷鸣拳皇 专属技能
@@ -207,7 +209,7 @@ export const SKILLS = {
       ["burst", 38, 24, 24, "#5cc8ff", 170, 180], ["burst", 38, 24, 16, "#ffd347", 145, 160],
     ] }],
     hits: [{ from: 0.09, to: 0.22, reach: 96, back: 18, zTol: 36, mult: 3.2, kbX: 195, launch: 215, heavy: true, breakArmor: true, hitStop: 0.125, shake: 8.5 }],
-    end: 0.42,
+    linkAt: 0.22, end: 0.42,
   },
   str_kick: {
     name: "旋风飞踢", short: "飞踢", icon: "踢", desc: "霸体腾空飞踢穿怪，多段连击击飞", cd: 4.8, mp: 18, color: "#5ef2c8",
@@ -222,7 +224,7 @@ export const SKILLS = {
       { from: 0, to: 0.42, reach: 60, back: 16, zTol: 28, mult: 1.15, kbX: 75, hitStop: 0.032 },
       { from: 0.28, to: 0.42, reach: 62, back: 16, zTol: 28, mult: 1.7, kbX: 145, launch: 195, heavy: true, hitStop: 0.075 },
     ],
-    end: 0.50,
+    linkAt: 0.42, end: 0.50,
   },
   str_bolt: {
     name: "雷光波动拳", short: "雷波", icon: "波", desc: "连续轰出三道贯穿雷电冲击波并减速", cd: 5.5, mp: 20, color: "#5cc8ff",
@@ -233,7 +235,7 @@ export const SKILLS = {
       { at: 0.24, fx: [["sfx", "punch", 1.1], ["slash", "palm"], ["projectile", "thunderWave", { mult: 1.15, kbX: 60, hitStop: 0.03, status: { slow: 3 } }]] },
       { at: 0.38, fx: [["sfx", "slam"], ["slash", "straight", 0.24], ["shake", 5], ["projectile", "thunderWave", { mult: 1.7, kbX: 150, launch: 175, heavy: true, hitStop: 0.06, status: { slow: 3 } }]] },
     ],
-    end: 0.58,
+    linkAt: 0.42, end: 0.58,
   },
   str_awaken: {
     name: "雷鸣极意", short: "雷极", icon: "雷", desc: "钴蓝雷霆光柱连环轰击前方战区", cd: 11.5, mp: 34, color: "#ffcf40",
@@ -261,7 +263,7 @@ export const SKILLS = {
       { at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.05, kbX: 90, heavy: true, hitStop: 0.04 }]] },
       { at: 0.30, fx: [["sfx", "gunshot", true], ["shake", 5], ["projectile", "pierceBullet", { mult: 1.4, kbX: 140, launch: 165, heavy: true, breakArmor: true, hitStop: 0.06 }]] },
     ],
-    end: 0.44,
+    linkAt: 0.34, end: 0.44,
   },
   rng_wild: {
     name: "移动乱射", short: "乱射", icon: "乱", desc: "霸体高速滑步同时向前后双侧倾泻弹雨", cd: 5.2, mp: 20, color: "#ff5e8a",
@@ -277,7 +279,7 @@ export const SKILLS = {
         ["backProjectile", "bullet", { mult: 0.72, kbX: 48, hitStop: 0.02 }],
       ],
     })),
-    end: 0.60,
+    linkAt: 0.48, end: 0.60,
   },
   rng_fan: {
     name: "炽炎弹幕", short: "炎弹", icon: "炎", desc: "连发灼烧穿甲弹幕，引燃沿途全部敌人", cd: 5.6, mp: 20, color: "#ff8c2e",
@@ -291,7 +293,7 @@ export const SKILLS = {
         ["projectile", "fireBullet", { mult: idx === 3 ? 1.2 : 0.8, kbX: idx === 3 ? 140 : 60, launch: idx === 3 ? 155 : 0, heavy: idx === 3, hitStop: idx === 3 ? 0.05 : 0.025, status: { burn: 3 } }],
       ],
     })),
-    end: 0.52,
+    linkAt: 0.40, end: 0.52,
   },
   rng_awaken: {
     name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌，双枪向前后两侧连开六轮，之后 5 秒移速射速提升", cd: 12.0, mp: 35, color: "#d66bff",
@@ -335,7 +337,7 @@ export const SKILLS = {
       ["sfx", "slam"], ["shake", 4], ["slash", "castFlash", 0.2],
       ["projectile", "fireball", { mult: 2.5, kbX: 115, launch: 175, heavy: true, breakArmor: true, hitStop: 0.07, status: { burn: 3 } }],
     ] }],
-    end: 0.44,
+    linkAt: 0.26, end: 0.44,
   },
   mag_ray: {
     name: "星辉射线", short: "射线", icon: "射", desc: "原地引导一道贯穿全线的光束，连续灼穿五次", cd: 6.5, mp: 22, color: "#52d1ff",
@@ -355,7 +357,7 @@ export const SKILLS = {
     start: [["stop"], ["sfx", "cast", 1.4], ["slash", "sigilIce", 0.5], ["popup", 62, "极寒冰环!", "#9ae6ff", 1.1]],
     events: [{ at: 0.12, fx: [["sfx", "breakProp"], ["sfx", "slam"], ["shake", 6], ["slash", "frostRing", 0.55], ["burst", 0, 18, 22, "#7fdcff", 150, 120]] }],
     hits: [{ from: 0.12, to: 0.26, radial: true, reach: 104, back: 104, zTol: 48, mult: 3.3, kbX: 40, heavy: true, hitStop: 0.08, status: { freeze: 1.2, slow: 4 } }],
-    end: 0.46,
+    linkAt: 0.26, end: 0.46,
   },
   mag_blizzard: {
     name: "暴风雪", short: "风雪", icon: "雪", desc: "在前方最近的敌人处降下暴风雪，持续 2.4 秒，反复伤害并减速", cd: 8, mp: 24, color: "#d9f6ff",
@@ -365,11 +367,11 @@ export const SKILLS = {
     end: 0.46,
   },
   mag_tornado: {
-    name: "火龙卷", short: "龙卷", icon: "卷", desc: "放出一道缓慢前进的火龙卷，卷起沿途敌人反复灼烧", cd: 6.5, mp: 22, color: "#ff5424",
+    name: "火龙卷", short: "龙卷", icon: "卷", desc: "放出一道缓慢前进的火龙卷，把沿途敌人卷到一起反复灼烧", cd: 6.5, mp: 22, color: "#ff5424",
     sprite: { first: "windup", until: 0.16, then: "slam" }, drag: 0,
     start: [["stop"], ["sfx", "cast", 0.8], ["slash", "sigilFire", 0.5], ["popup", 62, "火龙卷!", "#ffb35c", 1.1]],
-    events: [{ at: 0.16, fx: [["sfx", "launch"], ["shake", 5], ["projectile", "fireTornado", { mult: 1.15, kbX: 45, launch: 95, juggleLift: 95, hitStop: 0.02, shake: 2, status: { burn: 3 } }]] }],
-    end: 0.44,
+    events: [{ at: 0.16, fx: [["sfx", "launch"], ["shake", 5], ["projectile", "fireTornado", { mult: 1.15, kbX: 45, gather: 2.6, launch: 95, juggleLift: 95, hitStop: 0.02, shake: 2, status: { burn: 3 } }]] }],
+    linkAt: 0.26, end: 0.44,
   },
   mag_flame_pillars: {
     name: "焚天炎柱", short: "炎柱", icon: "柱", desc: "三道炎柱在前方最近的敌人周围依次喷发，灼烧 4 秒", cd: 7, mp: 22, color: "#ffc247",
@@ -387,7 +389,7 @@ export const SKILLS = {
       { at: 0.12, fx: [["sfx", "zap"], ["shake", 5], ["chainLightning", 4, 260, { mult: 2.1, kbX: 45, heavy: true, hitStop: 0.055 }]] },
       { at: 0.28, fx: [["sfx", "zap"], ["shake", 4], ["chainLightning", 4, 260, { mult: 1.8, kbX: 75, launch: 150, hitStop: 0.045 }]] },
     ],
-    end: 0.50,
+    linkAt: 0.34, end: 0.50,
   },
   mag_lance: {
     name: "雷神之枪", short: "雷枪", icon: "枪", desc: "蓄力掷出极快的雷枪，贯穿整条线，可破霸体，减速 2 秒", cd: 7, mp: 24, color: "#fff5b8",
@@ -403,7 +405,7 @@ export const SKILLS = {
     sprite: { first: "windup", until: 0.18, then: "upper" }, drag: 0,
     start: [["stop"], ["sfx", "awaken"], ["slash", "sigilVoid", 0.6], ["popup", 62, "虚空奇点!", "#d08bff", 1.15]],
     events: [{ at: 0.18, fx: [["sfx", "portal"], ["shake", 4], ["zone", 280, "singularity", { mult: 0.3, kbX: 0, gather: 2.6, hitStop: 0.012, shake: 1, finale: { mult: 2.1, kbX: 90, launch: 190, heavy: true, hitStop: 0.09 } }]] }],
-    end: 0.46,
+    linkAt: 0.28, end: 0.46,
   },
   mag_twin_stars: {
     name: "双星轨", short: "双星", icon: "双", desc: "两颗星交错盘旋向前，扫过上下几条路线，贯穿敌人", cd: 6, mp: 20, color: "#d08bff",
@@ -653,9 +655,9 @@ export const SKILLS = {
     cancelAt: 0.26, end: 0.36,
   },
   str_dive: {
-    name: "天雷坠", short: "雷坠", icon: "坠", cd: 5.5, mp: 14, color: "#9be0ff", desc: "跃起后带着雷电踏落，震起落点周围的敌人",
+    name: "天雷坠", short: "雷坠", icon: "坠", cd: 5.5, mp: 14, color: "#9be0ff", desc: "升龙后直接从空中带着雷电踏落，震起落点周围的敌人",
     sprite: { rise: "jump", fall: "dash" }, armor: true, ghosts: true, steerZ: 45,
-    start: [["push", 170], ["leap", 200], ["sfx", "jump"], ["popup", 62, "天雷坠!", "#9be0ff", 1.05]],
+    start: [["push", 80], ["leap", 200], ["sfx", "jump"], ["popup", 62, "天雷坠!", "#9be0ff", 1.05]],
     land: {
       fx: [["stop"], ["sfx", "slam"], ["shake", 7], ["touchdown"], ["slash", "kickBurst", 0.24], ["shock", 14, 74], ["burst", 14, 6, 22, "#5cc8ff", 160, 300]],
       hit: { reach: 72, back: 44, zTol: 38, mult: 2.6, kbX: 45, launch: 200, heavy: true, hitStop: 0.10, shake: 7 },
@@ -690,7 +692,7 @@ export const SKILLS = {
       { from: 0.02, to: 0.36, reach: 84, zTol: 24, mult: 0.42, kbX: 12, juggleLift: 140, hitStop: 0.02 },
       { from: 0.36, to: 0.46, reach: 88, zTol: 26, mult: 1.4, kbX: 150, heavy: true, hitStop: 0.07 },
     ],
-    end: 0.52,
+    linkAt: 0.46, end: 0.52,
   },
   swd_blaze: {
     name: "焚身烈焰", short: "焚身", icon: "焚", cd: 7, mp: 20, color: "#ff8c2e", desc: "插剑入地，火焰从身边向两侧炸开，附带灼烧",
@@ -716,7 +718,7 @@ export const SKILLS = {
     start: [["popup", 62, "冰棱突起!", "#bfefff", 1.0]],
     events: [45, 95, 145, 195].map((dx, i) => ({ at: 0.10 + i * 0.07, fx: [["sfx", "breakProp"], ["burst", dx, 6, 10, "#bfefff", 110, 260],
       ["eruption", dx, { mult: 2.5, kbX: 15, launch: 175, hitStop: 0.03, pal: FROST, status: { slow: 4 } }]] })),
-    end: 0.44,
+    linkAt: 0.36, end: 0.44,
   },
   swd_bloodmoon: {
     name: "血月旋舞", short: "血月", icon: "舞", cd: 6.5, mp: 22, color: "#ff2e5c", desc: "旋身推进连斩四圈，3 秒内伤害的 12% 转为生命",
@@ -728,7 +730,7 @@ export const SKILLS = {
       { from: 0.02, to: 0.42, radial: true, reach: 66, back: 66, zTol: 36, mult: 0.75, kbX: 30, juggleLift: 120, hitStop: 0.03 },
       { from: 0.42, to: 0.54, radial: true, reach: 70, back: 70, zTol: 38, mult: 1.4, kbX: 130, launch: 180, heavy: true, hitStop: 0.08 },
     ],
-    end: 0.60,
+    linkAt: 0.50, end: 0.60,
   },
   swd_phantom: {
     name: "鬼影连斩", short: "鬼影", icon: "鬼", cd: 7, mp: 20, color: "#d61f4a", desc: "闪到最近敌人背后，连斩四刀",
@@ -757,9 +759,9 @@ export const SKILLS = {
     start: [["push", 80], ["leap", 170], ["sfx", "launch"], ["slash", "thunderKick"], ["popup", 62, "连环蹴月!", "#7ef7d6", 1.0]],
     events: [0.12, 0.22, 0.32].map((at, i) => ({ at, fx: [["rehit"], ["sfx", "punch", 1.2 + i * 0.12], ["slash", i === 2 ? "kickBurst" : "thunderKick"]] })),
     hits: [
-      { from: 0.02, to: 0.12, reach: 60, zTol: 30, mult: 1.0, kbX: 25, launch: 200, hitStop: 0.04 },
-      { from: 0.12, to: 0.32, reach: 62, zTol: 30, mult: 0.85, kbX: 25, juggleLift: 165, maxAir: 110, hitStop: 0.03 },
-      { from: 0.32, to: 0.42, reach: 66, zTol: 32, mult: 1.45, kbX: 130, juggleLift: 180, maxAir: 110, heavy: true, hitStop: 0.08 },
+      { from: 0.02, to: 0.12, reach: 60, back: 40, zTol: 30, mult: 1.0, kbX: 25, launch: 200, hitStop: 0.04 },
+      { from: 0.12, to: 0.32, reach: 62, back: 40, zTol: 30, mult: 0.85, kbX: 25, juggleLift: 165, maxAir: 110, hitStop: 0.03 },
+      { from: 0.32, to: 0.42, reach: 66, back: 40, zTol: 32, mult: 1.45, kbX: 130, juggleLift: 180, maxAir: 110, heavy: true, hitStop: 0.08 },
     ],
     end: 0.48,
   },
@@ -777,7 +779,7 @@ export const SKILLS = {
     start: [["sfx", "swing", 1.4], ["slash", "clawCut"], ["popup", 62, "疾影撕裂!", "#7ef7d6", 1.05]],
     events: [0.13, 0.26].map((at, i) => ({ at, fx: [["rehit"], ["turn"], ["sfx", "swing", 1.5 + i * 0.1], ["slash", "clawCut"]] })),
     hits: [{ from: 0, to: 0.40, reach: 58, back: 18, zTol: 30, mult: 1.15, kbX: 60, hitStop: 0.035, status: { burn: 3 } }],
-    end: 0.46,
+    linkAt: 0.40, end: 0.46,
   },
   str_claws: {
     name: "裂风爪波", short: "爪波", icon: "裂", cd: 6, mp: 18, color: "#5ef2c8", desc: "挥出三道扇形散开的爪风，贯穿敌人",
@@ -794,7 +796,7 @@ export const SKILLS = {
     chargeUntil: 0.34,
     events: [{ at: 0.36, fx: [["push", 200], ["sfx", "slam"], ["shake", 10], ["slash", "inchBlast", 0.36], ["shock", 44, 90], ["burst", 44, 24, 28, "#ffb62e", 190, 180]] }],
     hits: [{ from: 0.36, to: 0.48, reach: 112, back: 18, zTol: 40, mult: 5.4, kbX: 260, launch: 200, heavy: true, breakArmor: true, hitStop: 0.15, shake: 10 }],
-    end: 0.66,
+    linkAt: 0.46, end: 0.66,
   },
   str_vein: {
     name: "龙脉震", short: "龙脉", icon: "龙", cd: 7, mp: 20, color: "#ffd347", desc: "一拳打入地面，金色震波向前一路炸开并挑空",
@@ -837,7 +839,7 @@ export const SKILLS = {
     start: [["popup", 62, "震退轰击!", "#ffd347", 1.1]],
     events: [{ at: 0.08, fx: [["sfx", "gunshot", true], ["shake", 8], ["push", -150],
       ...[0, -0.08, 0.08, -0.16, 0.16, -0.30, 0.30].map((slope) => ["projectile", "pellet", { mult: 0.5, slope, kbX: 240, heavy: true, hitStop: 0.03 }])] }],
-    end: 0.42,
+    linkAt: 0.24, end: 0.42,
   },
   rng_slug: {
     name: "独头重弹", short: "重弹", icon: "独", cd: 6.5, mp: 18, color: "#ffcf40", desc: "一发贯穿整条线的重弹，可破霸体",
@@ -852,7 +854,7 @@ export const SKILLS = {
     start: [["sfx", "gunshot", true], ["popup", 62, "榴弹齐射!", "#ffb35c", 1.1]],
     events: [0, 40, -40].map((offset, i) => ({ at: 0.16 + i * 0.12, fx: [["sfx", "slam"], ["shake", 6],
       ["bombard", 300, offset, { mult: 1.25, rx: 46, kbX: 30, launch: 130, heavy: true, hitStop: 0.04, pal: FIRE, blast: true }]] })),
-    end: 0.54,
+    linkAt: 0.44, end: 0.54,
   },
   rng_cannon: {
     name: "重炮轰击", short: "重炮", icon: "炮", cd: 7, mp: 22, color: "#ffb62e", desc: "一发重炮，命中后爆炸，波及周围敌人，可破霸体",

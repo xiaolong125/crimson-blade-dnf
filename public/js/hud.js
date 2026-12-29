@@ -1,11 +1,12 @@
 import { IMG } from "./assets.js";
 import { H, W } from "./config.js";
-import { CLASSES } from "./data/classes.js";
+import { CHAINS, CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { BOONS, CURSES, WAGERS, findItem, sealed } from "./dm-events.js";
 import { dm } from "./dungeon-master.js";
-import { skillCooldown, skillCost } from "./equipment.js";
+import { LINK_WINDOW, activeSlot, skillCooldown, skillCost } from "./equipment.js";
+import { currentHint } from "./hints.js";
 import { level } from "./progress.js";
 import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./save.js";
 import { ctx } from "./screen.js";
@@ -109,6 +110,16 @@ export function renderHUD() {
     }
   }
 
+  // Key hint for new characters, between the rules on the left and the combo counter on the right
+  const hint = currentHint();
+  if (hint) {
+    ctx.fillStyle = "rgba(12, 10, 18, 0.82)"; ctx.fillRect(160, 35, 224, 16);
+    ctx.strokeStyle = "#ffd347"; ctx.strokeRect(160.5, 35.5, 223, 15);
+    ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 9px monospace"; ctx.textAlign = "center";
+    ctx.fillText(hint.text(document.body.classList.contains("touch-on")), 272, 46);
+    ctx.textAlign = "left";
+  }
+
   // Combo Counter (Top-Right below minimap)
   if (game.combo >= 2) {
     const cx = W - 92, cy = 42;
@@ -188,9 +199,10 @@ export function renderHUD() {
 
   // Skill Hotkeys (Center)
   const slots = [{ label: CLASSES[h.classId]?.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
-  for (const [slot, key] of [["launcher", "K"], ["talent", "H"], ["weapon", "U"], ["weapon2", "Y"], ["relic", "I"], ["awaken", "O"]]) {
-    const id = h.slots[slot], sk = SKILLS[id];
-    slots.push({ label: sk.icon, key, cd: sealed(game, "skill") ? 999 : h.cds[id], maxCd: sealed(game, "skill") ? 999 : skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color });
+  for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
+    const cast = activeSlot(h, slot), id = h.slots[cast], sk = SKILLS[id];
+    const next = h.slots[CHAINS[slot]];
+    slots.push({ link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0, next: next && h.cds[next] <= 0 && SKILLS[next].color, label: sk.icon, key, cd: sealed(game, "skill") ? 999 : h.cds[id], maxCd: sealed(game, "skill") ? 999 : skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color });
   }
   const sx0 = 126, pitch = 32;
   slots.forEach((s, idx) => {
@@ -210,6 +222,12 @@ export function renderHUD() {
     if (s.mp > 0) {
       ctx.fillStyle = "#66b8ff";
       ctx.fillText(`${s.mp}`, x + 17, y + 20);
+    }
+    // Lit corner: the second skill of this key is off cooldown. Gold bar: time left to follow up with it
+    if (s.next && !s.link) { ctx.fillStyle = s.next; ctx.fillRect(x + 22, y + 3, 3, 3); }
+    if (s.link) {
+      ctx.strokeStyle = "#ffd347"; ctx.strokeRect(x - 0.5, y - 0.5, 29, 23);
+      ctx.fillStyle = "#ffd347"; ctx.fillRect(x, y - 3, Math.round(28 * s.link), 2);
     }
     if (s.cd > 0) {
       const ch = Math.round(22 * (s.cd / s.maxCd));
@@ -373,7 +391,7 @@ export function renderOverlay() {
     ctx.textAlign = "center";
     ctx.fillStyle = "#b9b0cc";
     ctx.font = "8px monospace";
-    ctx.fillText("←/→ 或 1-4 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/H/U/Y/I/O技能 · F篝火 · B装备", W / 2, 212);
+    ctx.fillText("←/→ 或 1-4 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U(再按变招)/I/O技能 · F篝火 · B装备", W / 2, 212);
 
     // Start / Continue CTA button
     const btn = TITLE_LAYOUT.startBtn;

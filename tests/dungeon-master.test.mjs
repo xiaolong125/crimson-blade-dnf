@@ -75,7 +75,7 @@ test("赌局：挨打立刻输；封住类的死了才算输，靠死赖不掉�
 });
 
 test("封住就是真的用不了，只在战斗中生效，打赢后恢复，原来的冷却不受影响", async () => {
-  for (const classId of Object.keys(CLASSES)) for (const [id, keys] of [["no_skill", ["KeyK", "KeyU", "KeyY", "KeyH", "KeyI", "KeyO"]], ["no_flask", ["Digit1", "Digit2"]]]) {
+  for (const classId of Object.keys(CLASSES)) for (const [id, keys] of [["no_skill", ["KeyK", "KeyU", "KeyI", "KeyO"]], ["no_flask", ["Digit1", "Digit2"]]]) {
     fresh({ classId }); game.progress.dm.wager = { id, lose: { type: "souls", amount: 0, item: null }, win: { type: "souls", amount: 200, item: null } };
     world.loadRoom(roomIndex("sanctum")); assert.match(game.bannerSub, /封住.*死了算输/); const foes = game.enemies;
     game.enemies = []; dummy(300); game.hero.hp = 100; game.hero.mp = 80; const pots = game.hero.hpPots;

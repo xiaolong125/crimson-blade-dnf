@@ -1,7 +1,7 @@
 // Measured, not computed: plays every class against a pinned target, so a change to any number, timing or hitbox shows up.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { down, fresh, game, step, tap, up } from "./harness.mjs";
+import { cast, down, fresh, game, step, tap, up } from "./harness.mjs";
 import { CLASSES } from "../public/js/data/classes.js";
 import { WEAPONS } from "../public/js/data/items.js";
 import { ACTIONS } from "../public/js/data/skills.js";
@@ -25,7 +25,7 @@ function measure(classId, weapon, dx, run, { rounds = 8, setup } = {}) {
   return { dmg: dmg / rounds, busy: busy / rounds / 60 };
 }
 const basic = (c, w, dx, opts) => measure(c, w, dx, (go) => { down("KeyJ"); go(300); up("KeyJ"); }, opts).dmg / 5;
-const skill = (c, w, key, dx, opts) => measure(c, w, dx, (go) => { tap(key); go(130); }, { rounds: 30, ...opts });
+const skill = (c, w, key, dx, opts) => measure(c, w, dx, (go) => { cast(key); go(130); }, { rounds: 30, ...opts });
 const start = (c) => CLASSES[c].loadout.weapon;
 
 test("数值：远程输出低于近战，枪手贴身也不超过拳手，史诗武器强 10%~35%", () => {
@@ -46,6 +46,10 @@ test("数值：放战技和觉醒不亏，但一发打不死满血哥布林", ()
       const s = skill(c, id, key, dx);
       assert.ok(s.dmg / s.busy > rate, `${w.name} ${key} ${s.dmg / s.busy} 普攻 ${rate}`);
       assert.ok(s.dmg / s.busy < rate * 2, `${w.name} ${key} 过强 ${s.dmg / s.busy} 普攻 ${rate}`);
+    }
+    for (const [key, second] of [["KeyK", "talent"], ["KeyU", "weapon2"]]) { // pressed twice at once: the cut recovery must not make it too strong
+      const both = measure(c, id, dx, (go) => { tap(key); go(4); tap(key); go(170); }, { rounds: 30 }), ratio = both.dmg / both.busy / rate;
+      assert.ok(game.hero.cds[game.hero.slots[second]] > 0 && ratio < 2, `${w.name} ${key} 连招 ${ratio}`);
     }
     assert.ok(a.dmg / a.busy > rate, `${w.name} 觉醒 ${a.dmg / a.busy} 普攻 ${rate}`);
   }

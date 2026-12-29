@@ -107,7 +107,7 @@ function equipFooter() {
   const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels, game.progress);
   const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
   const skill = (slot) => `${SKILLS[h.slots[slot]].name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
-  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　Y ${skill("weapon2")}　I ${skill("relic")}<br>职业技能：K ${skill("launcher")}　H ${skill("talent")}　O ${skill("awaken")}`;
+  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　再按 U ${skill("weapon2")}　I ${skill("relic")}<br>职业技能：K ${skill("launcher")}　再按 K ${skill("talent")}　O ${skill("awaken")}`;
 }
 
 function flaskRows() {

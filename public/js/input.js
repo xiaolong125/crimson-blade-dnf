@@ -3,7 +3,7 @@ import { bgm } from "./bgm.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
-import { skillCost } from "./equipment.js";
+import { LINK_WINDOW, activeSlot, skillCost } from "./equipment.js";
 import { CLASS_ORDER, TITLE_LAYOUT } from "./hud.js";
 import { sealed } from "./dm-events.js";
 import { handleDmKey } from "./dungeon-master.js";
@@ -71,8 +71,6 @@ const ACTION_MAP = {
   Space: "jump", KeyC: "jump",
   KeyK: "launcher", KeyZ: "launcher",
   KeyU: "weapon", KeyQ: "weapon",
-  KeyY: "weapon2", KeyT: "weapon2",
-  KeyH: "talent", KeyG: "talent",
   KeyI: "relic", KeyE: "relic",
   KeyO: "awaken", KeyR: "awaken",
   KeyL: "dodge", KeyV: "dodge",
@@ -316,9 +314,12 @@ export function syncTouchUI() {
   document.getElementById("tb-mp").textContent = `蓝瓶x${h.mpPots}`;
   document.getElementById("tb-hp").classList.toggle("disabled", h.hpPots <= 0 || sealed(game, "flask"));
   document.getElementById("tb-mp").classList.toggle("disabled", h.mpPots <= 0 || sealed(game, "flask"));
-  for (const [slot, id] of Object.entries(h.slots)) {
+  for (const slot in h.slots) {
     const el = document.getElementById("tb-" + slot);
     if (!el) continue;
+    const cast = activeSlot(h, slot), id = h.slots[cast];
+    // A gold ring that shrinks while the button is the second skill of its chain
+    el.style.boxShadow = cast !== slot ? `0 0 0 ${(2 + 6 * h.links[slot] / LINK_WINDOW).toFixed(1)}px #ffd347` : "";
     const cd = sealed(game, "skill") ? 999 : h.cds[id];
     const sk = SKILLS[id];
     el.firstChild.nodeValue = sk.short;

@@ -4,7 +4,7 @@ import { CLASSES } from "../public/js/data/classes.js";
 import { equip } from "../public/js/equipment.js";
 import { canEquip } from "../public/js/progress.js";
 import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/save.js";
-import { down, dummy, env, fresh, game, render, step, tap, up, world } from "./harness.mjs";
+import { cast, down, dummy, env, fresh, game, render, step, tap, up, world } from "./harness.mjs";
 import { isArcane } from "../public/js/arcane.js";
 import { SLASH_KINDS } from "../public/js/assets.js";
 import { ACTIONS } from "../public/js/data/skills.js";
@@ -261,7 +261,7 @@ test("拳皇的动作和特效只管画面：每一帧都能画，且不消耗�
   for (const facing of [1, -1]) for (const [key, weapon] of moves) {
     const h = fresh({ classId: "striker" }); h.facing = facing;
     if (weapon) equip(h, "weapon", weapon);
-    tap(key);
+    cast(key);
     step(80, () => { const before = env.randCount; render(); assert.equal(env.randCount, before, key); });
   }
   const h = fresh({ classId: "striker" });
@@ -277,7 +277,7 @@ test("枪手：每一枪都从画面上的枪口打出，带火光和弹壳，�
   for (const facing of [1, -1]) for (const [key, weapon] of shots) {
     const h = fresh({ classId: "ranger", dx: 400 }), seen = new Set(); h.facing = facing; h.x = 400; game.props = []; // crates stop bullets
     if (weapon) equip(h, "weapon", weapon);
-    tap(key); if (key === "KeyJ" || key === "Space") down("KeyJ");
+    cast(key); if (key === "KeyJ" || key === "Space") down("KeyJ");
     step(70, () => {
       for (const p of game.projectiles) seen.add(p);
       for (const sl of game.slashes) if (sl.kind === "muzzle") assert.ok(nearTip(sl.at), `${key} ${h.state} ${sl.at}`);

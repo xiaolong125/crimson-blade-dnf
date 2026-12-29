@@ -3,6 +3,7 @@ import { CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { holderOf, newDm, sanitizeDm } from "./dm-events.js";
+import { HINTS } from "./hints.js";
 
 export const STATS = {
   vit: { name: "生命", desc: "生命上限 +12" },
@@ -26,6 +27,7 @@ export function newProgress(classId) {
     visited: [FIRST_BONFIRE],     // bonfires available for travel
     dropped: null,                // { room, x, z, amount } left behind by the last death
     clears: 0,
+    hints: [],                    // ids of the key hints that are done with, see hints.js
     dm: newDm(),                  // the dungeon master's rules, enemies and memory
   };
 }
@@ -92,6 +94,9 @@ export function sanitizeProgress(classId, raw) {
   p.flasks.mp = TOTAL_FLASKS - p.flasks.hp;
   if (Array.isArray(raw.visited)) p.visited = [...new Set([FIRST_BONFIRE, ...raw.visited.filter(fire)])];
   if (p.visited.includes(raw.bonfire)) p.bonfire = raw.bonfire;
+  const known = HINTS.map((h) => h.id);
+  if (Array.isArray(raw.hints)) p.hints = known.filter((id) => raw.hints.includes(id));
+  else if (p.clears > 0 || p.visited.length > 1) p.hints = known; // saved before hints existed, by someone who knows the keys
   const d = raw.dropped, room = d && ROOMS.find((r) => r.key === d.room);
   if (room && int(d.amount, 1e9) > 0) {
     p.dropped = { room: room.key, x: Math.max(30, int(d.x, room.width - 60)), z: Math.max(172, int(d.z, 244)), amount: int(d.amount, 1e9) };

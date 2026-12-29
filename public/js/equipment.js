@@ -1,4 +1,4 @@
-import { CLASSES } from "./data/classes.js";
+import { CHAINS, CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS, WEAPONS } from "./data/items.js";
 import { ACTIONS } from "./data/skills.js";
 import { holderOf, ruled } from "./dm-events.js";
@@ -58,6 +58,13 @@ export function equip(h, slot, id) {
 // Fractions added to walking speed and to normal-attack speed while `haste` (the ranger's awakening) lasts
 const NO_HASTE = { move: 0, fire: 0 }, HASTE = { move: 0.15, fire: 0.2 };
 export const hasteOf = (h) => (h.buffs.haste > 0 ? WEAPONS[h.loadout.weapon].haste || HASTE : NO_HASTE);
+
+export const LINK_WINDOW = 1.5; // seconds after the first skill of a chain in which its key casts the second
+// The slot a key casts from right now: its own, or the second skill of its chain while that can really be used
+export function activeSlot(h, slot) {
+  const next = CHAINS[slot], id = h.slots[next];
+  return next && h.links[slot] > 0 && h.cds[id] <= 0 && h.mp >= skillCost(h, id) ? next : slot;
+}
 
 export function skillCost(h, id) {
   return Math.round(ACTIONS[id].mp * (1 - h.mods.mpCost) * (ruled(game.progress, "quick") ? 0.5 : 1));
