@@ -1,3 +1,4 @@
+import { isArcane, isUnderfoot, renderArcane, renderBlinkMote, renderBroomTrail, renderFrozen, renderMeteor, renderStaffGlow, renderWard } from "./arcane.js";
 import { IMG, SLASH_FRAMES, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE } from "./assets.js";
 import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
@@ -49,7 +50,7 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
 }
 
 // How each class carries itself. `walk` frames at `fps`; a sprint always opens into full strides.
-// pose() adjusts { rot, lift, squash, glow, shift, turned } on top of the sprite.
+// pose() adjusts { rot, lift, squash, glow, shift, turned, hidden } on top of the sprite.
 const GAITS = {
   boxer: {
     walk: ["idle0", "run1", "idle0", "run3"], fps: 9, dodge: "run0", trail: renderSprintArcs,
@@ -84,7 +85,23 @@ const GAITS = {
       else if (heroFrame(h) === "dash") pose.squash = 0.14;
     },
   },
+  witch: {
+    walk: ["run0", "run1", "run2", "run3"], fps: 10, dodge: "dash", flies: true, trail: renderBroomTrail, idle: renderStaffGlow,
+    pose(h, pose, { dodge }) {
+      if (h.state === "dodge") {
+        const t = h.stateTime / dodge.dur;
+        pose.hidden = t > 0.12 && t < 0.78; // blinks: gone between the two flashes
+        pose.squash = pose.hidden ? 0 : -0.25 * (t < 0.5 ? t / 0.12 : (1 - t) / 0.22); // drawn out thin at both ends
+        pose.lift = 4;
+      } else if (h.state === "run") {
+        pose.lift = 4 + Math.sin(h.animTimer * 6) * 2.5; // hovers
+        pose.rot = (h.sprinting ? 0.12 : 0.02) + Math.sign(h.vz) * 0.07; // noses into the turn
+      } else if (gliding(h)) pose.rot = Math.max(-0.3, Math.min(0.3, h.vh / 700)); // climbs, tips over, dives
+    },
+  },
 };
+// A sprinting jump stays on the broom until the first shot
+const gliding = (h) => h.state === "jump" && h.airSpeed >= CLASSES[h.classId].airRun && !h.airSwings;
 const gaitOf = (h) => GAITS[CLASSES[h.classId].look?.gait];
 
 // Looks only, hitboxes never read it
@@ -112,7 +129,8 @@ export function onSprite(h, [ahead, up]) {
 export function heroFrame(h) {
   const { air } = CLASSES[h.classId], gait = gaitOf(h);
   if (h.state === "hurt") return "hurt";
-  if (h.state === "dodge" && gait?.dodge && h.dodge.rolling) return gait.dodge;
+  if (h.state === "dodge" && gait?.dodge && (h.dodge.rolling || gait.flies)) return gait.dodge;
+  if (gait?.flies && gliding(h)) return "run1";
   if (h.state === "jump" || h.state === "dodge") return "jump";
   if (h.state === "air_atk") return air.sprites?.[h.airSwings - 1] || "atk2";
   const act = ACTIONS[h.state];
@@ -201,6 +219,7 @@ function renderShadow(wx, wz, rx, ry, hAir = 0) {
 }
 
 function renderSlash(sl) {
+  if (isArcane(sl.kind)) return renderArcane(sl);
   if (isStrike(sl.kind)) return renderStrike(sl);
   const k = SLASH_KINDS[sl.kind], o = sl.owner;
   const t = 1 - sl.life / sl.maxLife;
@@ -362,6 +381,7 @@ function renderPillars() {
     const sx = Math.round(p.x - game.camX);
     const sy = Math.round(p.z);
     if (CLASSES[game.hero?.classId]?.look?.skyBolts) { renderSkyBolt(p, sx, sy); continue; }
+    if (CLASSES[game.hero?.classId]?.look?.meteors) { renderMeteor(p, sx, sy); continue; }
     ctx.save();
     if (p.delay > 0) {
       ctx.globalAlpha = 0.5;
@@ -424,7 +444,7 @@ export function render() {
     drawSprite(g.sp, g.x, g.z, g.h, g.facing, { ghost, rot: g.rot, alpha: 0.5 * g.life / g.maxLife });
   }
 
-  for (const sl of game.slashes) if (isBehind(sl.kind)) renderStrike(sl);
+  for (const sl of game.slashes) if (isBehind(sl.kind) || isUnderfoot(sl.kind)) renderSlash(sl);
 
   // Build Y-sorted (2.5D Z-depth sorted) render list
   const drawables = [];
@@ -522,6 +542,7 @@ export function render() {
           cold: e.status.slow > 0 ? 0.35 : 0,
           tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
         });
+        if (e.status.freeze > 0 && e.state !== "dead") renderFrozen(Math.round(e.x - game.camX), Math.round(e.z - e.h), sp.w, sp.h);
         if (e.foe && e.hp > 0) {
           ctx.textAlign = "center"; ctx.font = "bold 8px monospace"; ctx.fillStyle = "#ff8590";
           ctx.fillText(e.name, Math.round(e.x - game.camX), Math.round(e.z - e.h - sp.h - 10));
@@ -552,7 +573,10 @@ export function render() {
       },
     });
   }
-  for (const p of game.projectiles) drawables.push({ z: p.z, draw: () => renderProjectile(p) });
+  for (const p of game.projectiles) {
+    drawables.push({ z: p.z, draw: () => renderProjectile(p) });
+    if (p.front) drawables.push({ z: p.z + 0.5, draw: () => renderProjectile(p, true) }); // the half that passes in front of the hero
+  }
 
   if (game.hero) {
     const h = game.hero;
@@ -566,7 +590,8 @@ export function render() {
         const pose = heroPose(h), gait = gaitOf(h);
         const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
         if (h.buffs.haste > 0) renderHaste(h);
-        if (gait && h.sprinting && h.state === "run") gait.trail(h);
+        if (gait && ((h.state === "run" && (h.sprinting || gait.flies)) || (gait.flies && gliding(h)))) gait.trail(h);
+        if (pose.hidden) return renderBlinkMote(h);
         drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
           rot: pose.rot,
           cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,
@@ -576,6 +601,7 @@ export function render() {
           squash: h.landT > 0 ? h.landT * 1.4 : pose.squash || swingPop,
         });
         if (h.state === "idle") gait?.idle?.(h);
+        if (h.buffs.ward > 0) renderWard(h);
       },
     });
   }
@@ -585,7 +611,7 @@ export function render() {
 
   // Slashes, shock spikes & Awakening Pillars
   for (const s of game.shocks) renderShockSpikes(s);
-  for (const sl of game.slashes) if (!isBehind(sl.kind)) renderSlash(sl);
+  for (const sl of game.slashes) if (!isBehind(sl.kind) && !isUnderfoot(sl.kind)) renderSlash(sl);
   renderPillars();
 
   // Particles

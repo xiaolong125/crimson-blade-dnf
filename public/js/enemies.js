@@ -54,8 +54,11 @@ export function updateEnemies(dt) {
     const e = game.enemies[i];
     updateStatus(e, dt);
     // Slow stretches the enemy's own clock, so wind-ups get longer along with movement
-    const slowed = e.status.slow > 0 && e.state !== "hurt" && e.state !== "dead";
-    const edt = slowed ? dt * (e.type === "boss" ? 0.75 : 0.5) : ruled(game.progress, "swift") ? dt * 1.3 : dt;
+    const acting = e.state !== "hurt" && e.state !== "dead";
+    const caught = acting && (e.status.freeze > 0 || e.status.root > 0);
+    const held = caught && e.type !== "boss"; // the boss is only slowed by it
+    const slowed = caught || (acting && e.status.slow > 0);
+    const edt = held ? 0 : slowed ? dt * (e.type === "boss" ? 0.75 : 0.5) : ruled(game.progress, "swift") ? dt * 1.3 : dt;
     e.stateTime += edt;
     if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
     if (e.shakeT > 0) e.shakeT = Math.max(0, e.shakeT - dt);
@@ -97,6 +100,7 @@ export function updateEnemies(dt) {
       }
       continue;
     }
+    if (held) { e.vx = e.vz = 0; continue; }
 
     const target = pickTarget(e);
     const dx = target.x - e.x;

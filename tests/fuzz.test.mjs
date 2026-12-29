@@ -45,10 +45,10 @@ test("随机输入 5 分钟、随机换装：不报错、无非法数值、列�
   assert.ok(modes.has("gameover"), "长跑应当包含死亡流程");
 });
 
-test("雷鸣拳皇与绯影枪侠随机输入压力测试：不报错、无非法数值、无泄漏", () => {
+test("雷鸣拳皇、绯影枪侠与星辉魔女随机输入压力测试：不报错、无非法数值、无泄漏", () => {
   const K = ["KeyJ", "KeyK", "KeyU", "KeyY", "KeyH", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1", "KeyL"];
-  for (const classId of ["striker", "ranger"]) {
-    let s = classId === "striker" ? 131 : 277;
+  for (const classId of ["striker", "ranger", "mage"]) {
+    let s = classId === "striker" ? 131 : classId === "ranger" ? 277 : 419;
     const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     fresh({ classId });
     for (let i = 0; i < 4500; i++) {

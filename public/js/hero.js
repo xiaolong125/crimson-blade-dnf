@@ -1,6 +1,7 @@
 import { summonSkeleton } from "./allies.js";
+import { staffHeight } from "./arcane.js";
 import { sfx } from "./audio.js";
-import { applyHeroHitbox, applyZoneHit } from "./combat.js";
+import { applyHeroHitbox, applyZoneHit, impactFeedback, strikeEnemy } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
@@ -42,11 +43,11 @@ const EFFECTS = {
   },
   // Goes off under the nearest enemy ahead, `offset` to its side; with nobody in range, a fixed way ahead
   bombard: (h, range, offset, opts) => {
-    const ahead = (e) => (e.x - h.x) * h.facing;
-    const e = nearestEnemy(h, (t) => ahead(t) > 0 && ahead(t) <= range), x = (e ? e.x : h.x + h.facing * 150) + offset, z = e ? e.z : h.z;
-    const { rx = 27, pal, blast } = opts;
+    const aim = aimAhead(h, range), x = aim.x + offset, { z } = aim;
+    const { rx = 27, pal, blast, fx } = opts;
     spawnShock(x, z, rx + 19, pal);
     burstParticles(x, z, 6, 12, pal[1], 110, 260);
+    if (fx) spawnSlash({ x, z, h: 0, facing: h.facing }, ...fx);
     if (blast) {
       const at = { x, z, facing: h.facing };
       spawnSlash({ ...at, h: 14 }, "bigBlast", 0.4);
@@ -54,10 +55,13 @@ const EFFECTS = {
     }
     applyZoneHit(x, z, rx, 32, opts, h.facing, new Set());
   },
-  summon: (h, gunner) => summonSkeleton(gunner),
+  // Same aim, but something that stays there and keeps hitting
+  zone: (h, range, kind, opts) => spawnProjectile(kind, opts, 1, aimAhead(h, range)),
+  summon: (h, shot) => summonSkeleton(shot),
   buff: (h, name, seconds) => { h.buffs[name] = seconds; },
   blink: (h, range) => blinkBehind(h, range),
   retreat: (h, distance) => blinkAway(h, distance),
+  chainLightning: (h, maxTargets, range, opts) => castChainLightning(h, maxTargets, range, opts),
 };
 
 function runFx(list, ix) {
@@ -130,7 +134,7 @@ function tryDodge(ix, iz) {
   if (ix !== 0) h.facing = ix;
   h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
   sfx.jump();
-  burstParticles(h.x, h.z, 2, 5, "#8c829e", 55, 180);
+  burstParticles(h.x, h.z, 2, 5, CLASSES[h.classId].look?.spark || "#8c829e", 55, 180);
   const { dodgeFx } = CLASSES[h.classId].look || {};
   if (dodgeFx) spawnSlash(h, dodgeFx, d.dur);
   return true;
@@ -183,8 +187,15 @@ function nearestEnemy(h, accept) {
   return game.enemies.filter((e) => e.hp > 0 && accept(e)).sort((a, b) => dist(a) - dist(b))[0];
 }
 
+// The nearest enemy in front within `range`, or a spot a fixed way ahead (but inside the room) when there is none
+function aimAhead(h, range) {
+  const ahead = (e) => (e.x - h.x) * h.facing;
+  return nearestEnemy(h, (e) => ahead(e) > 0 && ahead(e) <= range)
+    || { x: Math.max(24, Math.min(ROOMS[game.roomIdx].width - 24, h.x + h.facing * 150)), z: h.z };
+}
+
 // Teleports `distance` away from the nearest enemy and faces it. With a wall behind it may go past the enemy
-// instead, but only if that really ends up further away: this must never bring the ranger closer.
+// instead, but only if that really ends up further away: this must never bring the caster closer.
 function blinkAway(h, distance) {
   const lo = 24, hi = ROOMS[game.roomIdx].width - 24;
   const e = nearestEnemy(h, () => true), from = e || { x: h.x + h.facing };
@@ -220,6 +231,35 @@ function blinkBehind(h, range) {
   // The room edge may have pushed us back through the target: always end up facing it
   if (near.length) h.facing = near.reduce((m, n) => (dist(n) < dist(m) ? n : m)).x >= h.x ? 1 : -1;
   burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
+}
+
+// Strikes the nearest enemy within `range`, then jumps on to others close to the last one, `maxTargets` in all
+function castChainLightning(h, maxTargets, range, opts) {
+  const pts = [{ x: h.x + h.facing * 30, z: h.z, h: staffHeight(h) }];
+  const picked = new Set();
+  const results = [];
+  let cx = h.x, cz = h.z;
+
+  for (let i = 0; i < maxTargets; i++) {
+    let best = null, bestD = Infinity;
+    for (const e of game.enemies) {
+      if (e.hp <= 0 || picked.has(e.id)) continue;
+      const d = Math.hypot(e.x - cx, (e.z - cz) * 1.4);
+      if (d <= (i === 0 ? range : 190) && d < bestD) { best = e; bestD = d; }
+    }
+    if (!best) break;
+    picked.add(best.id);
+    pts.push({ x: best.x, z: best.z, h: best.h + 30 });
+    results.push(strikeEnemy(best, opts, best.x >= cx ? 1 : -1));
+    burstParticles(best.x, best.z, best.h + 30, 8, opts.pal ? "#ff2e4c" : "#6ee7ff", 110, 90);
+    cx = best.x; cz = best.z;
+  }
+
+  if (pts.length === 1) {
+    pts.push({ x: h.x + h.facing * 150, z: h.z, h: 34 });
+  }
+  game.slashes.push({ owner: h, facing: h.facing, kind: "chainArc", pal: opts.pal, pts, life: 0.24, maxLife: 0.24 });
+  impactFeedback(results, opts, h.facing);
 }
 
 // Motes converging on the blade or the fists
@@ -296,6 +336,9 @@ export function updateHero(dt) {
   if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
   for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
   if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
+  // Only the mage regains MP by itself, and only while standing or casting: moving away must not pay for the next spell
+  const settled = h.state === "idle" || h.state === "air_atk" || h.state in ACTIONS;
+  if (cls.manaFlow && (settled || h.buffs.ward > 0)) h.mp = Math.min(h.maxMp, h.mp + cls.manaFlow * dt);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
 
   // Quick potions
@@ -396,7 +439,7 @@ export function updateHero(dt) {
       h.stateTime = 0;
       h.hitIds.clear();
       if (cls.air.projectile) {
-        sfx.gunshot(false);
+        sfx[cls.air.projectile.sfx || "gunshot"](false);
         h.vh = Math.min(h.vh, -85);
         spawnProjectile(cls.air.projectile.kind, cls.air.projectile.opts, 1);
       } else {
@@ -428,7 +471,7 @@ export function updateHero(dt) {
   // Afterimage trail
   const trailing = ACTIONS[h.state]?.ghosts || h.state === "dodge" || ((h.sprinting || h.buffs.haste > 0) && h.state === "run");
   h.ghostTimer -= dt;
-  if (trailing && h.ghostTimer <= 0) {
+  if (trailing && h.ghostTimer <= 0 && !heroPose(h).hidden) {
     h.ghostTimer = h.state === "run" ? 0.07 : 0.035;
     game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, rot: heroPose(h).rot, life: 0.2, maxLife: 0.2 });
   }

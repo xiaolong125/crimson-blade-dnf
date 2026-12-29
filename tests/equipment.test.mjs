@@ -33,7 +33,7 @@ test("换武器和遗物，U / Y / I 立刻变成对应技能", () => {
 });
 
 test("所有技能都会结束，进攻类技能都能打到人", () => {
-  const support = new Set(["blood_oath", "stone_skin"]);
+  const support = new Set(["blood_oath", "stone_skin", "mag_ward"]);
   for (const [slot, key, items] of SKILL_KEYS) {
     for (const id in items) for (const classId of wearers(items[id])) {
       const h = fresh({ classId }); wear(h, { [slot]: id }); const e = dummy(52);
@@ -71,10 +71,76 @@ test("雷球会连续电击，重炮炮弹命中后溅射到旁边的敌人", ()
   tap("KeyY"); step(80); assert.ok(dealt(e) > 0 && dealt(beside) > 0);
 });
 
-test("同一件遗物，三个职业的技能各不相同", () => {
+const mage = (gear = {}) => { const h = fresh({ classId: "mage" }); wear(h, gear); game.props = []; h.x = 300; return h; };
+const extra = (x, z) => { const e = world.spawnEnemy({ type: "goblin", x, z }); e.hp = e.maxHp = 9999; e.aiCd = 999; e.speed = 0; game.enemies.push(e); return e; };
+
+test("魔女：除了护身的冰环、星环和护盾，所有技能在 150 外都能打到，且不会冲向敌人", () => {
+  const staves = Object.keys(WEAPONS).filter((id) => WEAPONS[id].classId === "mage"), close = new Set(["mag_frost_ring", "mag_orbit", "mag_ward"]);
+  const uses = [["KeyK", "launcher", {}], ["KeyH", "talent", {}], ["KeyO", "awaken", {}], ...Object.keys(RELICS).map((relic) => ["KeyI", "relic", { relic }]),
+    ...staves.flatMap((weapon) => [["KeyU", "weapon", { weapon }], ["KeyY", "weapon2", { weapon }]])];
+  for (const [key, slot, gear] of uses) {
+    const h = mage(gear), e = dummy(150), { x } = e, skill = h.slots[slot]; let nearest = Infinity;
+    tap(key); step(200, () => { render(); nearest = Math.min(nearest, x - h.x); });
+    assert.equal(h.state, "idle", skill); assert.ok(nearest >= 149, `${skill} 靠近到 ${nearest}`);
+    if (!["mag_orbit", "mag_bones"].includes(skill)) assert.equal(game.projectiles.length, 0, skill); // the stars still circle, the summoner still casts
+    if (!close.has(skill)) assert.ok(dealt(e) > 0, `${skill} 远处打不到`);
+  }
+});
+
+test("冰环冻住敌人、牢笼困住敌人，时间到了恢复行动；Boss 只会变慢", () => {
+  for (const [gear, key, dx, name, secs] of [[{ weapon: "frost_staff" }, "KeyU", 60, "freeze", 1.2], [{ relic: "thorn_seed" }, "KeyI", 150, "root", 1.5]]) {
+    const h = mage(gear), e = dummy(dx); tap(key); step(12); assert.ok(e.status[name] > secs - 0.2, name);
+    step(30); e.speed = 74; e.aiCd = 0; const { x } = e; step(15, render); assert.ok(e.status[name] > 0); assert.equal(e.x, x, `${name} 期间不能动`);
+    step(150); assert.notEqual(e.x, x, `${name} 结束后应当恢复`);
+  }
+  mage(); const b = dummy(200, "boss"); b.speed = 60; b.aiCd = 0; b.status.freeze = 3; const { x } = b; step(60); assert.notEqual(b.x, x);
+});
+
+test("虚空奇点把前后的敌人吸到中间，最后一起爆发", () => {
+  const h = mage({ weapon: "void_orb" }), mid = dummy(150), far = extra(h.x + 175, h.z); mid.x = h.x + 110; const gap = far.x - mid.x;
+  tap("KeyU"); step(80, render); assert.ok(Math.abs(far.x - mid.x) < gap * 0.6, `${gap} -> ${Math.abs(far.x - mid.x)}`);
+  const before = dealt(far); step(60); assert.ok(dealt(far) - before > 30, "爆发伤害"); assert.equal(game.projectiles.length, 0);
+});
+
+test("贴着墙、前方没有敌人时，暴风雪和奇点仍落在房间里", () => {
+  for (const [gear, wall] of [["frost_staff", 1], ["void_orb", 1], ["frost_staff", -1]]) {
+    const h = mage({ weapon: gear }); game.enemies = []; extra(400, h.z); h.x = wall > 0 ? 730 : 30; h.facing = wall;
+    tap(gear === "void_orb" ? "KeyU" : "KeyY"); step(30); assert.equal(game.projectiles.length, 1, `${gear} ${wall}`);
+  }
+});
+
+test("魔女贴身跳打不比枪侠疼多少：法术弹才是主要伤害", () => {
+  const air = (classId) => average(() => { const h = fresh({ classId }), e = dummy(30); tap("Space"); step(5); return { h, e }; }, "KeyJ", 20);
+  assert.ok(air("mage") < air("ranger") * 1.15, `${air("mage")} ${air("ranger")}`);
+});
+
+test("追星弹会拐到别的路线上打人，双星轨扫过上下两侧", () => {
+  for (const [gear, key, dz] of [[{}, "KeyH", 45], [{}, "KeyH", -45], [{ weapon: "void_orb" }, "KeyY", 34], [{ weapon: "void_orb" }, "KeyY", -34]]) {
+    const h = mage(gear); h.z = 212; const e = dummy(170); e.z = h.z + dz; tap(key); step(90); assert.ok(dealt(e) > 0, `${key} ${dz}`);
+  }
+});
+
+test("星环跟着人走，持续约 4 秒，期间能照常施法，重复施放不叠加", () => {
+  const h = mage({ relic: "whirl_axe" }); dummy(400); tap("KeyI"); step(20); down("KeyD"); step(60, render);
+  const [orbit] = game.projectiles; assert.ok(Math.abs(orbit.x - h.x) < 4);
+  h.cds.mag_orbit = 0; h.mp = 100; tap("KeyI"); step(12); assert.equal(game.projectiles.filter((p) => p.kind === "starOrbit").length, 1);
+});
+
+test("星界跃迁：人退开，原地的星雷炸到追来的敌人", () => {
+  const h = mage(), e = dummy(40); tap("KeyI"); step(12); assert.ok(e.x - h.x >= 120, `${e.x - h.x}`); assert.equal(h.facing, 1);
+  const before = dealt(e); step(30, render); assert.ok(dealt(e) > before);
+});
+
+test("星辉护盾期间移动也能回蓝，结束后移动不再回蓝；骸骨术士的冰弹会减速", () => {
+  let h = mage({ relic: "stone_heart" }); dummy(400); tap("KeyI"); step(20); down("KeyA"); step(2); h.mp = 40; step(30, render); assert.equal(h.state, "run"); assert.ok(h.mp > 44);
+  step(200); h.mp = 40; step(20); assert.equal(h.mp, 40);
+  h = mage({ relic: "bone_horn" }); const e = dummy(190); tap("KeyI"); step(150, render); assert.ok(dealt(e) > 0 && e.status.slow > 0);
+});
+
+test("同一件遗物，四个职业的技能各不相同", () => {
   const all = Object.keys(CLASSES).flatMap((c) => Object.values(RELICS).map((it) => itemSkill(it, c)));
-  assert.equal(new Set(all).size, 18);
-  assert.equal(new Set(all.map((id) => SKILLS[id].name)).size, 18);
+  assert.equal(new Set(all).size, 24);
+  assert.equal(new Set(all.map((id) => SKILLS[id].name)).size, 24);
 });
 
 test("枪手的技能和普攻都不用近身：站在 150 外也能打到，而且不会冲向敌人", () => {

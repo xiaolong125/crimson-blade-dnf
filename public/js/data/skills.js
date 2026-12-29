@@ -95,6 +95,40 @@ export const ATTACKS = {
     ],
     cancelAt: 0.16, recoverAt: 0.22, end: 0.29,
   },
+
+  // ---- 星辉魔女 星光弹幕三连施法
+  mag_atk1: {
+    sprite: "atk1", lunge: -8, drag: 0.03,
+    start: [
+      ["sfx", "cast", 1.0], ["slash", "castFlash", 0.15],
+      ["burst", 30, 40, 6, "#6ee7ff", 70, 50],
+      ["projectile", "arcaneBolt", { mult: 0.90, kbX: 44, juggleLift: 155, hitStop: 0.032, mpGain: 5 }],
+    ],
+    cancelAt: 0.13, chain: true, recoverAt: 0.19, end: 0.26,
+  },
+  mag_atk2: {
+    sprite: "atk2", lunge: -10, drag: 0.03,
+    start: [
+      ["sfx", "cast", 1.15], ["slash", "castFlash", 0.16],
+      ["burst", 32, 40, 8, "#a45cff", 85, 50],
+      ["projectile", "arcaneBolt", { mult: 0.62, kbX: 46, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
+    ],
+    events: [{ at: 0.08, fx: [
+      ["sfx", "cast", 1.28],
+      ["projectile", "arcaneBolt", { mult: 0.62, kbX: 52, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
+    ] }],
+    cancelAt: 0.16, chain: true, recoverAt: 0.22, end: 0.29,
+  },
+  mag_atk3: {
+    sprite: { first: "windup", until: 0.11, then: "atk2" }, lunge: -14, drag: 0.03,
+    start: [["sfx", "cast", 0.9]],
+    events: [{ at: 0.11, fx: [
+      ["sfx", "launch"], ["slash", "castFlash", 0.20], ["shake", 3.5],
+      ["burst", 34, 42, 12, "#ffd347", 110, 60],
+      ["projectile", "starOrb", { mult: 1.25, kbX: 120, launch: 175, heavy: true, hitStop: 0.055, mpGain: 8 }],
+    ] }],
+    cancelAt: 0.22, recoverAt: 0.28, end: 0.36,
+  },
 };
 
 export const SKILLS = {
@@ -275,6 +309,166 @@ export const SKILLS = {
     end: 0.82,
   },
 
+  // ---- 星辉魔女. Few of these have armor: being interrupted while casting is the price of the range.
+  mag_ice_spike: {
+    name: "冰刺突起", short: "冰刺", icon: "冰", desc: "冰刺从前方最近的敌人脚下刺出，挑空并减速 2 秒，可跳起追击", cd: 2.0, mp: 10, color: "#7fdcff",
+    sprite: "upper", drag: 0.04,
+    start: [["sfx", "cast", 1.35], ["slash", "sigilIce", 0.4]],
+    events: [{ at: 0.07, fx: [["sfx", "breakProp"], ["shake", 3], ["bombard", 220, 0, { mult: 1.3, rx: 34, kbX: 15, launch: 245, hitStop: 0.055, pal: FROST, fx: ["iceSpikes", 0.5], status: { slow: 2 } }]] }],
+    jumpCancelAt: 0.20, cancelAt: 0.22, end: 0.32,
+  },
+  mag_missiles: {
+    name: "追星弹", short: "追星", icon: "星", desc: "连放五颗星弹，自动追向前方不同路线上的敌人，施放时可以上下走位", cd: 5, mp: 16, color: "#ffd347",
+    sprite: { cycle: ["atk1", "atk2"], every: 0.08 }, drag: 0.03, steerZ: 45,
+    start: [["slash", "sigilStar", 0.5], ["popup", 62, "追星弹!", "#fff0a0", 1.0]],
+    events: [0.06, 0.14, 0.22, 0.30, 0.38].map((at, i) => ({ at, fx: [
+      ["sfx", "cast", 1.2 + i * 0.1], ["slash", "castFlash", 0.12],
+      ["projectile", "starMissile", { mult: 0.68, slope: [0.5, -0.5, 0.35, -0.35, 0][i], kbX: 30, juggleLift: 150, hitStop: 0.02 }],
+    ] })),
+    end: 0.48,
+  },
+  mag_fireball: {
+    name: "爆裂火球", short: "火球", icon: "火", desc: "蓄力后放出火球，命中后爆炸，灼烧 3 秒，可破霸体", cd: 4.5, mp: 18, color: "#ff7836",
+    sprite: { first: "windup", until: 0.16, then: "atk2" }, drag: 0.02,
+    start: [["sfx", "cast", 0.85], ["slash", "sigilFire", 0.45], ["popup", 62, "爆裂火球!", "#ffb35c", 1.1]],
+    events: [{ at: 0.16, fx: [
+      ["sfx", "slam"], ["shake", 4], ["slash", "castFlash", 0.2],
+      ["projectile", "fireball", { mult: 2.5, kbX: 115, launch: 175, heavy: true, breakArmor: true, hitStop: 0.07, status: { burn: 3 } }],
+    ] }],
+    end: 0.44,
+  },
+  mag_ray: {
+    name: "星辉射线", short: "射线", icon: "射", desc: "原地引导一道贯穿全线的光束，连续灼穿五次", cd: 6.5, mp: 22, color: "#52d1ff",
+    sprite: { first: "windup", until: 0.16, then: "atk1" }, drag: 0,
+    start: [["stop"], ["sfx", "cast", 0.7], ["slash", "sigilStar", 0.7], ["popup", 62, "星辉射线!", "#c4f4ff", 1.1]],
+    chargeUntil: 0.14,
+    events: [{ at: 0.16, fx: [["sfx", "zap"], ["shake", 4], ["slash", "starBeam", 0.46]] }, ...[0.24, 0.32, 0.40, 0.48].map((at) => ({ at, fx: [["rehit"], ["sfx", "cast", 1.5]] }))],
+    hits: [
+      { from: 0.16, to: 0.48, reach: 300, zTol: 22, mult: 0.95, kbX: 22, juggleLift: 130, hitStop: 0.02 },
+      { from: 0.48, to: 0.58, reach: 300, zTol: 22, mult: 1.7, kbX: 130, heavy: true, hitStop: 0.06 },
+    ],
+    end: 0.66,
+  },
+  mag_frost_ring: {
+    name: "极寒冰环", short: "冰环", icon: "霜", desc: "冰环从身边炸开，冻住周围敌人 1.2 秒，之后减速", cd: 6, mp: 20, color: "#58d5ff",
+    sprite: { first: "windup", until: 0.12, then: "slam" }, armor: true, drag: 0,
+    start: [["stop"], ["sfx", "cast", 1.4], ["slash", "sigilIce", 0.5], ["popup", 62, "极寒冰环!", "#9ae6ff", 1.1]],
+    events: [{ at: 0.12, fx: [["sfx", "breakProp"], ["sfx", "slam"], ["shake", 6], ["slash", "frostRing", 0.55], ["burst", 0, 18, 22, "#7fdcff", 150, 120]] }],
+    hits: [{ from: 0.12, to: 0.26, radial: true, reach: 104, back: 104, zTol: 48, mult: 3.3, kbX: 40, heavy: true, hitStop: 0.08, status: { freeze: 1.2, slow: 4 } }],
+    end: 0.46,
+  },
+  mag_blizzard: {
+    name: "暴风雪", short: "风雪", icon: "雪", desc: "在前方最近的敌人处降下暴风雪，持续 2.4 秒，反复伤害并减速", cd: 8, mp: 24, color: "#d9f6ff",
+    sprite: { first: "windup", until: 0.18, then: "upper" }, drag: 0,
+    start: [["stop"], ["sfx", "cast", 1.1], ["slash", "sigilIce", 0.6], ["popup", 62, "暴风雪!", "#d9f6ff", 1.1]],
+    events: [{ at: 0.18, fx: [["sfx", "launch"], ["shake", 4], ["zone", 280, "blizzard", { mult: 0.5, kbX: 8, hitStop: 0.012, shake: 1, status: { slow: 2 } }]] }],
+    end: 0.46,
+  },
+  mag_tornado: {
+    name: "火龙卷", short: "龙卷", icon: "卷", desc: "放出一道缓慢前进的火龙卷，卷起沿途敌人反复灼烧", cd: 6.5, mp: 22, color: "#ff5424",
+    sprite: { first: "windup", until: 0.16, then: "slam" }, drag: 0,
+    start: [["stop"], ["sfx", "cast", 0.8], ["slash", "sigilFire", 0.5], ["popup", 62, "火龙卷!", "#ffb35c", 1.1]],
+    events: [{ at: 0.16, fx: [["sfx", "launch"], ["shake", 5], ["projectile", "fireTornado", { mult: 1.15, kbX: 45, launch: 95, juggleLift: 95, hitStop: 0.02, shake: 2, status: { burn: 3 } }]] }],
+    end: 0.44,
+  },
+  mag_flame_pillars: {
+    name: "焚天炎柱", short: "炎柱", icon: "柱", desc: "三道炎柱在前方最近的敌人周围依次喷发，灼烧 4 秒", cd: 7, mp: 22, color: "#ffc247",
+    sprite: { first: "windup", until: 0.14, then: "upper" }, drag: 0,
+    start: [["stop"], ["sfx", "cast", 0.9], ["slash", "sigilFire", 0.6], ["popup", 62, "焚天炎柱!", "#ffc247", 1.1]],
+    events: [-38, 38, 0].map((offset, i) => ({ at: 0.16 + i * 0.12, fx: [["sfx", "slam"], ["shake", 4 + i],
+      ["bombard", 280, offset, { mult: i === 2 ? 1.6 : 1.0, rx: 40, kbX: 20, launch: 130 + i * 25, heavy: i === 2, hitStop: 0.04, pal: FIRE, fx: ["firePillar", 0.55], status: { burn: 4 } }]] })),
+    end: 0.54,
+  },
+  mag_chain_lightning: {
+    name: "连锁闪电", short: "雷链", icon: "链", desc: "闪电在最多 4 个敌人之间跳跃，连放两次", cd: 5.5, mp: 24, color: "#ffd347",
+    sprite: { first: "windup", until: 0.12, then: "upper" }, drag: 0,
+    start: [["stop"], ["sfx", "cast", 1.2], ["slash", "sigilBolt", 0.55], ["popup", 62, "连锁闪电!", "#fff0a0", 1.15]],
+    events: [
+      { at: 0.12, fx: [["sfx", "zap"], ["shake", 5], ["chainLightning", 4, 260, { mult: 2.1, kbX: 45, heavy: true, hitStop: 0.055 }]] },
+      { at: 0.28, fx: [["sfx", "zap"], ["shake", 4], ["chainLightning", 4, 260, { mult: 1.8, kbX: 75, launch: 150, hitStop: 0.045 }]] },
+    ],
+    end: 0.50,
+  },
+  mag_lance: {
+    name: "雷神之枪", short: "雷枪", icon: "枪", desc: "蓄力掷出极快的雷枪，贯穿整条线，可破霸体，减速 2 秒", cd: 7, mp: 24, color: "#fff5b8",
+    sprite: { first: "windup", until: 0.26, then: "atk2" }, drag: 0,
+    start: [["stop"], ["sfx", "launch"], ["slash", "sigilBolt", 0.6], ["popup", 62, "雷神之枪!", "#fff0a0", 1.15]],
+    chargeUntil: 0.24,
+    events: [{ at: 0.26, fx: [["sfx", "zap"], ["sfx", "slam"], ["shake", 9], ["push", -90], ["slash", "castFlash", 0.24],
+      ["projectile", "thunderLance", { mult: 4.6, kbX: 190, launch: 130, heavy: true, breakArmor: true, hitStop: 0.12, status: { slow: 2 } }]] }],
+    end: 0.52,
+  },
+  mag_singularity: {
+    name: "虚空奇点", short: "奇点", icon: "虚", desc: "在前方最近的敌人处展开黑洞，把周围敌人吸到一起，1.4 秒后爆发", cd: 8, mp: 26, color: "#a45cff",
+    sprite: { first: "windup", until: 0.18, then: "upper" }, drag: 0,
+    start: [["stop"], ["sfx", "awaken"], ["slash", "sigilVoid", 0.6], ["popup", 62, "虚空奇点!", "#d08bff", 1.15]],
+    events: [{ at: 0.18, fx: [["sfx", "portal"], ["shake", 4], ["zone", 280, "singularity", { mult: 0.3, kbX: 0, gather: 2.6, hitStop: 0.012, shake: 1, finale: { mult: 2.1, kbX: 90, launch: 190, heavy: true, hitStop: 0.09 } }]] }],
+    end: 0.46,
+  },
+  mag_twin_stars: {
+    name: "双星轨", short: "双星", icon: "双", desc: "两颗星交错盘旋向前，扫过上下几条路线，贯穿敌人", cd: 6, mp: 20, color: "#d08bff",
+    sprite: { first: "windup", until: 0.12, then: "atk2" }, drag: 0.02,
+    start: [["sfx", "cast", 0.75], ["slash", "sigilVoid", 0.45], ["popup", 62, "双星轨!", "#e2b8ff", 1.05]],
+    events: [{ at: 0.12, fx: [["sfx", "launch"], ["shake", 4], ["slash", "castFlash", 0.2],
+      ...[1, -1].map((phase) => ["projectile", "twinStar", { phase, mult: 1.45, kbX: 60, launch: 120, heavy: true, hitStop: 0.045 }])] }],
+    end: 0.42,
+  },
+  mag_meteor: {
+    name: "陨星坠落", short: "陨星", icon: "陨", desc: "无敌咏唱，陨星依次砸向前方战场", cd: 12.0, mp: 38, color: "#b45cff",
+    sprite: { first: "windup", until: 0.22, then: "slam" }, armor: true, invuln: 0.9, drag: 0,
+    start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["slash", "meteorAura", 0.8], ["popup", 68, "陨星坠落!!", "#e2a8ff", 1.3]],
+    chargeUntil: 0.20,
+    events: [{ at: 0.20, fx: [["sfx", "slam"], ["shake", 10], ["flash", 0.22], ["pillars"]] }],
+    end: 0.74,
+  },
+
+  // ---- relic skills, 星辉魔女: tools for staying alive at arm's length
+  mag_orbit: {
+    name: "星环护体", short: "星环", icon: "环", cd: 9, mp: 18, color: "#c4f4ff", desc: "五颗星环绕身边 4 秒，反复击退靠近的敌人，期间照常行动",
+    sprite: "upper", drag: 0,
+    start: [["sfx", "cast", 1.1], ["slash", "sigilStar", 0.4], ["popup", 62, "星环护体!", "#c4f4ff", 1.0]],
+    events: [{ at: 0.10, fx: [["sfx", "launch"], ["projectile", "starOrbit", { mult: 0.4, radial: true, kbX: 120, hitStop: 0.015, shake: 1.5 }]] }],
+    cancelAt: 0.20, end: 0.30,
+  },
+  mag_bones: {
+    name: "骸骨术士", short: "骨术", icon: "骨", cd: 14, mp: 25, color: "#58d5ff", desc: "召来骷髅术士助战 8 秒，在远处放冰弹减速敌人，并替你吸引敌人",
+    sprite: "upper", drag: 0,
+    start: [["sfx", "awaken"], ["slash", "sigilIce", 0.45], ["popup", 62, "骸骨术士!", "#9ae6ff", 1.0]],
+    events: [{ at: 0.22, fx: [["summon", "soulBolt"], ["shock", 34, 40]] }],
+    end: 0.42,
+  },
+  mag_thorns: {
+    name: "荆棘牢笼", short: "牢笼", icon: "棘", cd: 8, mp: 20, color: "#8fe08a", desc: "荆棘从前方最近的敌人脚下长出，把一片敌人困住 1.5 秒，之后减速",
+    sprite: { first: "windup", until: 0.14, then: "slam" }, drag: 0,
+    start: [["sfx", "cast", 0.8], ["slash", "sigilThorn", 0.5], ["popup", 62, "荆棘牢笼!", "#a8efa3", 1.0]],
+    events: [{ at: 0.14, fx: [["sfx", "breakProp"], ["shake", 5], ["bombard", 280, 0, { mult: 2.3, rx: 56, kbX: 0, heavy: true, hitStop: 0.06, pal: THORN, fx: ["thornCage", 1.6], status: { root: 1.5, slow: 3 } }]] }],
+    end: 0.40,
+  },
+  mag_drain: {
+    name: "血月汲取", short: "汲血", icon: "血", cd: 14, mp: 20, color: "#ff4757", desc: "血线连住最多 3 个敌人，4 秒内伤害的 12% 转为生命",
+    sprite: { first: "windup", until: 0.14, then: "upper" }, drag: 0,
+    start: [["stop"], ["buff", "lifesteal", 4], ["sfx", "launch"], ["slash", "sigilBlood", 0.55], ["popup", 62, "血月汲取!", "#ff5e6c", 1.0]],
+    events: [0.14, 0.30].map((at) => ({ at, fx: [["sfx", "cast", 0.6], ["shake", 4], ["chainLightning", 3, 260, { mult: 1.2, kbX: 20, heavy: true, hitStop: 0.05, pal: "blood" }]] })),
+    end: 0.46,
+  },
+  mag_blink: {
+    name: "星界跃迁", short: "跃迁", icon: "跃", cd: 6, mp: 15, color: "#b48cff", desc: "瞬移离开最近的敌人，原地留下一颗星雷炸开，落地再补一发星弹",
+    sprite: { first: "jump", until: 0.12, then: "atk2" }, invuln: 0.3, drag: 0,
+    start: [["sfx", "portal"]],
+    events: [
+      { at: 0.06, fx: [["projectile", "starMine", { mult: 1.3, kbX: 130, launch: 150, heavy: true, hitStop: 0.06 }]] },
+      { at: 0.08, fx: [["slash", "blinkFlash", 0.34], ["retreat", 140]] },
+      { at: 0.20, fx: [["sfx", "cast", 0.9], ["slash", "castFlash", 0.18], ["projectile", "starOrb", { mult: 1.2, kbX: 110, heavy: true, hitStop: 0.05 }]] },
+    ],
+    cancelAt: 0.30, end: 0.38,
+  },
+  mag_ward: {
+    name: "星辉护盾", short: "护盾", icon: "盾", cd: 15, mp: 16, color: "#ffcf40", desc: "3 秒内不会被打断，受到伤害 -40%，移动时也能回蓝",
+    sprite: "windup", drag: 0,
+    start: [["sfx", "awaken"], ["buff", "stone", 3], ["buff", "ward", 3], ["slash", "sigilStar", 0.5], ["popup", 62, "星辉护盾!", "#ffd347", 1.0]],
+    end: 0.28,
+  },
+
   // ---- relic skills, swordsman
   whirl: {
     name: "旋风斩", short: "旋风", icon: "旋", cd: 5, mp: 18, color: "#c9c2d6", desc: "原地旋斩三圈，把周围敌人卷到身边",
@@ -405,7 +599,7 @@ export const SKILLS = {
     name: "骸骨枪手", short: "骨枪", icon: "骨", cd: 14, mp: 25, color: "#58d5ff", desc: "召来骷髅枪手助战 8 秒，隔着距离开枪，并替你吸引敌人",
     sprite: "atk1", drag: 0,
     start: [["sfx", "awaken"], ["popup", 62, "骸骨枪手!", "#9ae6ff", 1.0]],
-    events: [{ at: 0.22, fx: [["summon", true], ["shock", 34, 40]] }],
+    events: [{ at: 0.22, fx: [["summon", "boneBullet"], ["shock", 34, 40]] }],
     end: 0.42,
   },
   rng_thorns: {
@@ -672,7 +866,7 @@ export const SKILLS = {
 // Tags every hit owned by a skill, wherever it sits, so skill-damage bonuses can recognise it
 for (const sk of Object.values(SKILLS)) {
   const hits = [...(sk.hits || []), sk.land?.hit];
-  for (const ev of sk.events || []) for (const [, ...args] of ev.fx) hits.push(args.find((a) => a?.mult));
+  for (const ev of sk.events || []) for (const [, ...args] of ev.fx) { const hit = args.find((a) => a?.mult); hits.push(hit, hit?.finale); }
   for (const hit of hits) if (hit) hit.skill = true;
 }
 

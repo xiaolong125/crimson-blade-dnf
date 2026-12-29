@@ -26,16 +26,22 @@ export const WEAPONS = {
   crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_fan", skill2: "rng_molotov", haste: { move: 0.25, fire: 0.35 }, desc: "炽炎灼烧弹幕，觉醒后的加速更强" },
   sawn_shotgun: { name: "短管霰弹枪", rarity: "rare", classId: "ranger", atk: -1, skill: "rng_shotgun", skill2: "rng_slug", desc: "离得越近越疼，专门轰退逼近的敌人" },
   thunder_cannon: { name: "雷鸣重炮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_mortar", skill2: "rng_cannon", desc: "两个技能都是范围爆炸" },
+  // 星辉魔女（法师）
+  apprentice_staff: { name: "学徒法杖", rarity: "common", classId: "mage", atk: 0, skill: "mag_fireball", skill2: "mag_ray", desc: "一招打一群，一招打一线，攻守均衡" },
+  frost_staff: { name: "霜晶法杖", rarity: "rare", classId: "mage", atk: -1, skill: "mag_frost_ring", skill2: "mag_blizzard", desc: "冻结贴身的敌人，用暴风雪封住去路" },
+  ember_wand: { name: "焰心魔杖", rarity: "rare", classId: "mage", atk: -1, skill: "mag_tornado", skill2: "mag_flame_pillars", desc: "两个技能都附带灼烧" },
+  thunder_grimoire: { name: "雷枢魔典", rarity: "epic", classId: "mage", atk: 5, skill: "mag_chain_lightning", skill2: "mag_lance", extraPillars: 2, desc: "觉醒多召 2 颗陨星" },
+  void_orb: { name: "虚空星核", rarity: "epic", classId: "mage", atk: 5, skill: "mag_singularity", skill2: "mag_twin_stars", mods: { mpCost: 0.1 }, desc: "技能蓝耗 -10%" },
 };
 
 // `skill` is the swordsman's version and what a thief uses; `skills` are the other classes' own versions
 export const RELICS = {
-  whirl_axe: { name: "旋风斧印", rarity: "common", skill: "whirl", skills: { striker: "str_quake", ranger: "rng_scatter" } },
-  bone_horn: { name: "骸骨号角", rarity: "rare", skill: "summon_bones", skills: { striker: "str_roar", ranger: "rng_bones" } },
-  thorn_seed: { name: "荆棘种子", rarity: "common", skill: "thorn_burst", skills: { striker: "str_fissure", ranger: "rng_thorns" } },
-  blood_grail: { name: "血誓圣杯", rarity: "rare", skill: "blood_oath", skills: { striker: "str_drain", ranger: "rng_drain" } },
-  shadow_cloak: { name: "暗影披风", rarity: "rare", skill: "shadow_step", skills: { striker: "str_flash", ranger: "rng_retreat" } },
-  stone_heart: { name: "石像之心", rarity: "common", skill: "stone_skin", skills: { striker: "str_guard", ranger: "rng_petrify" } },
+  whirl_axe: { name: "旋风斧印", rarity: "common", skill: "whirl", skills: { striker: "str_quake", ranger: "rng_scatter", mage: "mag_orbit" } },
+  bone_horn: { name: "骸骨号角", rarity: "rare", skill: "summon_bones", skills: { striker: "str_roar", ranger: "rng_bones", mage: "mag_bones" } },
+  thorn_seed: { name: "荆棘种子", rarity: "common", skill: "thorn_burst", skills: { striker: "str_fissure", ranger: "rng_thorns", mage: "mag_thorns" } },
+  blood_grail: { name: "血誓圣杯", rarity: "rare", skill: "blood_oath", skills: { striker: "str_drain", ranger: "rng_drain", mage: "mag_drain" } },
+  shadow_cloak: { name: "暗影披风", rarity: "rare", skill: "shadow_step", skills: { striker: "str_flash", ranger: "rng_retreat", mage: "mag_blink" } },
+  stone_heart: { name: "石像之心", rarity: "common", skill: "stone_skin", skills: { striker: "str_guard", ranger: "rng_petrify", mage: "mag_ward" } },
 };
 
 export const ARMORS = {

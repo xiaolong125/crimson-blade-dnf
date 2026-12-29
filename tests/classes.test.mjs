@@ -5,6 +5,7 @@ import { equip } from "../public/js/equipment.js";
 import { canEquip } from "../public/js/progress.js";
 import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/save.js";
 import { down, dummy, env, fresh, game, render, step, tap, up, world } from "./harness.mjs";
+import { isArcane } from "../public/js/arcane.js";
 import { SLASH_KINDS } from "../public/js/assets.js";
 import { ACTIONS } from "../public/js/data/skills.js";
 import { bulletHeight } from "../public/js/gunfire.js";
@@ -15,7 +16,7 @@ import { BGM_TRACKS, bgm } from "../public/js/bgm.js";
 
 const dealt = (e) => 9999 - e.hp;
 
-test("三职业选人界面：键盘切换与进入游戏生效", () => {
+test("四职业选人界面：键盘切换与进入游戏生效", () => {
   fresh();
   world.openCharacterSelect();
   assert.equal(game.mode, "title");
@@ -30,9 +31,13 @@ test("三职业选人界面：键盘切换与进入游戏生效", () => {
   assert.equal(currentClassId(), "ranger");
   render();
 
+  down("Digit4");
+  assert.equal(currentClassId(), "mage");
+  render();
+
   down("Enter");
   assert.equal(game.mode, "play");
-  assert.equal(game.hero.classId, "ranger");
+  assert.equal(game.hero.classId, "mage");
 });
 
 test("三职业存档彼此独立，刷新后各自保留", () => {
@@ -139,11 +144,89 @@ test("绯影枪侠：远程子弹命中、空中射击、前后乱射与觉醒�
   assert.equal(hAwk.state, "idle");
 });
 
-test("三职业史诗掉落名称与渲染元数据完整", () => {
-  for (const id of ["swordsman", "striker", "ranger"]) {
+test("四职业史诗掉落名称与渲染元数据完整", () => {
+  for (const id of ["swordsman", "striker", "ranger", "mage"]) {
     const cls = CLASSES[id];
     assert.ok(cls.epicName && cls.atkIcon && cls.role && cls.accent && cls.pillarPal?.length === 4, id);
   }
+});
+
+test("星辉魔女：骑杖飞行、站定回蓝、冰刺/火球/冰环/连锁闪电/陨星全部生效且特效不消耗随机数", () => {
+  // Normal magic bolt hits distant target + standing MP regen > running MP regen
+  const h = fresh({ classId: "mage", dx: 150 });
+  const e = game.enemies[0];
+  h.mp = 40;
+  step(30);
+  const standGain = h.mp - 40;
+  down("KeyD");
+  step(2); // the press itself still finds the witch standing
+  h.mp = 40;
+  step(30);
+  const runGain = h.mp - 40;
+  up("KeyD");
+  assert.ok(standGain > 4 && runGain === 0, `standing ${standGain}, running ${runGain}`);
+  step(30); tap("Space"); step(2); h.mp = 40; step(10); assert.equal(h.state, "jump"); assert.equal(h.mp, 40);
+
+  const hAtk = fresh({ classId: "mage", dx: 150 });
+  const eAtk = game.enemies[0];
+  tap("KeyJ");
+  step(50);
+  render();
+  assert.ok(dealt(eAtk) > 0, "普攻魔法弹应命中远处敌人");
+
+  // Air cast fires magic bolt
+  const hAir = fresh({ classId: "mage", dx: 140 });
+  const eAir = game.enemies[0];
+  tap("Space");
+  step(5);
+  tap("KeyJ");
+  step(50);
+  assert.ok(dealt(eAir) > 0, "跳施法应命中远处敌人");
+
+  // Fireball splash hits two nearby targets and applies burn
+  const hFire = fresh({ classId: "mage", dx: 100 });
+  const f1 = game.enemies[0];
+  const f2 = world.spawnEnemy({ type: "goblin", x: f1.x + 28, z: f1.z });
+  f2.hp = f2.maxHp = 9999; f2.speed = 0; f2.aiCd = 999;
+  game.enemies.push(f2);
+  tap("KeyU");
+  step(70);
+  render();
+  assert.ok(dealt(f1) > 0 && dealt(f2) > 0, "火球爆炸应溅射周围目标");
+  assert.ok(f1.status.burn > 0);
+
+  // Frost ring slows enemies around mage
+  const hFrost = fresh({ classId: "mage", dx: 60 });
+  equip(hFrost, "weapon", "frost_staff");
+  const eFrost = game.enemies[0];
+  tap("KeyU");
+  step(40);
+  render();
+  assert.ok(dealt(eFrost) > 0 && eFrost.status.slow > 0);
+
+  // Chain lightning jumps across multiple enemies (up to 4)
+  const hChain = fresh({ classId: "mage", dx: 90 });
+  equip(hChain, "weapon", "thunder_grimoire");
+  const c1 = game.enemies[0];
+  const c2 = world.spawnEnemy({ type: "goblin", x: c1.x + 80, z: c1.z });
+  const c3 = world.spawnEnemy({ type: "goblin", x: c1.x + 150, z: c1.z });
+  for (const x of [c2, c3]) { x.hp = x.maxHp = 9999; x.speed = 0; x.aiCd = 999; game.enemies.push(x); }
+  tap("KeyU");
+  step(45, () => { const b = env.randCount; render(); assert.equal(env.randCount, b); });
+  assert.ok(dealt(c1) > 0 && dealt(c2) > 0 && dealt(c3) > 0, "连锁闪电应连续跳跃命中多目标");
+
+  // Awakening meteor hits & returns to idle without consuming RNG in render
+  const hMet = fresh({ classId: "mage", dx: 65 });
+  const eMet = game.enemies[0];
+  tap("KeyO");
+  step(120, () => { const b = env.randCount; render(); assert.equal(env.randCount, b); });
+  assert.ok(dealt(eMet) > 0);
+  assert.equal(hMet.state, "idle");
+
+  // Class weapon restriction
+  assert.equal(canEquip("mage", "weapon", "rusty_greatsword"), false);
+  assert.equal(canEquip("swordsman", "weapon", "thunder_grimoire"), false);
+  assert.equal(canEquip("mage", "weapon", "thunder_grimoire"), true);
 });
 
 test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切换静音", () => {
@@ -165,7 +248,7 @@ test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切�
 });
 
 test("所有攻击和技能用到的特效都存在", () => {
-  const known = (kind) => isStrike(kind) || kind in SLASH_KINDS;
+  const known = (kind) => isStrike(kind) || isArcane(kind) || kind in SLASH_KINDS;
   for (const [id, a] of Object.entries(ACTIONS)) {
     const fx = [...(a.start || []), ...(a.events || []).flatMap((e) => e.fx), ...(a.land?.fx || [])];
     for (const [name, kind] of fx) if (name === "slash") assert.ok(known(kind), `${id}: ${kind}`);

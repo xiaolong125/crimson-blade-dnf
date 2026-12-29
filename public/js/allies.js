@@ -8,14 +8,20 @@ import { game } from "./state.js";
 
 const REACH = 46, GUN_REACH = 200, SPEED = 96;
 
-// A `gunner` keeps its distance and shoots instead of swinging
-export function summonSkeleton(gunner = false) {
+// What a summoned skeleton may shoot, by kind of projectile
+const SHOTS = {
+  boneBullet: { sound: () => sfx.gunshot(false) },
+  soulBolt: { sound: () => sfx.cast(0.8), status: { slow: 2 } },
+};
+
+// With a `shot` (key of SHOTS) it keeps its distance and shoots instead of swinging
+export function summonSkeleton(shot = null) {
   const h = game.hero;
   // Re-casting replaces the previous one instead of building an army
   for (const a of game.allies) dismiss(a);
   game.allies = [{
     x: h.x + h.facing * 34, z: Math.min(FLOOR_BOT, h.z + 8), h: 0, facing: h.facing,
-    hp: 120, maxHp: 120, life: 8, state: "chase", stateTime: 0, cd: 0, flash: 0, gunner,
+    hp: 120, maxHp: 120, life: 8, state: "chase", stateTime: 0, cd: 0, flash: 0, shot,
   }];
   burstParticles(game.allies[0].x, game.allies[0].z, 20, 22, "#58d5ff", 90, -60);
 }
@@ -43,7 +49,12 @@ export function updateAllies(dt) {
     if (a.state === "attack") {
       if (a.stateTime >= 0.28 && !a.didHit) {
         a.didHit = true;
-        if (a.gunner) { sfx.gunshot(false); spawnAllyShot(a, { mult: 0.55, kbX: 40, hitStop: 0.02, shake: 1.5, ally: true }); continue; }
+        if (a.shot) {
+          const { sound, status } = SHOTS[a.shot];
+          sound();
+          spawnAllyShot(a, a.shot, { mult: 0.55, kbX: 40, hitStop: 0.02, shake: 1.5, ally: true, status });
+          continue;
+        }
         spawnSlash(a, "enemy");
         const results = [];
         for (const e of game.enemies) {
@@ -63,7 +74,7 @@ export function updateAllies(dt) {
     const goal = foes.length ? foes.reduce((m, e) => (dist(e) < dist(m) ? e : m)) : game.hero;
     const dx = goal.x - a.x, dz = goal.z - a.z;
     a.facing = dx >= 0 ? 1 : -1;
-    if (Math.abs(dx) > (a.gunner && foes.length ? GUN_REACH : REACH) - 8 || Math.abs(dz) > 14) {
+    if (Math.abs(dx) > (a.shot && foes.length ? GUN_REACH : REACH) - 8 || Math.abs(dz) > 14) {
       const len = Math.hypot(dx, dz) || 1;
       a.x += (dx / len) * SPEED * dt;
       a.z += (dz / len) * SPEED * 0.7 * dt;

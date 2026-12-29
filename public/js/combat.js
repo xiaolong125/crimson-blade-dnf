@@ -154,13 +154,14 @@ export function applyZoneHit(x, z, rx, rz, opts, dir, hitIds) {
   for (const e of game.enemies) {
     if (e.hp <= 0 || hitIds.has(e.id) || !inside(e, 10) || e.h > (opts.maxAir || 78)) continue;
     hitIds.add(e.id);
-    results.push(strikeEnemy(e, opts, dir));
+    results.push(strikeEnemy(e, opts, opts.radial ? (e.x >= x ? 1 : -1) : dir));
+    if (opts.gather && e.state === "hurt") e.vx = (x - e.x) * opts.gather; // drawn to the middle, not knocked away
   }
   impactFeedback(results, opts, dir);
   return results.length > 0;
 }
 
-// status: { burn: seconds } and/or { slow: seconds }. Reapplying refreshes instead of stacking.
+// status: seconds of `burn`, `slow`, `freeze` and `root` (both hold still, they only look different). Reapplying refreshes instead of stacking.
 function applyStatus(e, status) {
   for (const k in status) e.status[k] = Math.max(e.status[k] || 0, status[k]);
 }
@@ -168,7 +169,7 @@ function applyStatus(e, status) {
 const BURN_TICK = 0.5;
 export function updateStatus(e, dt) {
   const st = e.status;
-  if (st.slow > 0) st.slow = Math.max(0, st.slow - dt);
+  for (const k of ["slow", "freeze", "root"]) if (st[k] > 0) st[k] = Math.max(0, st[k] - dt);
   if (!(st.burn > 0) || e.hp <= 0) return;
   st.burn = Math.max(0, st.burn - dt);
   st.burnTick = (st.burnTick || 0) + dt;
