@@ -164,20 +164,17 @@ test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切�
   assert.equal(bgm.muted, before);
 });
 
-test("所有攻击和技能用到的特效都存在，共用技能会换成职业自己的颜色", () => {
+test("所有攻击和技能用到的特效都存在", () => {
   const known = (kind) => isStrike(kind) || kind in SLASH_KINDS;
   for (const [id, a] of Object.entries(ACTIONS)) {
     const fx = [...(a.start || []), ...(a.events || []).flatMap((e) => e.fx), ...(a.land?.fx || [])];
     for (const [name, kind] of fx) if (name === "slash") assert.ok(known(kind), `${id}: ${kind}`);
   }
-  for (const c of Object.values(CLASSES)) for (const kind of [...c.air.slashes, ...Object.values(c.look?.slashes || {})]) assert.ok(known(kind), kind);
-  for (const [classId, kind] of [["striker", "thunderWhirl"], ["swordsman", "whirl"]]) {
-    fresh({ classId }); game.slashes = []; tap("KeyI"); step(8); assert.equal(game.slashes[0].kind, kind);
-  }
+  for (const c of Object.values(CLASSES)) for (const kind of c.air.slashes) assert.ok(known(kind), kind);
 });
 
 test("拳皇的动作和特效只管画面：每一帧都能画，且不消耗随机数（会改变暴击）", () => {
-  const moves = [["KeyJ"], ["KeyK"], ["KeyI"], ["KeyO"], ["KeyL"], ["KeyU", "brass_gauntlets"], ["KeyU", "cyclone_greaves"], ["KeyU", "thunder_gloves"]];
+  const moves = [["KeyJ"], ["KeyK"], ["KeyI"], ["KeyO"], ["KeyL"], ["KeyU", "brass_gauntlets"], ["KeyU", "cyclone_greaves"], ["KeyU", "thunder_gloves"], ["KeyH"], ...["brass_gauntlets", "cyclone_greaves", "thunder_gloves", "gale_claws", "dragon_gauntlets"].map((w) => ["KeyY", w]), ["KeyU", "gale_claws"], ["KeyU", "dragon_gauntlets"]];
   for (const facing of [1, -1]) for (const [key, weapon] of moves) {
     const h = fresh({ classId: "striker" }); h.facing = facing;
     if (weapon) equip(h, "weapon", weapon);
@@ -191,11 +188,11 @@ test("拳皇的动作和特效只管画面：每一帧都能画，且不消耗�
 });
 
 test("枪手：每一枪都从画面上的枪口打出，带火光和弹壳，且画面不消耗随机数", () => {
-  const shots = [["KeyJ"], ["KeyO"], ["KeyU", "twin_revolvers"], ["KeyU", "wild_pistols"], ["KeyU", "crimson_revolver"], ["Space"], ["KeyK"], ["KeyL"]];
+  const shots = [["KeyJ"], ["KeyO"], ["KeyU", "twin_revolvers"], ["KeyU", "wild_pistols"], ["KeyU", "crimson_revolver"], ["KeyU", "sawn_shotgun"], ["KeyY", "twin_revolvers"], ["KeyY", "wild_pistols"], ["KeyY", "sawn_shotgun"], ["KeyY", "thunder_cannon"], ["Space"], ["KeyK"], ["KeyH"], ["KeyL"]];
   const { muzzles } = CLASSES.ranger.look, tips = Object.values(muzzles).flat();
   const nearTip = ([x, y]) => tips.some(([tx, ty]) => Math.hypot(Math.abs(x) - Math.abs(tx), y - ty) < 14); // the pose moves them a little
   for (const facing of [1, -1]) for (const [key, weapon] of shots) {
-    const h = fresh({ classId: "ranger", dx: 400 }), seen = new Set(); h.facing = facing; h.x = 400;
+    const h = fresh({ classId: "ranger", dx: 400 }), seen = new Set(); h.facing = facing; h.x = 400; game.props = []; // crates stop bullets
     if (weapon) equip(h, "weapon", weapon);
     tap(key); if (key === "KeyJ" || key === "Space") down("KeyJ");
     step(70, () => {
@@ -203,7 +200,7 @@ test("枪手：每一枪都从画面上的枪口打出，带火光和弹壳，�
       for (const sl of game.slashes) if (sl.kind === "muzzle") assert.ok(nearTip(sl.at), `${key} ${h.state} ${sl.at}`);
       const before = env.randCount; render(); assert.equal(env.randCount, before, key);
     });
-    assert.equal(seen.size > 0, !["KeyK", "KeyL"].includes(key), key);
+    assert.equal(seen.size > 0, key !== "KeyL", key);
     for (const p of seen) assert.ok(Number.isFinite(p.up) && p.up > 30 && Math.abs(p.fromX - h.x) < 220, `${key} ${p.up}`);
   }
 });

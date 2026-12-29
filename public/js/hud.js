@@ -154,7 +154,7 @@ export function renderHUD() {
   ctx.fillText(`${CLASSES[h.classId].name} LV.${level(game.progress)}`, 8, hy + 8);
 
   // Active buffs, just above the bar
-  const BUFFS = { lifesteal: ["血誓", "#ff5e6c"], stone: ["石像", "#ffcf40"], haste: ["疾射", "#ff8ae0"] };
+  const BUFFS = { lifesteal: ["吸血", "#ff5e6c"], stone: ["霸体", "#ffcf40"], haste: ["急速", "#ff8ae0"] };
   let bx0 = 8;
   for (const k in BUFFS) {
     if (!(h.buffs[k] > 0)) continue;
@@ -186,44 +186,44 @@ export function renderHUD() {
   ctx.fillStyle = "#16241a"; ctx.fillRect(8, hy + 24, 112, 3);
   ctx.fillStyle = h.winded ? "#8a8f86" : "#5fc46a"; ctx.fillRect(8, hy + 24, Math.round(112 * (h.stamina / h.maxStamina)), 3);
 
-  // 5 Skill Hotkeys (Center)
+  // 7 Skill Hotkeys (Center)
   const slots = [{ label: CLASSES[h.classId]?.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
-  for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
+  for (const [slot, key] of [["launcher", "K"], ["talent", "H"], ["weapon", "U"], ["weapon2", "Y"], ["relic", "I"], ["awaken", "O"]]) {
     const id = h.slots[slot], sk = SKILLS[id];
     slots.push({ label: sk.icon, key, cd: sealed(game, "skill") ? 999 : h.cds[id], maxCd: sealed(game, "skill") ? 999 : skillCooldown(h, slot), mp: skillCost(h, id), col: sk.color });
   }
-  const sx0 = 148;
+  const sx0 = 126, pitch = 32;
   slots.forEach((s, idx) => {
-    const x = sx0 + idx * 38;
+    const x = sx0 + idx * pitch;
     const y = hy + 3;
     const ready = s.cd <= 0 && h.mp >= s.mp;
     ctx.fillStyle = ready ? "#241d33" : "#15121f";
-    ctx.fillRect(x, y, 32, 22);
+    ctx.fillRect(x, y, 28, 22);
     ctx.strokeStyle = ready ? s.col : "#463d59";
-    ctx.strokeRect(x + 0.5, y + 0.5, 31, 21);
+    ctx.strokeRect(x + 0.5, y + 0.5, 27, 21);
 
     ctx.fillStyle = ready ? s.col : "#6f6782";
     ctx.font = "bold 9px monospace";
-    ctx.fillText(s.label, x + 11, y + 12);
+    ctx.fillText(s.label, x + 9, y + 12);
     ctx.fillStyle = "#d9d0eb"; ctx.font = "7px monospace";
     ctx.fillText(s.key, x + 3, y + 20);
     if (s.mp > 0) {
       ctx.fillStyle = "#66b8ff";
-      ctx.fillText(`${s.mp}`, x + 19, y + 20);
+      ctx.fillText(`${s.mp}`, x + 17, y + 20);
     }
     if (s.cd > 0) {
       const ch = Math.round(22 * (s.cd / s.maxCd));
       ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
-      ctx.fillRect(x + 1, y + 22 - ch, 30, ch);
+      ctx.fillRect(x + 1, y + 22 - ch, 26, ch);
       ctx.fillStyle = "#fff"; ctx.font = "bold 9px monospace";
-      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 7, y + 14);
+      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 5, y + 14);
     }
   });
 
   // Potions (Right side of HUD)
   const px0 = 352;
   // What the running wager has taken away, labelled where the player would look for it
-  const tabu = sealed(game, "skill") ? [sx0 + 38, 4 * 38 - 6, "技能被封住"] : sealed(game, "flask") ? [px0, 118, "瓶子被封住"] : null;
+  const tabu = sealed(game, "skill") ? [sx0 + pitch, 6 * pitch - 4, "技能被封住"] : sealed(game, "flask") ? [px0, 118, "瓶子被封住"] : null;
   if (tabu) {
     ctx.fillStyle = "#b3202f"; ctx.fillRect(tabu[0], hy - 11, tabu[1], 11);
     ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace"; ctx.textAlign = "center";
@@ -374,7 +374,7 @@ export function renderOverlay() {
     ctx.textAlign = "center";
     ctx.fillStyle = "#b9b0cc";
     ctx.font = "8px monospace";
-    ctx.fillText("←/→ 或 1/2/3 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U/I/O技能 · F篝火 · B装备", W / 2, 212);
+    ctx.fillText("←/→ 或 1/2/3 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/H/U/Y/I/O技能 · F篝火 · B装备", W / 2, 212);
 
     // Start / Continue CTA button
     const btn = TITLE_LAYOUT.startBtn;

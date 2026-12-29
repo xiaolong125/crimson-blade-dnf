@@ -2,12 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EQUIP_SLOTS, RELICS, WEAPONS } from "../public/js/data/items.js";
 import { SKILLS } from "../public/js/data/skills.js";
-import { equip } from "../public/js/equipment.js";
+import { equip, itemSkill } from "../public/js/equipment.js";
+import { CLASSES } from "../public/js/data/classes.js";
 import { down, dummy, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs"; // sets up the DOM stand-in that combat.js needs
 import { damageHero } from "../public/js/combat.js";
 
 const wear = (h, o) => { for (const s in o) assert.ok(equip(h, s, o[s]), `${s}:${o[s]}`); };
 const dealt = (e) => 9999 - e.hp;
+const SKILL_KEYS = [["weapon", "KeyU", WEAPONS], ["weapon", "KeyY", WEAPONS, true], ["relic", "KeyI", RELICS]];
+const wearers = (item) => (item.classId ? [item.classId] : Object.keys(CLASSES));
 // Average damage of one key press over many seeds-worth of rolls, to see through crit/variance
 function average(setup, key, frames, n = 60) {
   let sum = 0;
@@ -20,31 +23,113 @@ function average(setup, key, frames, n = 60) {
   return sum / n;
 }
 
-test("换武器和遗物，U / I 立刻变成对应技能", () => {
-  for (const [slot, key, items] of [["weapon", "KeyU", WEAPONS], ["relic", "KeyI", RELICS]]) {
-    for (const id in items) {
-      const h = fresh({ classId: items[id].classId || "swordsman" }); wear(h, { [slot]: id }); tap(key); step(1);
-      assert.equal(h.state, items[id].skill, id);
+test("换武器和遗物，U / Y / I 立刻变成对应技能", () => {
+  for (const [slot, key, items, second] of SKILL_KEYS) {
+    for (const id in items) for (const classId of wearers(items[id])) {
+      const h = fresh({ classId }); wear(h, { [slot]: id }); tap(key); step(1);
+      assert.equal(h.state, second ? items[id].skill2 : itemSkill(items[id], classId), `${classId} ${id} ${key}`);
     }
   }
 });
 
 test("所有技能都会结束，进攻类技能都能打到人", () => {
   const support = new Set(["blood_oath", "stone_skin"]);
-  for (const [slot, key, items] of [["weapon", "KeyU", WEAPONS], ["relic", "KeyI", RELICS]]) {
-    for (const id in items) {
-      const h = fresh({ classId: items[id].classId || "swordsman" }); wear(h, { [slot]: id }); const e = dummy(52);
+  for (const [slot, key, items] of SKILL_KEYS) {
+    for (const id in items) for (const classId of wearers(items[id])) {
+      const h = fresh({ classId }); wear(h, { [slot]: id }); const e = dummy(52);
       const mp = h.mp; tap(key); step(1); assert.ok(h.mp < mp);
       step(150); render();
       assert.equal(h.state, "idle", id);
-      if (!support.has(items[id].skill)) assert.ok(dealt(e) > 0, `${id} 没有造成伤害`);
+      if (!support.has(itemSkill(items[id], classId))) assert.ok(dealt(e) > 0, `${classId} ${id} ${key} 没有造成伤害`);
     }
   }
 });
 
+test("每个职业 5 把武器、每把两个专属技能，除遗物外共 4 个小技能加 1 个大招", () => {
+  const seen = new Set();
+  for (const classId of Object.keys(CLASSES)) {
+    const mine = Object.entries(WEAPONS).filter(([, w]) => w.classId === classId); assert.equal(mine.length, 5, classId);
+    for (const [id, w] of mine) {
+      for (const sk of [w.skill, w.skill2]) { assert.ok(!seen.has(sk), sk); seen.add(sk); }
+      const h = fresh({ classId }); wear(h, { weapon: id }); assert.equal(new Set(Object.values(h.slots)).size, 6);
+    }
+    for (const key of ["KeyK", "KeyH"]) { const h = fresh({ classId }), e = dummy(45); tap(key); step(90); assert.equal(h.state, "idle"); assert.ok(dealt(e) > 0, `${classId} ${key}`); }
+  }
+});
+
+test("疾咒之戒和夺回强化对武器的两个技能都有效", () => {
+  const h = fresh({ dx: 300 }); wear(h, { weapon: "gale_rapier", ring: "haste_ring" }); game.progress.dm.reforged.gale_rapier = 1;
+  tap("KeyY"); step(1); const id = WEAPONS.gale_rapier.skill2;
+  assert.ok(Math.abs(h.cds[id] - SKILLS[id].cd * 0.85 * 0.8) < 0.05, `${h.cds[id]}`);
+});
+
+test("雷球会连续电击，重炮炮弹命中后溅射到旁边的敌人", () => {
+  let h = fresh({ classId: "striker" }); wear(h, { weapon: "thunder_gloves" }); let e = dummy(60), hits = 0, hp = e.hp;
+  tap("KeyY"); step(110, () => { if (e.hp < hp) hits++; hp = e.hp; }); assert.ok(hits >= 2, `${hits}`);
+  h = fresh({ classId: "ranger" }); wear(h, { weapon: "thunder_cannon" }); game.props = []; e = dummy(120);
+  const beside = world.spawnEnemy({ type: "goblin", x: e.x + 45, z: e.z }); beside.hp = beside.maxHp = 9999; beside.speed = 0; beside.aiCd = 999; game.enemies.push(beside);
+  tap("KeyY"); step(80); assert.ok(dealt(e) > 0 && dealt(beside) > 0);
+});
+
+test("同一件遗物，三个职业的技能各不相同", () => {
+  const all = Object.keys(CLASSES).flatMap((c) => Object.values(RELICS).map((it) => itemSkill(it, c)));
+  assert.equal(new Set(all).size, 18);
+  assert.equal(new Set(all.map((id) => SKILLS[id].name)).size, 18);
+});
+
+test("枪手的技能和普攻都不用近身：站在 150 外也能打到，而且不会冲向敌人", () => {
+  const guns = Object.keys(WEAPONS).filter((id) => WEAPONS[id].classId === "ranger");
+  const uses = [["KeyK", {}], ["KeyH", {}], ["KeyO", {}], ...Object.keys(RELICS).map((relic) => ["KeyI", { relic }]), ...guns.flatMap((weapon) => [["KeyU", { weapon }], ["KeyY", { weapon }]])];
+  for (const [key, gear] of uses) {
+    const h = fresh({ classId: "ranger" }), what = `${key} ${Object.values(gear)}`; wear(h, gear); game.props = []; h.x = 300; // crates stop bullets
+    const e = dummy(150), x = e.x;
+    let nearest = Infinity; tap(key); step(150, () => { nearest = Math.min(nearest, x - h.x); });
+    assert.ok(dealt(e) > 0, `${what} 远处打不到`);
+    if (h.slots.weapon !== "rng_wild" || key !== "KeyU") assert.ok(nearest >= 149, `${what} 靠近到 ${nearest}`); // 移动乱射 is a sliding skill by design
+  }
+  const h = fresh({ classId: "ranger" }); h.x = 300; const e = dummy(150), firedIn = new Map(), landed = new Set();
+  down("KeyJ"); step(90, () => {
+    e.x = h.x + 150; e.vx = 0;
+    for (const p of game.projectiles) if (!firedIn.has(p)) firedIn.set(p, h.state);
+    for (const [p, state] of firedIn) if (p.hitIds.has(e.id)) landed.add(state);
+  });
+  assert.ok(h.x <= 300, `普攻向前冲到 ${h.x}`); assert.deepEqual([...landed].sort(), CLASSES.ranger.combo);
+});
+
+test("影退射击拉开距离并面向敌人；背后是墙就换到另一边", () => {
+  for (const [x, away] of [[400, 1], [60, 0]]) {
+    const h = fresh({ classId: "ranger" }); h.x = x; const e = dummy(40);
+    tap("KeyI"); step(12);
+    assert.ok(Math.abs(e.x - h.x) >= 110, `x=${x} 只拉开 ${Math.abs(e.x - h.x)}`); assert.equal(h.facing, Math.sign(e.x - h.x));
+    assert.equal(h.x < e.x, !!away, `x=${x}`);
+    step(40); assert.ok(dealt(e) > 0);
+  }
+  const h = fresh({ classId: "ranger" }); h.x = 60; const e = dummy(300); tap("KeyI"); step(12);
+  assert.ok(Math.abs(e.x - h.x) >= 300, "敌人本来就远，不能传到它旁边");
+});
+
+test("散射弹幕贴脸全中，离远了弹丸散开，伤害变低", () => {
+  const shot = (dx) => average(() => { const h = fresh({ classId: "ranger" }); wear(h, { relic: "whirl_axe" }); h.x = 300; return { h, e: dummy(dx) }; }, "KeyI", 60);
+  assert.ok(shot(40) > shot(200) * 1.5);
+});
+
+test("雷鸣战吼给拳皇加速并推开敌人，噬血连打和饮血狙击会回血", () => {
+  let h = fresh({ classId: "striker" }); wear(h, { relic: "bone_horn" }); let e = dummy(40);
+  tap("KeyI"); step(30); render(); assert.ok(h.buffs.haste > 5); assert.ok(e.x - h.x > 50);
+  for (const [classId, dx] of [["striker", 40], ["ranger", 150]]) {
+    h = fresh({ classId }); wear(h, { relic: "blood_grail" }); h.hp = 100; dummy(dx); tap("KeyI"); step(50); assert.ok(h.hp > 104, `${classId} ${h.hp}`);
+  }
+});
+
+test("骸骨枪手会站在远处开枪，不会冲上去", () => {
+  const h = fresh({ classId: "ranger" }); wear(h, { relic: "bone_horn" }); h.x = 200; const e = dummy(190);
+  tap("KeyI"); step(150, render); const [a] = game.allies;
+  assert.ok(dealt(e) > 0); assert.ok(Math.abs(e.x - a.x) > 120, `${e.x - a.x}`);
+});
+
 test("装备数据完整：技能、描述都存在", () => {
   for (const s in EQUIP_SLOTS) for (const [id, it] of Object.entries(EQUIP_SLOTS[s].items)) {
-    if (it.skill) assert.ok(SKILLS[it.skill]?.desc && SKILLS[it.skill].short, id);
+    if (it.skill) for (const sk of [it.skill, it.skill2, ...Object.values(it.skills || {})]) assert.ok(!sk || (SKILLS[sk]?.desc && SKILLS[sk].short), `${id} ${sk}`);
     else assert.ok(it.desc && it.mods, id);
   }
 });

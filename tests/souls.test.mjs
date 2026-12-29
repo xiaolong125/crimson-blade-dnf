@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { equip } from "../public/js/equipment.js";
-import { buyLevel, levelCost, newProgress, sanitizeProgress } from "../public/js/progress.js";
+import { MAX_FORGE, buyForge, buyLevel, forgeCost, levelCost, newProgress, sanitizeProgress } from "../public/js/progress.js";
 import { exportSave, hasProgress, importSave, loadSave, writeSave } from "../public/js/save.js";
 import { down, dummy, env, fresh, game, render, roomIndex, step, tap, world } from "./harness.mjs"; // sets up the DOM stand-in that combat.js needs
-import { damageHero } from "../public/js/combat.js";
+import { applyHeroHitbox, damageHero, strikeEnemy } from "../public/js/combat.js";
 
 const KEY = "crimson-blade-save";
 const stored = () => JSON.parse(env.store[KEY]).chars.swordsman;
@@ -118,6 +118,48 @@ test("升级：花费公式、属性生效、魂不够不能升", () => {
   game.progress.souls = levelCost(game.progress) - 1; down("Enter"); assert.equal(game.progress.levels.foc, 1);
 });
 
+test("强化武器：花费递增、每级 +2 攻击、有上限、每把单独算，只能强化本职业的武器", () => {
+  const p = newProgress("swordsman"); p.souls = 1e6; const costs = [];
+  while (p.forged.gale_rapier !== MAX_FORGE) { costs.push(forgeCost(p, "gale_rapier")); assert.ok(buyForge("swordsman", p, "gale_rapier")); }
+  assert.equal(p.souls, 1e6 - costs.reduce((a, b) => a + b)); assert.ok(costs.every((c, i) => !i || c > costs[i - 1]));
+  assert.equal(buyForge("swordsman", p, "gale_rapier"), false); assert.equal(forgeCost(p, "rusty_greatsword"), costs[0]);
+  p.souls = costs[0] - 1; assert.equal(buyForge("swordsman", p, "rusty_greatsword"), false); p.souls = 1e6;
+  for (const bad of ["twin_revolvers", "whirl_axe", "constructor", null]) assert.equal(buyForge("swordsman", p, bad), false);
+});
+
+test("篝火强化页：立即生效并存档，换武器不带走，被抢走的不能强化", () => {
+  const h = fresh(); go("camp"); h.x = 230; game.progress.souls = 5000; tap("KeyF"); step(1); down("ArrowRight"); down("Enter");
+  assert.equal(h.atk, 28); assert.deepEqual(stored().forged, { rusty_greatsword: 1 }); assert.equal(game.progress.souls, 5000 - forgeCost(newProgress("swordsman"), "rusty_greatsword"));
+  equip(h, "weapon", "gale_rapier"); assert.equal(h.atk, 24); equip(h, "weapon", "rusty_greatsword"); assert.equal(h.atk, 28);
+  game.progress.dm.foes.push({ name: "贼", type: "goblin", power: null, room: "corridor", grow: 0, item: "gale_rapier", hunt: false });
+  down("ArrowDown"); down("Enter"); assert.equal(game.progress.forged.gale_rapier, undefined); down("KeyB");
+  game.progress = null; loadSave(); world.startRun(); assert.equal(game.hero.atk, 28); assert.ok(hasProgress());
+});
+
+test("存档里的强化等级逐项校验，旧存档没有也能读", () => {
+  assert.deepEqual(sanitizeProgress("swordsman", { souls: 5 }).forged, {});
+  assert.deepEqual(sanitizeProgress("swordsman", { forged: { gale_rapier: 99, twin_revolvers: 3, constructor: 2, crimson_sword: "x", whirl_axe: 1 } }).forged, { gale_rapier: MAX_FORGE });
+});
+
+test("打怪和木箱不掉药，只有宝箱掉；箱子里的魂会到账", () => {
+  for (let i = 0; i < 60; i++) {
+    const h = fresh(); for (let r = 0; r < i; r++) Math.random();
+    const e = world.spawnEnemy({ type: "skeleton", elite: true, x: h.x + 40, z: h.z }); e.hp = 1; game.enemies = [e]; strikeEnemy(e, { mult: 1 }, 1);
+    assert.deepEqual(game.pickups, []);
+  }
+  const smash = (kind) => { const h = fresh(); game.enemies = []; game.waveIdx = 0; game.props = [{ id: 1, kind, x: h.x + 30, z: h.z, hp: 1, flash: 0, shakeT: 0, alive: true }]; h.hitIds.clear(); applyHeroHitbox({ reach: 60 }); return game.pickups.map((p) => p.kind); };
+  for (const kind of ["barrel", "crate"]) assert.deepEqual([...new Set(smash(kind))], ["soul"], kind);
+  assert.deepEqual([...new Set(smash("chest"))].sort(), ["hp", "mp", "soul"]); render();
+  const worth = game.pickups.reduce((a, p) => a + p.value, 0); assert.ok(worth >= 150);
+  for (const p of game.pickups) Object.assign(p, { x: game.hero.x, z: game.hero.z, vx: 0, vz: 0 }); step(90);
+  assert.equal(game.progress.souls, worth);
+});
+
+test("蓝不会自己回，普攻打中才回", () => {
+  const h = fresh({ dx: 300 }); h.mp = 20; step(300); assert.equal(h.mp, 20);
+  dummy(40); tap("KeyJ"); step(10); assert.ok(h.mp > 20);
+});
+
 test("专注只加成技能伤害", () => {
   const avg = (foc, key) => { let s = 0; for (let i = 0; i < 120; i++) { const h = fresh(); h.levels.foc = foc; equip(h, "ring", null); const e = dummy(45); for (let r = 0; r < i; r++) Math.random(); tap(key); step(45); s += 9999 - e.hp; } return s / 120; };
   assert.ok(Math.abs(avg(20, "KeyU") / avg(0, "KeyU") - 1.8) < 0.08);
@@ -175,6 +217,7 @@ test("整局流程：营地 → 三关 → 祭坛 → Boss → 通关回营地",
   fresh(); world.startRun(); const visited = [];
   for (let i = 0; i < 6000 && game.mode === "play"; i++) {
     const h = game.hero; if (visited.at(-1) !== game.roomIdx) visited.push(game.roomIdx);
+    game.props = []; // their souls would blur the total
     h.hp = h.maxHp; for (const e of game.enemies) if (e.hp > 1) e.hp = 1;
     const foe = game.enemies.find((e) => e.hp > 0), epic = game.pickups.find((p) => p.kind === "epic");
     if (foe) { h.x = foe.x - 30; h.z = foe.z; h.facing = 1; if (i % 20 === 0) tap("KeyJ"); }

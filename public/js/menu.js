@@ -2,9 +2,9 @@ import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { holderOf, roomName } from "./dm-events.js";
-import { applyLoadout, computeStats, equip, skillCooldown, skillCost } from "./equipment.js";
+import { applyLoadout, computeStats, equip, itemSkill, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
-import { MAX_STAT, STATS, TOTAL_FLASKS, buyLevel, canEquip, level, levelCost } from "./progress.js";
+import { FORGE_ATK, MAX_FORGE, MAX_STAT, STATS, TOTAL_FLASKS, buyForge, buyLevel, canEquip, forgeCost, level, levelCost } from "./progress.js";
 import { exportSave, importSave, resetCurrent, writeSave } from "./save.js";
 import { game } from "./state.js";
 import { startRun, travelTo } from "./world.js";
@@ -16,6 +16,7 @@ const view = { atFire: false, page: "equip", slot: "weapon", index: 0, note: "" 
 // Each page lists rows ({ html, act, cls }) and may add a footer. Only `equip` exists away from a bonfire.
 const PAGES = {
   level: { name: "升级", rows: levelRows, footer: levelFooter },
+  forge: { name: "强化", rows: forgeRows, footer: forgeFooter },
   equip: { name: "装备", rows: equipRows, footer: equipFooter },
   flask: { name: "瓶子", rows: flaskRows, footer: () => `恢复瓶共 ${TOTAL_FLASKS} 瓶，在篝火休息时补满。` },
   travel: { name: "传送", rows: travelRows, footer: () => "只能前往已经休息过的篝火。" },
@@ -25,11 +26,11 @@ const pageIds = () => (view.atFire ? Object.keys(PAGES) : ["equip"]);
 
 function levelRows() {
   const p = game.progress, h = game.hero, cost = levelCost(p);
-  const now = computeStats(h.classId, h.loadout, p.levels, p.dm.reforged);
+  const now = computeStats(h.classId, h.loadout, p.levels, p);
   const show = { vit: "maxHp", end: "maxStamina", str: "atk", foc: "maxMp" };
   return Object.keys(STATS).map((k) => {
     const full = p.levels[k] >= MAX_STAT;
-    const next = computeStats(h.classId, h.loadout, { ...p.levels, [k]: p.levels[k] + 1 }, p.dm.reforged);
+    const next = computeStats(h.classId, h.loadout, { ...p.levels, [k]: p.levels[k] + 1 }, p);
     return {
       cls: full || p.souls < cost ? "off" : "",
       html: `<b>${STATS[k].name} ${p.levels[k]}</b><i>${full ? "已满级" : `${now[show[k]]} → ${next[show[k]]}`}</i><span>${STATS[k].desc}</span>`,
@@ -45,6 +46,30 @@ function levelRows() {
 function levelFooter() {
   const p = game.progress;
   return `等级 ${level(p)}　持有 <em>${p.souls}</em> 魂　下一级需要 <em>${levelCost(p)}</em> 魂`;
+}
+
+const plusOf = (id) => (game.progress.forged[id] ? ` +${game.progress.forged[id]}` : "") + "★".repeat(game.progress.dm.reforged[id] || 0);
+
+function forgeRows() {
+  const p = game.progress, h = game.hero;
+  return options("weapon").map((id) => {
+    const item = EQUIP_SLOTS.weapon.items[id], full = p.forged[id] >= MAX_FORGE, cost = forgeCost(p, id), stolen = holderOf(p, id);
+    const atk = computeStats(h.classId, { ...h.loadout, weapon: id }, p.levels, p).atk;
+    return {
+      cls: h.loadout.weapon === id ? "worn" : full || stolen || p.souls < cost ? "off" : "",
+      html: `<b style="color:${RARITY[item.rarity].color}">${item.name}${plusOf(id)}</b><i>${stolen ? "被夺走了" : full ? "已满级" : `${cost} 魂`}</i><span>攻击 ${full ? atk : `${atk} → ${atk + FORGE_ATK}`}</span>`,
+      act: () => {
+        if (stolen) return "打败盗贼拿回来才能强化";
+        if (full) return "这把武器已经满级";
+        if (!buyForge(h.classId, p, id)) return `魂不够，还差 ${cost - p.souls}`;
+        applyLoadout(h);
+        return `${item.name}强化到 +${p.forged[id]}`;
+      },
+    };
+  });
+}
+function forgeFooter() {
+  return `持有 <em>${game.progress.souls}</em> 魂　每级攻击 +${FORGE_ATK}，最高 +${MAX_FORGE}，每把武器单独强化<br>★ 是从盗贼手里夺回或赌赢得来的强化，和这里的等级叠加`;
 }
 
 // Weapon and relic fill skill keys, so only the passive slots offer "empty"
@@ -68,21 +93,21 @@ function equipRows() {
     if (!item) return { cls, act, html: "<b>不装备</b>" };
     const thief = holderOf(game.progress, id);
     if (thief) return { cls: "off", act: () => "打败盗贼才能拿回来", html: `<b>${item.name}</b><i>被夺走了</i><span>在${roomName(thief.room)}找到盗贼，可以夺回并强化</span>` };
-    const plus = "＋".repeat(game.progress.dm.reforged[id] || 0);
-    const r = RARITY[item.rarity], sk = SKILLS[item.skill];
+    const r = RARITY[item.rarity], { key, key2 } = EQUIP_SLOTS[slot];
+    const skillLine = (k, sk) => (sk ? `<span class="skill"><kbd>${k}</kbd> ${sk.name}：${sk.desc}</span>` : "");
     const atk = item.atk ? ` · 攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : "";
-    return { cls, act, html: `<b style="color:${r.color}">${item.name}${plus}</b><i>${r.name}${atk}</i>
-      ${sk ? `<span class="skill"><kbd>${EQUIP_SLOTS[slot].key}</kbd> ${sk.name}：${sk.desc}</span>` : ""}
+    return { cls, act, html: `<b style="color:${r.color}">${item.name}${plusOf(id)}</b><i>${r.name}${atk}</i>
+      ${skillLine(key, SKILLS[itemSkill(item, h.classId)])}${skillLine(key2, SKILLS[item.skill2])}
       ${item.desc ? `<span>${item.desc}</span>` : ""}` };
   });
 }
 // Differences the highlighted item would make are shown as "now → then"
 function equipFooter() {
   const h = game.hero;
-  const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels, game.progress.dm.reforged);
+  const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels, game.progress);
   const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
   const skill = (slot) => `${SKILLS[h.slots[slot]].name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
-  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　I ${skill("relic")}`;
+  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　Y ${skill("weapon2")}　I ${skill("relic")}<br>职业技能：K ${skill("launcher")}　H ${skill("talent")}　O ${skill("awaken")}`;
 }
 
 function flaskRows() {

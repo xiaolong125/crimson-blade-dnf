@@ -21,7 +21,6 @@ export const game = {
   bannerTimer: 0,
   camX: 0,
   score: 0,
-  gold: 0,
   hitsTaken: 0,
   kills: 0,
   deaths: 0,

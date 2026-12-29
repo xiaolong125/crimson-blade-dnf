@@ -12,12 +12,14 @@ export const STATS = {
 };
 export const MAX_STAT = 40;
 export const TOTAL_FLASKS = 4;
+export const MAX_FORGE = 5, FORGE_ATK = 2; // weapon levels bought with souls, and the attack each one adds
 export const FIRST_BONFIRE = "camp";
 
 export function newProgress(classId) {
   return {
     souls: 0,
     levels: { vit: 0, end: 0, str: 0, foc: 0 },
+    forged: {},                   // weapon id -> levels bought at a bonfire; kept even while a thief has the weapon
     loadout: { ...CLASSES[classId].loadout },
     flasks: { hp: 2, mp: 2 },
     bonfire: FIRST_BONFIRE,       // room key to respawn in
@@ -36,6 +38,17 @@ export function buyLevel(p, stat) {
   if (!(stat in STATS) || p.levels[stat] >= MAX_STAT || p.souls < cost) return false;
   p.souls -= cost;
   p.levels[stat] += 1;
+  return true;
+}
+
+export const forgeCost = (p, id) => Math.round(400 * 1.5 ** (p.forged[id] || 0));
+
+export function buyForge(classId, p, id) {
+  if (id === null || !canEquip(classId, "weapon", id) || holderOf(p, id)) return false;
+  const cost = forgeCost(p, id), now = p.forged[id] || 0;
+  if (now >= MAX_FORGE || p.souls < cost) return false;
+  p.souls -= cost;
+  p.forged[id] = now + 1;
   return true;
 }
 
@@ -67,6 +80,10 @@ export function sanitizeProgress(classId, raw) {
   p.souls = int(raw.souls, 1e9);
   p.clears = int(raw.clears, 1e6);
   for (const k in p.levels) p.levels[k] = int(raw.levels?.[k], MAX_STAT);
+  for (const id in raw.forged) {
+    const n = canEquip(classId, "weapon", id) ? int(raw.forged[id], MAX_FORGE) : 0;
+    if (n) p.forged[id] = n;
+  }
   for (const slot in p.loadout) {
     const id = raw.loadout?.[slot];
     if (id !== undefined && canEquip(classId, slot, id)) p.loadout[slot] = id;

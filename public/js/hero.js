@@ -37,12 +37,27 @@ const EFFECTS = {
   backProjectile: (h, kind, opts) => spawnProjectile(kind, opts, -1),
   eruption: (h, dx, opts) => {
     const x = h.x + h.facing * dx;
-    spawnShock(x, h.z, 46);
-    applyZoneHit(x, h.z, 27, 32, opts, h.facing, new Set());
+    spawnShock(x, h.z, 46, opts.pal || CLASSES[h.classId].look?.shock);
+    applyZoneHit(x, h.z, 27, 32, opts, h.facing * Math.sign(dx), new Set());
   },
-  summon: () => summonSkeleton(),
+  // Goes off under the nearest enemy ahead, `offset` to its side; with nobody in range, a fixed way ahead
+  bombard: (h, range, offset, opts) => {
+    const ahead = (e) => (e.x - h.x) * h.facing;
+    const e = nearestEnemy(h, (t) => ahead(t) > 0 && ahead(t) <= range), x = (e ? e.x : h.x + h.facing * 150) + offset, z = e ? e.z : h.z;
+    const { rx = 27, pal, blast } = opts;
+    spawnShock(x, z, rx + 19, pal);
+    burstParticles(x, z, 6, 12, pal[1], 110, 260);
+    if (blast) {
+      const at = { x, z, facing: h.facing };
+      spawnSlash({ ...at, h: 14 }, "bigBlast", 0.4);
+      for (const side of [-24, 24]) spawnSlash({ ...at, x: x + side, h: 0 }, "flames", 0.6);
+    }
+    applyZoneHit(x, z, rx, 32, opts, h.facing, new Set());
+  },
+  summon: (h, gunner) => summonSkeleton(gunner),
   buff: (h, name, seconds) => { h.buffs[name] = seconds; },
   blink: (h, range) => blinkBehind(h, range),
+  retreat: (h, distance) => blinkAway(h, distance),
 };
 
 function runFx(list, ix) {
@@ -142,7 +157,7 @@ function landHero() {
 }
 
 // Strongest first, so mashing several keys never wastes the big one
-const SLOT_PRIORITY = ["awaken", "weapon", "relic", "launcher"];
+const SLOT_PRIORITY = ["awaken", "weapon", "weapon2", "relic", "talent", "launcher"];
 function tryStartSkill(ix) {
   if (game.hero.h > 4) return false;
   return SLOT_PRIORITY.some((slot) => consumeSkill(slot, ix));
@@ -162,13 +177,37 @@ function spawnPillars(count) {
   }
 }
 
+const distTo = (h) => (e) => Math.abs(e.x - h.x) + Math.abs(e.z - h.z);
+function nearestEnemy(h, accept) {
+  const dist = distTo(h);
+  return game.enemies.filter((e) => e.hp > 0 && accept(e)).sort((a, b) => dist(a) - dist(b))[0];
+}
+
+// Teleports `distance` away from the nearest enemy and faces it. With a wall behind it may go past the enemy
+// instead, but only if that really ends up further away: this must never bring the ranger closer.
+function blinkAway(h, distance) {
+  const lo = 24, hi = ROOMS[game.roomIdx].width - 24;
+  const e = nearestEnemy(h, () => true), from = e || { x: h.x + h.facing };
+  const side = h.x === from.x ? -h.facing : Math.sign(h.x - from.x);
+  const inRoom = (x) => Math.max(lo, Math.min(hi, x)), gap = (x) => Math.abs(x - from.x);
+  const back = inRoom(h.x + side * distance), past = inRoom(from.x - side * distance);
+  leaveShadow(h);
+  h.x = e && gap(past) > gap(back) ? past : back;
+  if (e) h.facing = e.x >= h.x ? 1 : -1;
+  burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
+}
+
+function leaveShadow(h) {
+  game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, life: 0.35, maxLife: 0.35 });
+  burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
+}
+
 // Teleports behind the nearest enemy, facing its back; with nobody in range it is a short dash
 function blinkBehind(h, range) {
   const room = ROOMS[game.roomIdx];
-  const dist = (e) => Math.abs(e.x - h.x) + Math.abs(e.z - h.z);
+  const dist = distTo(h);
   const near = game.enemies.filter((e) => e.hp > 0 && e.h < 40 && dist(e) <= range);
-  game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, life: 0.35, maxLife: 0.35 });
-  burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
+  leaveShadow(h);
   if (near.length) {
     const e = near.reduce((m, n) => (dist(n) < dist(m) ? n : m));
     h.x = e.x - e.facing * 36;
@@ -257,8 +296,6 @@ export function updateHero(dt) {
   if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
   for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
   if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
-  // Passive MP regen
-  h.mp = Math.min(h.maxMp, h.mp + 4.5 * dt);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
 
   // Quick potions

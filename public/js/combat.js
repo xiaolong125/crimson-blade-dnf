@@ -111,16 +111,13 @@ function hitProps(hitIds, inRange) {
       if (p.hp <= 0) {
         p.alive = false;
         addShake(3);
-        const coins = p.kind === "chest" ? 6 : 2;
-        for (let i = 0; i < coins; i++) spawnPickup("coin", p.x, p.z, 50 + Math.floor(Math.random() * 50));
+        const [orbs, value] = p.kind === "chest" ? [6, 30] : [2, 5];
+        for (let i = 0; i < orbs; i++) spawnPickup("soul", p.x, p.z, Math.round(value * soulMul()));
+        // The only potions outside the flasks: healing is meant to be a limited resource
         if (p.kind === "chest") {
           spawnPickup("hp", p.x - 10, p.z);
           spawnPickup("mp", p.x + 10, p.z);
           addPopup(p.x, p.z - 28, "宝箱开启!", "#ffd754", 1.15);
-        } else {
-          const r = Math.random();
-          if (r < 0.48) spawnPickup("hp", p.x, p.z);
-          else if (r < 0.80) spawnPickup("mp", p.x, p.z);
         }
       }
     }
@@ -185,12 +182,13 @@ export function updateStatus(e, dt) {
   if (e.hp <= 0) onEnemyKilled(e);
 }
 
+const soulMul = () => (1 + game.hero.mods.souls) * (ruled(game.progress, "greedy") ? 2 : 1);
 const SOULS = { goblin: 40, skeleton: 90, elite: 300, boss: 2000 };
 
 export function onEnemyKilled(e) {
   game.kills += 1;
   const h = game.hero;
-  const souls = Math.round((e.elite ? SOULS.elite : SOULS[e.type]) * (1 + h.mods.souls) * (ruled(game.progress, "greedy") ? 2 : 1));
+  const souls = Math.round((e.elite ? SOULS.elite : SOULS[e.type]) * soulMul());
   game.progress.souls += souls;
   addPopup(e.x, e.z - 30, `+${souls} 魂`, "#9fe8ff", 0.85);
   if (h.mods.killMp) h.mp = Math.min(h.maxMp, h.mp + h.mods.killMp);
@@ -220,12 +218,8 @@ export function onEnemyKilled(e) {
     sfx.slam();
     burstParticles(e.x, e.z, 34, 42, "#ffd347", 170, 260);
     burstParticles(e.x, e.z, 26, 30, "#ff4757", 145, 220);
-    for (let i = 0; i < 8; i++) spawnPickup("coin", e.x, e.z, 120);
     spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)));
     addPopup(e.x, e.z - 80, "BOSS 击破!!", "#ffd347", 1.45);
-  } else {
-    spawnPickup("coin", e.x, e.z, e.elite ? 150 : 60);
-    if (e.elite || Math.random() < 0.22) spawnPickup(Math.random() < 0.65 ? "hp" : "mp", e.x, e.z);
   }
 }
 

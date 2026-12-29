@@ -208,7 +208,7 @@ export function startRun() {
   });
   // The clear-screen tally covers a whole attempt, deaths included; only leaving camp starts a new one
   if (p.bonfire === FIRST_BONFIRE) {
-    Object.assign(game, { runTime: 0, score: 0, gold: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false });
+    Object.assign(game, { runTime: 0, score: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false });
   }
   game.hero = createHero();
   arriveAtBonfire(p.bonfire);
@@ -318,11 +318,10 @@ function updateWorldEffects(dt) {
     }
 
     if (pk.age > 0.28 && Math.abs(h.x - pk.x) <= 26 && Math.abs(h.z - pk.z) <= 22) {
-      if (pk.kind === "coin") {
-        game.gold += pk.value;
-        game.score += pk.value;
+      if (pk.kind === "soul") { // from crates; "souls" below is what a death left behind
+        game.progress.souls += pk.value;
         sfx.coin();
-        addPopup(pk.x, pk.z - 22, `+${pk.value}G`, "#ffd347", 0.9);
+        addPopup(pk.x, pk.z - 22, `+${pk.value} 魂`, "#9fe8ff", 0.85);
       } else if (pk.kind === "hp") {
         if (h.hp < h.maxHp * 0.85) {
           const heal = Math.round(h.maxHp * 0.32);

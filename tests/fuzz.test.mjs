@@ -12,14 +12,14 @@ test("每个动作都能自行结束回到待机", async () => {
     const h = fresh({ dx: 300 });
     const slot = Object.keys(h.slots).find((s) => h.slots[s] === id);
     if (!slot) continue; // normal attacks are covered by feel.test.mjs
-    down({ launcher: "KeyK", weapon: "KeyU", relic: "KeyI", awaken: "KeyO" }[slot]);
+    down({ launcher: "KeyK", talent: "KeyH", weapon: "KeyU", weapon2: "KeyY", relic: "KeyI", awaken: "KeyO" }[slot]);
     step(1); assert.equal(h.state, id);
     step(90); assert.equal(h.state, "idle", id);
   }
 });
 
 test("随机输入 5 分钟、随机换装：不报错、无非法数值、列表不泄漏", () => {
-  const K = ["KeyJ", "KeyK", "KeyU", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1", "KeyL", "KeyL", "KeyF"];
+  const K = ["KeyJ", "KeyK", "KeyU", "KeyY", "KeyH", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1", "KeyL", "KeyL", "KeyF"];
   let s = 99;
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const modes = new Set();
@@ -46,7 +46,7 @@ test("随机输入 5 分钟、随机换装：不报错、无非法数值、列�
 });
 
 test("雷鸣拳皇与绯影枪侠随机输入压力测试：不报错、无非法数值、无泄漏", () => {
-  const K = ["KeyJ", "KeyK", "KeyU", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1", "KeyL"];
+  const K = ["KeyJ", "KeyK", "KeyU", "KeyY", "KeyH", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1", "KeyL"];
   for (const classId of ["striker", "ranger"]) {
     let s = classId === "striker" ? 131 : 277;
     const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;

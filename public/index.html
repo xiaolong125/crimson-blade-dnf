@@ -171,7 +171,7 @@
     position: absolute;
     right: max(14px, env(safe-area-inset-right, 12px));
     bottom: max(14px, env(safe-area-inset-bottom, 12px));
-    width: 214px; height: 186px;
+    width: 228px; height: 186px;
     pointer-events: none;
   }
   .tbtn {
@@ -215,6 +215,14 @@
   #tb-weapon {
     right: 84px; bottom: 114px; width: 52px; height: 52px; font-size: 13px;
     border-color: #ff4757; color: #ff9ba3;
+  }
+  #tb-weapon2 {
+    right: 178px; bottom: 66px; width: 48px; height: 48px; font-size: 13px;
+    border-color: #ff4757; color: #ff9ba3;
+  }
+  #tb-talent {
+    right: 148px; bottom: 8px; width: 48px; height: 48px; font-size: 13px;
+    border-color: #ff9b42; color: #ffd29e;
   }
   #tb-relic {
     right: 26px; bottom: 124px; width: 52px; height: 52px; font-size: 13px;
@@ -424,8 +432,8 @@
       <span><kbd>J</kbd>/<kbd>X</kbd> 普攻(可长按)</span>
       <span><kbd>Space</kbd>/<kbd>C</kbd> 跳</span>
       <span><kbd>L</kbd>/<kbd>V</kbd> 闪避</span>
-      <span><kbd>K</kbd>/<kbd>Z</kbd> 职业技</span>
-      <span><kbd>U</kbd>/<kbd>Q</kbd> 武器战技</span>
+      <span><kbd>K</kbd>/<kbd>H</kbd> 职业技</span>
+      <span><kbd>U</kbd>/<kbd>Y</kbd> 武器战技</span>
       <span><kbd>I</kbd>/<kbd>E</kbd> 遗物技能</span>
       <span><kbd>O</kbd>/<kbd>R</kbd> 觉醒</span>
       <span><kbd>1</kbd>/<kbd>2</kbd> 红蓝瓶</span>
@@ -479,6 +487,8 @@
       <div id="pad-right">
         <div class="tbtn" id="tb-awaken" data-act="awaken">觉醒<span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-weapon" data-act="weapon">裂地<span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-weapon2" data-act="weapon2">横扫<span class="cd-txt"></span></div>
+        <div class="tbtn" id="tb-talent" data-act="talent">冲斩<span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-relic" data-act="relic">旋风<span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-launcher" data-act="launcher">升月<span class="cd-txt"></span></div>
         <div class="tbtn" id="tb-dodge" data-act="dodge">闪</div>

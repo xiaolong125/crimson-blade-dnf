@@ -200,7 +200,6 @@ window.__GAME_DEBUG__ = {
     roomCleared: game.roomCleared,
     score: game.score,
     progress: structuredClone(game.progress),
-    gold: game.gold,
     combo: game.combo,
     maxCombo: game.maxCombo,
     kills: game.kills,

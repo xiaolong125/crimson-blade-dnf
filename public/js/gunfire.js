@@ -1,6 +1,6 @@
 // How the ranger's guns look: fire at the muzzle, bullets with weight, a burst where they land. Drawing only.
 // Light stays small and close to its source, and every bullet on screen is one that can hit.
-import { EMBER, GOLD, ROSE, VIOLET, block, noise, ring } from "./pixels.js";
+import { BLUE, EMBER, GOLD, ROSE, VIOLET, block, noise, ring } from "./pixels.js";
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
 
@@ -125,7 +125,7 @@ export const GUNFIRE = {
   bigBlast: (t) => { explosion(t, 26, EMBER, "ember"); },
 
   // ---- skills
-  // Fire left on the floor by the slide
+  // Fire left on the floor by an explosion
   flames: (t, seed) => {
     for (let i = 0; i < 4; i++) {
       const h = (22 - i * 3) * (1 - t) * (0.75 + 0.25 * noise(seed + i)), x = (i - 1.5) * 8;
@@ -134,11 +134,6 @@ export const GUNFIRE = {
         for (let y = 0; y < h * m; y += 2) block(x + noise(seed + y) * y * 0.12, -y, 9 * m * (1 - y / (h * m)) + 1, 2);
       }
     }
-  },
-  // Pressure in front of the boots
-  skid: (t, seed) => {
-    lance(-34, -2, 44 + t * 8, -3, 8 * (1 - t) + 1, EMBER);
-    for (let i = 0; i < 6; i++) disc(30 - i * 9 - t * 30, -4 - Math.abs(noise(seed + i)) * 22 * t, 2, EMBER[2]);
   },
 
   // Awakening, behind the shooter: the drum turns one chamber per volley, spent chambers glow and cool down
@@ -171,7 +166,7 @@ function streak(p, len, w, pal) {
     for (let d = 0; d < len; d += 3) {
       const x = p.x - p.dir * d;
       if (!outOfBarrel(p, x)) break;
-      block(x - game.camX, p.z - bulletHeight(p, x), 4, Math.max(1, w * m * (1 - d / len) * Math.min(1, (d + 3) / 9)));
+      block(x - game.camX, p.z - p.slope * d - bulletHeight(p, x), 4, Math.max(1, w * m * (1 - d / len) * Math.min(1, (d + 3) / 9)));
     }
   }
 }
@@ -179,10 +174,10 @@ function streak(p, len, w, pal) {
 const BULLETS = {
   tracer: (p) => streak(p, 30, 4, GOLD),
   // Armour piercing: a heavy slug on a long tail
-  rail: (p, sx, sy) => {
+  rail: (p, sx, sy, { pal = ROSE, light = "rose" }) => {
     const big = p.opts.breakArmor ? 1.4 : 1;
-    streak(p, 84, 7 * big, ROSE);
-    glow("rose", sx, sy, 15 * big, 9 * big, 0.4);
+    streak(p, 84, 7 * big, pal);
+    glow(light, sx, sy, 15 * big, 9 * big, 0.4);
   },
   flame: (p, sx, sy) => {
     const r = p.opts.heavy ? 9 : 6.5, seed = Math.floor(p.age * 30);
@@ -199,7 +194,7 @@ export function renderBullet(p, k) {
   if (!outOfBarrel(p, p.x)) return;
   ctx.save();
   ctx.globalAlpha = Math.min(1, p.left / 40);
-  BULLETS[k.look](p, p.x - game.camX, p.z - bulletHeight(p, p.x));
+  BULLETS[k.look](p, p.x - game.camX, p.z - bulletHeight(p, p.x), k);
   ctx.restore();
 }
 
@@ -218,22 +213,22 @@ export function renderCoatTails(h) {
   ctx.restore();
 }
 
-// Haste after the awakening: dark rose flames lick up behind the body. Flickers during the last second.
+// Haste: flames in the class colours lick up behind the body. Flickers during the last second.
 export function renderHaste(h) {
-  const left = h.buffs.haste, seed = Math.floor(game.time * 14);
+  const left = h.buffs.haste, seed = Math.floor(game.time * 14), [outer, inner] = h.classId === "striker" ? [BLUE, GOLD] : [VIOLET, ROSE];
   if (left < 1 && Math.floor(game.time * 10) % 2) return;
   ctx.save();
   ctx.translate(Math.round(h.x - game.camX), Math.round(h.z - h.h));
   ctx.globalAlpha = 0.8;
   for (let i = 0; i < 7; i++) {
     const x = (i - 3) * 9 - 3, base = [-2, -14, -34, -46, -34, -14, -2][i], tall = 36 + noise(seed + i * 3) * 9;
-    for (const [col, m] of [[VIOLET[0], 1], [ROSE[0], 0.8], [ROSE[1], 0.5]]) {
+    for (const [col, m] of [[outer[0], 1], [inner[0], 0.8], [inner[1], 0.5]]) {
       ctx.fillStyle = col;
       for (let y = 0; y < tall * m; y += 2) block(x + Math.sin(game.time * 11 + i * 2 + y * 0.2) * y * 0.12, base - y, 14 * m * (1 - y / (tall * m)) + 1, 2);
     }
   }
   const a = game.time * 7;
-  for (const turn of [0, Math.PI]) ring(0, 0, 22, 7, 2, { pal: ROSE, from: a + turn, to: a + turn + 1.6 });
+  for (const turn of [0, Math.PI]) ring(0, 0, 22, 7, 2, { pal: inner, from: a + turn, to: a + turn + 1.6 });
   ctx.restore();
 }
 

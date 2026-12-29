@@ -2,14 +2,19 @@ import { CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS, WEAPONS } from "./data/items.js";
 import { ACTIONS } from "./data/skills.js";
 import { holderOf, ruled } from "./dm-events.js";
-import { canEquip } from "./progress.js";
+import { FORGE_ATK, canEquip } from "./progress.js";
 import { game } from "./state.js";
 
 const NO_MODS = { hp: 0, back: 0, air: 0, lowHp: 0, killMp: 0, thorns: 0, mpCost: 0, weaponCd: 0, staRegen: 0, dodgeCost: 0, souls: 0, skillDmg: 0 };
 
+// The skill an item gives this class
+export const itemSkill = (item, classId) => item.skills?.[classId] || item.skill;
+
 // Pure: what a class ends up with for a loadout ({ weapon, relic, armor, ring } of item ids or null) and stat levels.
+// `p` is the progress that holds the strengthened gear. `forged` weapon levels are bought with souls.
 // Items won back from a thief (`reforged`: id -> times) have +30% passives, +3 weapon attack and shorter cooldowns.
-export function computeStats(classId, loadout, levels, reforged) {
+export function computeStats(classId, loadout, levels, p) {
+  const { forged, dm: { reforged } } = p;
   const cls = CLASSES[classId], mods = { ...NO_MODS };
   for (const slot in EQUIP_SLOTS) {
     const item = EQUIP_SLOTS[slot].items[loadout[slot]];
@@ -22,9 +27,9 @@ export function computeStats(classId, loadout, levels, reforged) {
     maxHp: Math.round((cls.hp + levels.vit * 12) * (1 + mods.hp)),
     maxMp: cls.mp + levels.foc * 5,
     maxStamina: cls.stamina + levels.end * 4,
-    atk: cls.atk + weapon.atk + 3 * (reforged[loadout.weapon] || 0) + levels.str,
+    atk: cls.atk + weapon.atk + 3 * (reforged[loadout.weapon] || 0) + FORGE_ATK * (forged[loadout.weapon] || 0) + levels.str,
     pillars: 5 + (weapon.extraPillars || 0),
-    slots: { ...cls.slots, weapon: weapon.skill, relic: EQUIP_SLOTS.relic.items[loadout.relic].skill },
+    slots: { ...cls.slots, weapon: weapon.skill, weapon2: weapon.skill2, relic: itemSkill(EQUIP_SLOTS.relic.items[loadout.relic], classId) },
   };
 }
 
@@ -33,7 +38,7 @@ export function fallbackItem(slot, classId) { return CLASSES[classId].loadout[sl
 
 export function applyLoadout(h) {
   const ratio = h.hp / h.maxHp;
-  Object.assign(h, computeStats(h.classId, h.loadout, h.levels, game.progress.dm.reforged));
+  Object.assign(h, computeStats(h.classId, h.loadout, h.levels, game.progress));
   // Keep the health percentage: swapping armour must be neither a heal nor a death sentence
   h.hp = Math.min(h.maxHp, h.maxHp * ratio);
   h.lagHp = h.hp;
@@ -58,6 +63,7 @@ export function skillCost(h, id) {
   return Math.round(ACTIONS[id].mp * (1 - h.mods.mpCost) * (ruled(game.progress, "quick") ? 0.5 : 1));
 }
 export function skillCooldown(h, slot) {
-  const reforged = game.progress.dm.reforged[h.loadout[slot]] || 0; // undefined for the class-fixed slots
-  return ACTIONS[h.slots[slot]].cd * (slot === "weapon" ? 1 - h.mods.weaponCd : 1) * (1 - 0.2 * reforged) * (ruled(game.progress, "slow_cd") ? 1.5 : 1);
+  const gear = slot === "weapon2" ? "weapon" : slot; // both weapon skills belong to the same item
+  const reforged = game.progress.dm.reforged[h.loadout[gear]] || 0; // undefined for the class-fixed slots
+  return ACTIONS[h.slots[slot]].cd * (gear === "weapon" ? 1 - h.mods.weaponCd : 1) * (1 - 0.2 * reforged) * (ruled(game.progress, "slow_cd") ? 1.5 : 1);
 }

@@ -53,11 +53,12 @@ export function writeSave() {
   }
 }
 
+const started = (p) => p.souls > 0 || p.clears > 0 || p.visited.length > 1 || [...Object.values(p.levels), ...Object.values(p.forged)].some((n) => n > 0);
 export const currentClassId = () => save?.current || "swordsman";
 export const charProgress = (classId) => save?.chars?.[classId] || null;
 export const hasCharProgress = (classId) => {
   const p = charProgress(classId);
-  return !!p && (p.souls > 0 || p.clears > 0 || p.visited.length > 1 || Object.values(p.levels).some((n) => n > 0));
+  return !!p && started(p);
 };
 
 export function switchClass(classId) {
@@ -69,10 +70,7 @@ export function switchClass(classId) {
   return true;
 }
 
-export const hasProgress = () => {
-  const p = game.progress;
-  return p.souls > 0 || p.clears > 0 || p.visited.length > 1 || Object.values(p.levels).some((n) => n > 0);
-};
+export const hasProgress = () => started(game.progress);
 export const exportSave = () => JSON.stringify(save, null, 2);
 
 // Throws with a readable reason and leaves the current save untouched when the text is not valid

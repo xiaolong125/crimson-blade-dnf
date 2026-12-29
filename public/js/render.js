@@ -477,10 +477,10 @@ export function render() {
           ctx.textAlign = "center";
           ctx.fillText(pk.label, sx, sy - 37);
           ctx.textAlign = "left";
-        } else if (pk.kind === "coin") {
-          ctx.fillStyle = "#8a5200"; ctx.fillRect(sx - 3, sy - 6, 6, 6);
-          ctx.fillStyle = "#ffd347"; ctx.fillRect(sx - 2, sy - 5, 4, 4);
-          ctx.fillStyle = "#fff8cc"; ctx.fillRect(sx - 1, sy - 4, 2, 2);
+        } else if (pk.kind === "soul") {
+          ctx.fillStyle = "#1f5a8a"; ctx.fillRect(sx - 3, sy - 6, 6, 6);
+          ctx.fillStyle = "#8fe4ff"; ctx.fillRect(sx - 2, sy - 5, 4, 4);
+          ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 1, sy - 4, 2, 2);
         } else {
           drawSprite(IMG.props[pk.kind], pk.x, pk.z, bob, 1);
         }

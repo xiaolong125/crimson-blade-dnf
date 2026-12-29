@@ -75,7 +75,7 @@ test("赌局：挨打立刻输；封住类的死了才算输，靠死赖不掉�
 });
 
 test("封住就是真的用不了，只在战斗中生效，打赢后恢复，原来的冷却不受影响", async () => {
-  for (const classId of Object.keys(CLASSES)) for (const [id, keys] of [["no_skill", ["KeyK", "KeyU", "KeyI", "KeyO"]], ["no_flask", ["Digit1", "Digit2"]]]) {
+  for (const classId of Object.keys(CLASSES)) for (const [id, keys] of [["no_skill", ["KeyK", "KeyU", "KeyY", "KeyH", "KeyI", "KeyO"]], ["no_flask", ["Digit1", "Digit2"]]]) {
     fresh({ classId }); game.progress.dm.wager = { id, lose: { type: "souls", amount: 0, item: null }, win: { type: "souls", amount: 200, item: null } };
     world.loadRoom(roomIndex("sanctum")); assert.match(game.bannerSub, /封住.*死了算输/); const foes = game.enemies;
     game.enemies = []; dummy(300); game.hero.hp = 100; game.hero.mp = 80; const pots = game.hero.hpPots;
@@ -301,15 +301,17 @@ test("死亡会取代还没回来的请求；换职业后旧结果作废", async
   assert.equal(game.progress.dm.next, null); off();
 });
 
+// Skills of the newer class weapons, which thieves perform as one of POWERS
+const LENT = ["swd_frost", "swd_bloodmoon", "str_rend", "str_burst", "rng_shotgun", "rng_mortar"];
 test("敌人使用技能：都有预警、能打中人、能躲开，不留下残影", () => {
-  const all = [...POWERS, "str_kick", "str_bolt", "rng_wild", "rng_fan"];
+  const all = [...POWERS, "str_kick", "str_bolt", "rng_wild", "rng_fan", ...LENT];
   for (const power of all) {
     fresh(); const e = dummy(70); Object.assign(e, { power, powerCd: 0, atk: 30, maxHp: 500, hp: 400 });
     game.hero.maxHp = game.hero.hp = 99999;
     step(1); assert.equal(e.state, "cast", power); render();
     step(20); assert.equal(game.hero.hp, 99999, `${power} 没有预警就造成伤害`);
     step(40, () => {}); render();
-    if (["whirl", "thorn_burst", "dash3", "fire_wave", "str_kick", "str_bolt", "rng_wild", "rng_fan"].includes(power)) assert.ok(game.hero.hp < 99999, `${power} 没打中`);
+    if (["whirl", "thorn_burst", "dash3", "fire_wave", "str_kick", "str_bolt", "rng_wild", "rng_fan", ...LENT].includes(power)) assert.ok(game.hero.hp < 99999, `${power} 没打中`);
     if (power === "summon_bones") assert.equal(game.enemies.length, 2);
     if (power === "stone_skin") { e.stoneT = 3; } if (power === "blood_oath") assert.ok(e.leechT > 0);
   }
@@ -363,7 +365,7 @@ test("所有预设事件和说明文字都可用", () => {
 });
 
 test("带着城主随机长跑：三职业都不卡死、不报错、装备不丢失", async () => {
-  const K = ["KeyJ", "KeyK", "KeyU", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyD", "KeyW", "KeyS", "Digit1", "KeyL", "KeyF", "Enter", "Escape"];
+  const K = ["KeyJ", "KeyK", "KeyU", "KeyY", "KeyH", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyD", "KeyW", "KeyS", "Digit1", "KeyL", "KeyF", "Enter", "Escape"];
   const types = new Set();
   for (const classId of Object.keys(CLASSES)) {
     let s = 4242; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, any = (l) => l[Math.floor(rnd() * l.length)];

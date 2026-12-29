@@ -13,11 +13,12 @@ function measure(classId, weapon, dx, run, { rounds = 8, setup } = {}) {
   let dmg = 0, busy = 0;
   for (let r = 0; r < rounds; r++) {
     const h = fresh({ classId, dx }), e = game.enemies[0];
-    equip(h, "weapon", weapon); h.x = 400; h.mp = h.maxMp; e.hp = e.maxHp = BIG; setup?.(h);
+    equip(h, "weapon", weapon); h.x = 400; game.props = []; h.mp = h.maxMp; e.hp = e.maxHp = BIG; setup?.(h);
     for (let i = 0; i < r; i++) Math.random(); // fresh() reseeds, this gives each round its own crits
     run((n) => step(n, () => {
       if (!["idle", "run"].includes(h.state)) busy++;
-      Object.assign(e, { x: h.x + dx, z: h.z, h: 0, vh: 0, vx: 0, facing: -1, state: "idle", aiCd: 999 });
+      // In front of the hero even after a skill has teleported behind it
+      Object.assign(e, { x: h.x + dx * h.facing, z: h.z, h: 0, vh: 0, vx: 0, facing: -h.facing, state: "idle", aiCd: 999 });
     }));
     dmg += BIG - e.hp;
   }
@@ -40,9 +41,12 @@ test("数值：远程输出低于近战，枪手贴身也不超过拳手，史�
 
 test("数值：放战技和觉醒不亏，但一发打不死满血哥布林", () => {
   for (const [id, w] of Object.entries(WEAPONS)) {
-    const c = w.classId, dx = c === "ranger" ? 150 : 40, rate = basic(c, id, dx), s = skill(c, id, "KeyU", dx), a = skill(c, id, "KeyO", 60);
-    assert.ok(s.dmg / s.busy > rate, `${w.name} 战技 ${s.dmg / s.busy} 普攻 ${rate}`);
-    assert.ok(s.dmg / s.busy < rate * 2, `${w.name} 战技过强 ${s.dmg / s.busy} 普攻 ${rate}`);
+    const c = w.classId, dx = c === "ranger" ? 150 : 40, rate = basic(c, id, dx), a = skill(c, id, "KeyO", 60);
+    for (const key of ["KeyU", "KeyY", "KeyH"]) {
+      const s = skill(c, id, key, dx);
+      assert.ok(s.dmg / s.busy > rate, `${w.name} ${key} ${s.dmg / s.busy} 普攻 ${rate}`);
+      assert.ok(s.dmg / s.busy < rate * 2, `${w.name} ${key} 过强 ${s.dmg / s.busy} 普攻 ${rate}`);
+    }
     assert.ok(a.dmg / a.busy > rate, `${w.name} 觉醒 ${a.dmg / a.busy} 普攻 ${rate}`);
   }
   for (const c of ["swordsman", "striker"]) { // the two starters that land a single heavy blow; 1.07 is the highest roll without a crit

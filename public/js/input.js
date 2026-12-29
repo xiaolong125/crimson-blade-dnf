@@ -71,6 +71,8 @@ const ACTION_MAP = {
   Space: "jump", KeyC: "jump",
   KeyK: "launcher", KeyZ: "launcher",
   KeyU: "weapon", KeyQ: "weapon",
+  KeyY: "weapon2", KeyT: "weapon2",
+  KeyH: "talent", KeyG: "talent",
   KeyI: "relic", KeyE: "relic",
   KeyO: "awaken", KeyR: "awaken",
   KeyL: "dodge", KeyV: "dodge",

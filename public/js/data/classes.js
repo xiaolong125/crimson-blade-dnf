@@ -21,7 +21,7 @@ export const CLASSES = {
       maxSwings: 3, dur: 0.20, slashes: ["air", "atk2", "air"],
       hit: { from: 0.04, to: 0.18, reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 },
     },
-    slots: { launcher: "upper", awaken: "awaken" },
+    slots: { launcher: "upper", talent: "swd_rush", awaken: "awaken" },
     loadout: { weapon: "rusty_greatsword", relic: "whirl_axe", armor: null, ring: null },
   },
   striker: {
@@ -47,9 +47,9 @@ export const CLASSES = {
     // Looks only: lightning colours, a fighter's footwork, and thunder in place of blades
     look: {
       spark: "#5cc8ff", charge: ["#fff0a0", "#5cc8ff"], shock: ["#ffffff", "#4aa3ff", "#4aa3ff", "#fff0a0"],
-      ghost: "coldTint", gait: "boxer", dodgeFx: "step", skyBolts: true, slashes: { whirl: "thunderWhirl", atk2: "thunderKick" },
+      ghost: "coldTint", gait: "boxer", dodgeFx: "step", skyBolts: true,
     },
-    slots: { launcher: "str_upper", awaken: "str_awaken" },
+    slots: { launcher: "str_upper", talent: "str_dive", awaken: "str_awaken" },
     loadout: { weapon: "brass_gauntlets", relic: "whirl_axe", armor: null, ring: null },
   },
   ranger: {
@@ -76,10 +76,10 @@ export const CLASSES = {
     // Looks only. `muzzles`: [front, back] barrel tips per sprite as [ahead, up] from the feet
     look: {
       spark: "#ff8ae0", shock: ["#ffffff", "#c05cff", "#ff4fa8", "#ffc2ec"],
-      ghost: "violetTint", gait: "gunslinger", dodgeFx: "twirl", slashes: { whirl: "violetWhirl", atk2: "rangerKick" },
+      ghost: "violetTint", gait: "gunslinger", dodgeFx: "twirl",
       muzzles: { atk1: [[50, 59]], atk2: [[48, 57]], slam: [[45, 41]], dash: [[41, 58], [-28, 60]] },
     },
-    slots: { launcher: "rng_slide", awaken: "rng_awaken" },
+    slots: { launcher: "rng_lift", talent: "rng_rapid", awaken: "rng_awaken" },
     loadout: { weapon: "twin_revolvers", relic: "shadow_cloak", armor: null, ring: null },
   },
 };
