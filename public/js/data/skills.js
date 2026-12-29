@@ -66,7 +66,6 @@ export const ATTACKS = {
     sprite: "atk1", lunge: -16, drag: 0.03,
     start: [
       ["sfx", "gunshot", false],
-      ["burst", 26, 34, 6, "#ffd347", 85, 90],
       ["projectile", "bullet", { mult: 0.96, kbX: 44, juggleLift: 155, hitStop: 0.03, mpGain: 5 }],
     ],
     hits: [{ from: 0.02, to: 0.10, reach: 40, zTol: 26, mult: 0.85, kbX: 50, hitStop: 0.035, mpGain: 4 }],
@@ -76,7 +75,6 @@ export const ATTACKS = {
     sprite: "atk2", lunge: -20, drag: 0.03,
     start: [
       ["sfx", "gunshot", false],
-      ["burst", 28, 34, 8, "#ffd347", 95, 90],
       ["projectile", "bullet", { mult: 0.86, kbX: 44, juggleLift: 160, hitStop: 0.03, mpGain: 4 }],
     ],
     events: [{ at: 0.06, fx: [
@@ -210,7 +208,8 @@ export const SKILLS = {
   rng_slide: {
     name: "滑铲浮空", short: "滑铲", icon: "铲", desc: "贴地高速滑铲，将沿途敌人全部踢飞浮空", cd: 2.0, mp: 8, color: "#ff9b42",
     sprite: "upper", ghosts: true, drag: 0.18, steerZ: 35,
-    start: [["push", 245], ["sfx", "swing", 1.35], ["burst", -8, 3, 10, "#ff9b42", 75, 180]],
+    start: [["push", 245], ["sfx", "swing", 1.35], ["slash", "skid", 0.26], ["burst", -8, 3, 10, "#ff9b42", 75, 180]],
+    events: [0.03, 0.08, 0.13, 0.18, 0.23].map((at, i) => ({ at, fx: [["slash", "flames", 0.5], ...(i === 1 ? [["slash", "slideKick", 0.22]] : [])] })),
     hits: [{ from: 0.03, to: 0.24, reach: 56, back: 12, zTol: 28, mult: 1.2, kbX: 68, launch: 240, hitStop: 0.05, shake: 3.5 }],
     jumpCancelAt: 0.20, cancelAt: 0.22, end: 0.32,
   },
@@ -219,21 +218,22 @@ export const SKILLS = {
     sprite: "slam", armor: true, drag: 0.04,
     start: [["push", -32], ["popup", 62, "穿甲连射!", "#ffd347", 1.1]],
     events: [
-      { at: 0.06, fx: [["sfx", "gunshot", true], ["shake", 3], ["burst", 30, 30, 10, "#ffd347", 110, 90], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
-      { at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 3], ["burst", 30, 30, 10, "#ffd347", 110, 90], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
-      { at: 0.30, fx: [["sfx", "gunshot", true], ["shake", 5], ["burst", 30, 30, 14, "#ff5e6c", 130, 90], ["projectile", "pierceBullet", { mult: 1.55, kbX: 140, launch: 165, heavy: true, breakArmor: true, hitStop: 0.06 }]] },
+      { at: 0.06, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
+      { at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.25, kbX: 90, heavy: true, hitStop: 0.04 }]] },
+      { at: 0.30, fx: [["sfx", "gunshot", true], ["shake", 5], ["projectile", "pierceBullet", { mult: 1.55, kbX: 140, launch: 165, heavy: true, breakArmor: true, hitStop: 0.06 }]] },
     ],
     end: 0.44,
   },
   rng_wild: {
     name: "移动乱射", short: "乱射", icon: "乱", desc: "霸体高速滑步同时向前后双侧倾泻弹雨", cd: 5.2, mp: 20, color: "#ff5e8a",
-    sprite: "dash", armor: true, ghosts: true, drag: 0.02,
+    sprite: "dash", spin: 0.1, armor: true, ghosts: true, drag: 0.02,
     dash: { until: 0.54, speed: 178, steerZ: 60, trail: { chance: 0.5, fx: ["burst", 0, 26, 2, "#ff5e8a", 60, 80] } },
     start: [["popup", 62, "移动乱射!", "#ff80aa", 1.05]],
     events: [0.04, 0.14, 0.24, 0.34, 0.44].map((at) => ({
       at,
       fx: [
         ["sfx", "gunshot", false],
+        ["slash", "gunDance"],
         ["projectile", "bullet", { mult: 0.82, kbX: 48, hitStop: 0.02 }],
         ["backProjectile", "bullet", { mult: 0.72, kbX: 48, hitStop: 0.02 }],
       ],
@@ -249,22 +249,20 @@ export const SKILLS = {
       fx: [
         ["sfx", "gunshot", idx === 3],
         ["shake", idx === 3 ? 5 : 2],
-        ["burst", 28, 30, 8, "#ff8c2e", 110, 90],
         ["projectile", "fireBullet", { mult: idx === 3 ? 1.45 : 0.98, kbX: idx === 3 ? 140 : 60, launch: idx === 3 ? 155 : 0, heavy: idx === 3, hitStop: idx === 3 ? 0.05 : 0.025, status: { burn: 3 } }],
       ],
     })),
     end: 0.52,
   },
   rng_awaken: {
-    name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌 360° 双枪弹雨风暴横扫全场", cd: 12.0, mp: 35, color: "#d66bff",
-    sprite: "dash", armor: true, invuln: 0.92, drag: 0,
-    start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["popup", 68, "绯红死亡左轮!!", "#ff80ff", 1.3]],
+    name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌，双枪向前后两侧连开六轮穿甲弹", cd: 12.0, mp: 35, color: "#d66bff",
+    sprite: "dash", spin: 0.1, armor: true, invuln: 0.92, drag: 0,
+    start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["slash", "drum", 0.84], ["popup", 68, "绯红死亡左轮!!", "#ff80ff", 1.3]],
     events: [0.14, 0.24, 0.34, 0.44, 0.54, 0.64].map((at, idx) => ({
       at,
       fx: [
         ["sfx", "gunshot", true],
         ["shake", 4],
-        ["burst", 0, 30, 10, "#ffd347", 140, 100],
         ["projectile", "pierceBullet", { mult: 1.15, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
         ["backProjectile", "pierceBullet", { mult: 1.05, kbX: 65, launch: idx === 5 ? 180 : 90, heavy: true, hitStop: 0.03 }],
       ],

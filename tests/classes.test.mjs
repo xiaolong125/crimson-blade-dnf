@@ -7,6 +7,7 @@ import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/s
 import { down, dummy, env, fresh, game, render, step, tap, world } from "./harness.mjs";
 import { SLASH_KINDS } from "../public/js/assets.js";
 import { ACTIONS } from "../public/js/data/skills.js";
+import { bulletHeight } from "../public/js/gunfire.js";
 import { heroPose } from "../public/js/render.js";
 import { isStrike } from "../public/js/strikes.js";
 import { sfx } from "../public/js/audio.js";
@@ -187,4 +188,45 @@ test("拳皇的动作和特效只管画面：每一帧都能画，且不消耗�
   down("KeyD"); step(6); assert.ok(heroPose(h).lift >= 0 && heroPose(h).rot === 0);
   down("ShiftLeft"); step(3); assert.ok(heroPose(h).rot > 0, "冲刺前倾");
   tap("Space"); step(15); assert.ok(heroPose(h).rot > 1, "冲刺跳前空翻"); step(17); assert.equal(h.state, "jump"); assert.equal(Math.cos(heroPose(h).rot), 1, "落地前转完");
+});
+
+test("枪手：每一枪都从画面上的枪口打出，带火光和弹壳，且画面不消耗随机数", () => {
+  const shots = [["KeyJ"], ["KeyO"], ["KeyU", "twin_revolvers"], ["KeyU", "wild_pistols"], ["KeyU", "crimson_revolver"], ["Space"], ["KeyK"], ["KeyL"]];
+  const { muzzles } = CLASSES.ranger.look, tips = Object.values(muzzles).flat();
+  const nearTip = ([x, y]) => tips.some(([tx, ty]) => Math.hypot(Math.abs(x) - Math.abs(tx), y - ty) < 14); // the pose moves them a little
+  for (const facing of [1, -1]) for (const [key, weapon] of shots) {
+    const h = fresh({ classId: "ranger", dx: 400 }), seen = new Set(); h.facing = facing; h.x = 400;
+    if (weapon) equip(h, "weapon", weapon);
+    tap(key); if (key === "KeyJ" || key === "Space") down("KeyJ");
+    step(70, () => {
+      for (const p of game.projectiles) seen.add(p);
+      for (const sl of game.slashes) if (sl.kind === "muzzle") assert.ok(nearTip(sl.at), `${key} ${h.state} ${sl.at}`);
+      const before = env.randCount; render(); assert.equal(env.randCount, before, key);
+    });
+    assert.equal(seen.size > 0, !["KeyK", "KeyL"].includes(key), key);
+    for (const p of seen) assert.ok(Number.isFinite(p.up) && p.up > 30 && Math.abs(p.fromX - h.x) < 220, `${key} ${p.up}`);
+  }
+});
+
+test("枪手移动：后撤是后空翻，冲刺跳会转身，开枪有后坐，落定后姿势复原", () => {
+  const h = fresh({ classId: "ranger", dx: 400 });
+  tap("KeyL"); step(8); assert.ok(heroPose(h).rot < -1 && heroPose(h).lift > 0 && heroPose(h).glow > 0); step(40);
+  tap("KeyJ"); step(2); assert.ok(heroPose(h).shift < 0); step(60);
+  assert.deepEqual(heroPose(h), { rot: 0, lift: 0, squash: 0, glow: 0, shift: 0, turned: false });
+  down("KeyD"); down("ShiftLeft"); step(4); tap("Space");
+  const turned = new Set(); step(32, () => turned.add(heroPose(h).turned)); assert.equal(turned.size, 2);
+});
+
+test("枪手弹道：地面开枪水平直飞且高度打得到哥布林，空中开枪直线瞄向敌人", () => {
+  for (const [key, weapon] of [["KeyJ"], ["KeyO"], ["KeyU", "twin_revolvers"], ["KeyU", "wild_pistols"], ["KeyU", "crimson_revolver"]]) {
+    const h = fresh({ classId: "ranger", dx: 400 }), seen = new Set();
+    if (weapon) equip(h, "weapon", weapon);
+    tap(key); step(60, () => { for (const p of game.projectiles) seen.add(p); });
+    for (const p of seen) { assert.equal(p.drop, 0, key); assert.ok(p.up >= 30 && p.up <= 54, `${key} 高度 ${p.up}`); }
+  }
+  for (const dx of [120, 220]) {
+    fresh({ classId: "ranger", dx }); const e = game.enemies[0]; tap("Space"); step(12); tap("KeyJ"); step(1);
+    const [p] = game.projectiles; assert.ok(p.drop > 0); assert.ok(Math.abs(bulletHeight(p, e.x) - 26) < 1, `${bulletHeight(p, e.x)}`);
+  }
+  fresh({ classId: "ranger" }); game.enemies[0].x = 0; game.hero.x = 200; tap("Space"); step(12); tap("KeyJ"); step(1); assert.ok(game.projectiles[0].drop < 0.3, "没有目标时不会往脚下打");
 });

@@ -41,6 +41,8 @@ const PAL_ENEMY = [[196, 178, 236], [240, 236, 255], [138, 112, 196], [62, 44, 1
 
 const PAL_THUNDER = [[190, 238, 255], [255, 252, 224], [74, 163, 255], [24, 58, 138]];
 
+const PAL_ROSE = [[255, 196, 236], [255, 246, 250], [255, 79, 168], [110, 21, 72]];
+
 const PAL_VIOLET = [[244, 194, 255], [255, 248, 240], [214, 107, 255], [96, 24, 124]];
 
 // r/w: outer radius & max thickness, sq: vertical squash, a0->a1: sweep angles,
@@ -56,6 +58,9 @@ export const SLASH_KINDS = {
   wave:        { r: 40, w: 18, sq: 1.00, a0: -1.4, a1: 1.4,  ox: 0,  oy: 0,  pal: PAL_FLAME },
   thunderWhirl: { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1, ox: 0,  oy: 24, pal: PAL_THUNDER, ring: true },
   thunderKick: { r: 56, w: 24, sq: 0.72, a0: 1.2,  a1: -2.1, ox: 6,  oy: 32, pal: PAL_THUNDER },
+  violetWhirl: { r: 62, w: 34, sq: 0.36, a0: -3.1, a1: 3.1,  ox: 0,  oy: 24, pal: PAL_VIOLET, ring: true },
+  gunDance:    { r: 60, w: 30, sq: 0.34, a0: -3.1, a1: 3.1,  ox: 0,  oy: 14, pal: PAL_ROSE, ring: true },
+  slideKick:   { r: 60, w: 28, sq: 0.62, a0: 0.9,  a1: -1.9, ox: 10, oy: 26, pal: PAL_FLAME },
   rangerKick:  { r: 52, w: 20, sq: 0.78, a0: 1.1,  a1: -2.0, ox: 6,  oy: 30, pal: PAL_VIOLET },
   enemy:       { r: 34, w: 9,  sq: 0.70, a0: -2.0, a1: 1.0,  ox: 6,  oy: 22, pal: PAL_ENEMY },
 };
@@ -112,6 +117,7 @@ export function loadAllAssets() {
         gold: makeOutlineCanvas(im, "#ffcf40"),
         redTint: makeTintedCanvas(im, "#ff3b4a"),
         coldTint: makeTintedCanvas(im, "#58d5ff"),
+        violetTint: makeTintedCanvas(im, "#d66bff"),
       };
       res();
     };

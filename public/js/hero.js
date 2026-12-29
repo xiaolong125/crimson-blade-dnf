@@ -115,7 +115,8 @@ function tryDodge(ix, iz) {
   h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
   sfx.jump();
   burstParticles(h.x, h.z, 2, 5, "#8c829e", 55, 180);
-  if (CLASSES[h.classId].look?.footwork) spawnSlash(h, "step", d.dur);
+  const { dodgeFx } = CLASSES[h.classId].look || {};
+  if (dodgeFx) spawnSlash(h, dodgeFx, d.dur);
   return true;
 }
 
@@ -358,7 +359,6 @@ export function updateHero(dt) {
         sfx.gunshot(false);
         h.vh = Math.min(h.vh, -85);
         spawnProjectile(cls.air.projectile.kind, cls.air.projectile.opts, 1);
-        burstParticles(h.x + h.facing * 22, h.z, h.h + 28, 6, "#ffd347", 80, 90);
       } else {
         sfx.swing(1.18);
         spawnSlash(h, cls.air.slashes[h.airSwings - 1]);

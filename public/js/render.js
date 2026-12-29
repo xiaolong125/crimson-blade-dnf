@@ -4,10 +4,11 @@ import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { renderHUD, renderOverlay } from "./hud.js";
+import { renderCoatTails, renderGunTwirl } from "./gunfire.js";
 import { ctx } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
 import { game } from "./state.js";
-import { isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
+import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
 const hurtVignette = document.createElement("canvas");
 
@@ -42,59 +43,93 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   }
   if (opts.cold > 0 && !opts.flash) {
     ctx.globalAlpha *= opts.cold;
-    ctx.drawImage(sp.coldTint, Math.round(-sp.ax), Math.round(-sp.ay));
+    ctx.drawImage(sp[opts.coldTint || "coldTint"], Math.round(-sp.ax), Math.round(-sp.ay));
   }
   ctx.restore();
 }
 
-// How the body is held on top of its sprite: { rot, lift, squash, cold }. Looks only, hitboxes never read it.
+// How each class carries itself. `walk` frames at `fps`; a sprint always opens into full strides.
+// pose() adjusts { rot, lift, squash, glow, shift, turned } on top of the sprite.
+const GAITS = {
+  boxer: {
+    walk: ["idle0", "run1", "idle0", "run3"], fps: 9, dodge: "run0", trail: renderSprintArcs,
+    pose(h, pose, { dodge, airRun }) {
+      if (h.state === "dodge") {
+        // Thunder step: slides low and long, and turns to lightning exactly while it cannot be hit
+        pose.rot = h.dodge.rolling ? 0.2 : -0.2;
+        pose.squash = 0.16 * (1 - h.stateTime / dodge.dur);
+      } else if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
+      else if (h.state === "run" && h.sprinting) pose.rot = 0.17;
+      else if (h.state === "run") pose.lift = Math.abs(Math.sin(h.animTimer * 9 * Math.PI / 2)) * 4;
+      // A sprinting jump goes into a front flip, finished well before landing
+      else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
+    },
+  },
+  gunslinger: {
+    walk: ["idle0", "run1", "idle1", "run3"], fps: 7, trail: renderCoatTails, idle: renderGunTwirl,
+    pose(h, pose, { dodge, airRun }) {
+      const flash = game.slashes.findLast((s) => s.kind === "muzzle" && s.owner === h);
+      if (flash) pose.shift = -flash.dir * 4 * flash.life / flash.maxLife; // recoil
+      if (h.state === "dodge") {
+        const t = Math.min(1, h.stateTime / dodge.dur);
+        if (h.dodge.rolling) { pose.turned = Math.floor(t * 4) % 2 === 1; pose.rot = 0.15; pose.squash = 0.1 * (1 - t); } // whirls past
+        else { pose.rot = -t * Math.PI * 2; pose.lift = Math.sin(t * Math.PI) * 20; } // backflip
+      } else if (h.state === "run" && h.sprinting) pose.rot = 0.12;
+      else if (h.state === "run") pose.rot = Math.sin(h.animTimer * 7 * Math.PI / 2) * 0.04 - 0.03; // unhurried, leaning back
+      // A sprinting jump turns twice around itself, coat flying
+      else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.turned = h.stateTime > 0.1 && h.stateTime < 0.42 && Math.floor((h.stateTime - 0.1) / 0.08) % 2 === 0;
+      else if (h.state === "air_atk") pose.rot = 0.18; // aims down at the floor
+      // Braced to shoot: lowers the guns from above a goblin's head to its face, so that level shots visibly connect
+      else if (["atk1", "atk2"].includes(heroFrame(h))) { pose.rot = 0.09; pose.squash = 0.08; }
+      else if (heroFrame(h) === "dash") pose.squash = 0.14;
+    },
+  },
+};
+const gaitOf = (h) => GAITS[CLASSES[h.classId].look?.gait];
+
+// Looks only, hitboxes never read it
 export function heroPose(h) {
-  const { look, dodge, airRun } = CLASSES[h.classId], pose = { rot: 0, lift: 0, squash: 0, cold: 0 };
-  if (h.state === "dodge") {
-    if (look?.footwork) {
-      // Thunder step: slides low and long, and turns to lightning exactly while it cannot be hit
-      pose.rot = h.dodge.rolling ? 0.2 : -0.2;
-      pose.squash = 0.16 * (1 - h.stateTime / dodge.dur);
-      pose.cold = h.stateTime >= dodge.iFrom && h.stateTime <= dodge.iTo ? 0.6 : 0;
-    } else if (h.dodge.rolling) {
-      // Forward roll: one full turn over the dodge. Backsteps stay upright.
-      pose.rot = Math.min(1, h.stateTime / dodge.dur) * Math.PI * 2;
-      pose.lift = -Math.sin(pose.rot / 2) * 14; // the tucked body turns lower than standing height
-    }
-  } else if (look?.footwork) {
-    if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
-    else if (h.state === "run" && h.sprinting) pose.rot = 0.17;
-    else if (h.state === "run") pose.lift = Math.abs(Math.sin(h.animTimer * 9 * Math.PI / 2)) * 4;
-    // A sprinting jump goes into a front flip, finished well before landing
-    else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
+  const cls = CLASSES[h.classId], gait = gaitOf(h), pose = { rot: 0, lift: 0, squash: 0, glow: 0, shift: 0, turned: false };
+  if (gait) {
+    gait.pose(h, pose, cls);
+    if (h.state === "dodge" && h.stateTime >= cls.dodge.iFrom && h.stateTime <= cls.dodge.iTo) pose.glow = 0.6;
+  } else if (h.state === "dodge" && h.dodge.rolling) {
+    // Forward roll: one full turn over the dodge. Backsteps stay upright.
+    pose.rot = Math.min(1, h.stateTime / cls.dodge.dur) * Math.PI * 2;
+    pose.lift = -Math.sin(pose.rot / 2) * 14; // the tucked body turns lower than standing height
   }
   return pose;
 }
 
-export function getHeroSprite() {
-  const h = game.hero;
-  const { sprites, look, air } = CLASSES[h.classId], set = IMG[sprites];
-  if (h.state === "hurt") return set.hurt;
-  if (h.state === "dodge" && look?.footwork && h.dodge.rolling) return set.run0;
-  if (h.state === "jump" || h.state === "dodge") return set.jump;
-  if (h.state === "air_atk") return set[air.sprites?.[h.airSwings - 1] || "atk2"];
+// Where a point of the current sprite ([ahead, up] from the feet) ends up on screen, same steps as drawSprite
+export function onSprite(h, [ahead, up]) {
+  const { rot, squash, lift } = heroPose(h), mid = getHeroSprite().h / 2;
+  const x = ahead * (1 + squash), y = mid - up * (1 - squash);
+  return [x * Math.cos(rot) - y * Math.sin(rot), mid - x * Math.sin(rot) - y * Math.cos(rot) + lift];
+}
+
+// Name of the sprite the hero shows right now
+export function heroFrame(h) {
+  const { air } = CLASSES[h.classId], gait = gaitOf(h);
+  if (h.state === "hurt") return "hurt";
+  if (h.state === "dodge" && gait?.dodge && h.dodge.rolling) return gait.dodge;
+  if (h.state === "jump" || h.state === "dodge") return "jump";
+  if (h.state === "air_atk") return air.sprites?.[h.airSwings - 1] || "atk2";
   const act = ACTIONS[h.state];
   if (act) {
     const s = act.sprite;
-    if (typeof s === "string") return set[s];
-    if (s.cycle) return set[s.cycle[Math.floor(h.stateTime / s.every) % s.cycle.length]];
-    if (s.rise) return set[h.vh < 0 ? s.rise : s.fall];
-    return set[h.stateTime < s.until ? s.first : s.then];
+    if (typeof s === "string") return s;
+    if (s.cycle) return s.cycle[Math.floor(h.stateTime / s.every) % s.cycle.length];
+    if (s.rise) return h.vh < 0 ? s.rise : s.fall;
+    return h.stateTime < s.until ? s.first : s.then;
   }
   if (h.state === "run") {
-    // Walks with the guard up, hopping from foot to foot; only a sprint opens into full strides
-    if (look?.footwork && !h.sprinting) return set[["idle0", "run1", "idle0", "run3"][Math.floor(h.animTimer * 9) % 4]];
-    const fps = h.sprinting ? 14 : 10;
-    const idx = Math.floor(h.animTimer * fps) % 4;
-    return set["run" + idx];
+    if (gait && !h.sprinting) return gait.walk[Math.floor(h.animTimer * gait.fps) % 4];
+    return "run" + Math.floor(h.animTimer * (h.sprinting ? 14 : 10)) % 4;
   }
-  return (Math.floor(game.time * 2.1) % 2 === 0) ? set.idle0 : set.idle1;
+  return Math.floor(game.time * 2.1) % 2 === 0 ? "idle0" : "idle1";
 }
+export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroFrame(game.hero)];
 
 function renderBackground(room) {
   // Seamless horizontal tiling of our 480x270 ASF Hi-bit dungeon plate
@@ -389,6 +424,8 @@ export function render() {
     drawSprite(g.sp, g.x, g.z, g.h, g.facing, { ghost, rot: g.rot, alpha: 0.5 * g.life / g.maxLife });
   }
 
+  for (const sl of game.slashes) if (isBehind(sl.kind)) renderStrike(sl);
+
   // Build Y-sorted (2.5D Z-depth sorted) render list
   const drawables = [];
 
@@ -523,20 +560,21 @@ export function render() {
       z: h.z,
       draw: () => {
         renderShadow(h.x, h.z, 19, 6, h.h);
-        const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && h.state !== "awaken";
+        const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && !h.state.endsWith("awaken");
         const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
         const spin = ACTIONS[h.state]?.spin;
-        const facing = spin && Math.floor(h.stateTime / spin) % 2 ? -h.facing : h.facing;
-        const pose = heroPose(h);
-        if (CLASSES[h.classId].look?.footwork && h.sprinting && h.state === "run") renderSprintArcs(h);
-        drawSprite(getHeroSprite(), h.x, h.z, h.h + pose.lift, facing, {
+        const pose = heroPose(h), gait = gaitOf(h);
+        const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
+        if (gait && h.sprinting && h.state === "run") gait.trail(h);
+        drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
           rot: pose.rot,
-          cold: pose.cold,
+          cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,
           flash: h.flash > 0,
           gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
           alpha: blink ? 0.55 : 1,
           squash: h.landT > 0 ? h.landT * 1.4 : pose.squash || swingPop,
         });
+        if (h.state === "idle") gait?.idle?.(h);
       },
     });
   }
@@ -546,7 +584,7 @@ export function render() {
 
   // Slashes, shock spikes & Awakening Pillars
   for (const s of game.shocks) renderShockSpikes(s);
-  for (const sl of game.slashes) renderSlash(sl);
+  for (const sl of game.slashes) if (!isBehind(sl.kind)) renderSlash(sl);
   renderPillars();
 
   // Particles

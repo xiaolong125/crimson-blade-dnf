@@ -34,7 +34,9 @@ export function burstParticles(x, z, h, count, color, speed = 95, gravity = 320)
 
 export function spawnSlash(owner, kind, life = 0.18) {
   const own = CLASSES[owner.classId]?.look?.slashes?.[kind] || kind; // shared skills in the class colours
-  game.slashes.push({ owner, facing: owner.facing, kind: own, x: owner.x, z: owner.z, h: owner.h, life, maxLife: life });
+  const sl = { owner, facing: owner.facing, kind: own, x: owner.x, z: owner.z, h: owner.h, life, maxLife: life };
+  game.slashes.push(sl);
+  return sl;
 }
 
 // Directional streaks + star flash at the contact point
