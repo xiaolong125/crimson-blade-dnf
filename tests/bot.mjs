@@ -14,7 +14,8 @@ const SPACING = { swordsman: [38, 56], striker: [34, 48], ranger: [130, 200], ma
 const threatOf = (e) => ({
   goblin: { windup: [0.38, 80, 30] },
   skeleton: { windup: [0.50, 80, 30] },
-  boss: { roar: [e.enraged ? 0.50 : 0.62, 115, 36], rush_windup: [(e.enraged ? 0.44 : 0.54) + Math.max(0, Math.abs(e.x - game.hero.x) - 44) / (e.enraged ? 260 : 215), 400, 34] },
+  boss: { roar: [e.enraged ? 0.50 : 0.62, 115, 36], rush_windup: [(e.enraged ? 0.44 : 0.54) + Math.max(0, Math.abs(e.x - game.hero.x) - 44) / (e.enraged ? 260 : 215), 400, 34],
+    leap_air: [e.enraged ? 0.50 : 0.56, Math.abs(e.x - (e.leapTarget?.x1 ?? e.x)) + 80, 40] },
 })[e.type][e.state];
 
 // `notice` is how often a wind-up is reacted to at all, `react` the seconds spent thinking before each skill and each new target.
@@ -34,7 +35,7 @@ export function playRun({ classId, weapon, seed = 1, player = "average", maxDeat
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const { notice, react } = PLAYERS[player];
   const [near, reach] = SPACING[classId];
-  const plans = new Map(); // enemy id -> when to dodge, or null for a wind-up that went unnoticed
+  const plans = new Map(); // enemy id or projectile -> when to dodge, or null for a wind-up that went unnoticed
   // Compared with the game's own state, because menus and deaths release every key
   const hold = (code, on) => { if (on !== !!keys[code]) (on ? down : up)(code); };
   const letGo = () => { for (const k of [...MOVE_KEYS, "KeyJ"]) hold(k, false); };
@@ -73,6 +74,17 @@ export function playRun({ classId, weapon, seed = 1, player = "average", maxDeat
       hold("KeyS", h.z < 207); hold("KeyW", h.z >= 207);
       tap("KeyL");
       plans.set(foe.id, null);
+      return;
+    }
+
+    for (const p of game.enemyProjectiles) { // thrown axes and magma waves
+      if (!plans.has(p)) plans.set(p, rnd() < notice ? 0.16 - rnd() * 0.12 : null);
+      const at = plans.get(p), ahead = (h.x - p.x) * p.dir;
+      if (at === null || ahead < 0 || (ahead - p.rx) / Math.abs(p.vx) > at || Math.abs(p.z - h.z) > p.rz + 6) continue;
+      for (const k of MOVE_KEYS) hold(k, false);
+      hold(h.z < 207 ? "KeyS" : "KeyW", true); // across the lanes, out of its line
+      tap("KeyL");
+      plans.set(p, null);
       return;
     }
 

@@ -37,6 +37,7 @@ export const game = {
   lastDeath: null, // { lost, dropped, bet } for the death screen
   overlayAt: 0, // when the current end screen appeared
   enemies: [],
+  enemyProjectiles: [],
   allies: [],
   projectiles: [],
   props: [],

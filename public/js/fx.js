@@ -74,7 +74,7 @@ export function spawnShock(x, z, radius, pal = ["#ffb35c", "#ff5a34", "#ff3c4d",
   burstParticles(x, z, 4, Math.round(radius / 7), "#8c829e", 130, 420);
 }
 
-export function spawnPickup(kind, x, z, value = 0) {
+export function spawnPickup(kind, x, z, value = 0, extra = null) {
   const p = {
     kind, x, z, h: 12,
     vx: (Math.random() - 0.5) * 70,
@@ -83,11 +83,12 @@ export function spawnPickup(kind, x, z, value = 0) {
     value,
     age: 0,
     label: kind === "epic" ? (CLASSES[game.hero?.classId]?.epicName || "[史诗] 赤炎魔剑") : null,
+    ...(extra || {}),
   };
   game.pickups.push(p);
-  if (kind === "epic") {
+  if (kind === "epic" || (kind === "loot" && p.rarity !== "common")) {
     sfx.epicBeam();
-    addShake(6);
+    addShake(kind === "epic" ? 6 : 3);
   }
 }
 

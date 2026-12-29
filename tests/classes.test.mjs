@@ -7,6 +7,7 @@ import { currentClassId, loadSave, switchClass, writeSave } from "../public/js/s
 import { cast, down, dummy, env, fresh, game, render, step, tap, up, world } from "./harness.mjs";
 import { isArcane } from "../public/js/arcane.js";
 import { SLASH_KINDS } from "../public/js/assets.js";
+import { isBlade } from "../public/js/blade.js";
 import { ACTIONS } from "../public/js/data/skills.js";
 import { bulletHeight } from "../public/js/gunfire.js";
 import { heroPose } from "../public/js/render.js";
@@ -248,12 +249,35 @@ test("BGM 合成器：五首曲目调度正常、无非法频率且 N 键可切�
 });
 
 test("所有攻击和技能用到的特效都存在", () => {
-  const known = (kind) => isStrike(kind) || isArcane(kind) || kind in SLASH_KINDS;
+  const known = (kind) => isStrike(kind) || isArcane(kind) || isBlade(kind) || kind in SLASH_KINDS;
   for (const [id, a] of Object.entries(ACTIONS)) {
     const fx = [...(a.start || []), ...(a.events || []).flatMap((e) => e.fx), ...(a.land?.fx || [])];
     for (const [name, kind] of fx) if (name === "slash") assert.ok(known(kind), `${id}: ${kind}`);
   }
   for (const c of Object.values(CLASSES)) for (const kind of c.air.slashes) assert.ok(known(kind), kind);
+});
+
+test("赤鬼刃客血焰步态、冲刺拖尾、状态图标每帧渲染正常且不消耗随机数", () => {
+  const h = fresh({ classId: "swordsman", dx: 45 });
+  const e = game.enemies[0];
+  e.hp = Math.round(e.maxHp * 0.5);
+  e.status.burn = 3;
+  e.status.slow = 3;
+  e.superArmor = true;
+  game.lastTarget = e;
+  game.lastTargetTimer = 4;
+
+  // Idle embers + status badges
+  step(8, () => { const b = env.randCount; render(); assert.equal(env.randCount, b); });
+  // Sprint blood-flame trail
+  down("ShiftLeft"); down("KeyD");
+  step(10, () => { const b = env.randCount; render(); assert.equal(env.randCount, b); });
+  assert.ok(heroPose(h).rot > 0, "剑士冲刺前倾");
+  up("ShiftLeft"); up("KeyD");
+  // Blood-step dodge roll
+  down("KeyD"); tap("KeyL");
+  step(26, () => { const b = env.randCount; render(); assert.equal(env.randCount, b); });
+  up("KeyD");
 });
 
 test("拳皇的动作和特效只管画面：每一帧都能画，且不消耗随机数（会改变暴击）", () => {

@@ -12,6 +12,7 @@ import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, updateF
 import { updateHero } from "./hero.js";
 import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
+import { classEpicWeapon, collectLoot } from "./loot.js";
 import { FIRST_BONFIRE } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
 import { currentClassId, switchClass, writeSave } from "./save.js";
@@ -90,6 +91,7 @@ export function spawnEnemy(spec) {
       state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.6,
       flash: 0, shakeT: 0, superArmor: false,
       bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
+      stagger: 0, maxStagger: elite ? 120 : 0, staggeredT: 0, staggerDelay: 0,
     };
   }
   // Boss: Obsidian Minotaur Lord
@@ -104,7 +106,9 @@ export function spawnEnemy(spec) {
     bars: 5, didHit: false, deadTimer: 0,
     enraged: false, summonedAdds: false,
     attackPattern: 0, rushDir: -1,
+    leapTarget: null,
     telegraph: null, status: {},
+    stagger: 0, maxStagger: 320, staggeredT: 0, staggerDelay: 0,
   };
 }
 
@@ -114,6 +118,7 @@ export function loadRoom(idx) {
   const r = ROOMS[idx];
   game.roomCleared = !!r.safe;
   game.enemies = [];
+  game.enemyProjectiles = [];
   game.props = r.props.map((p, i) => ({
     id: 10000 + idx * 100 + i,
     kind: p.kind,
@@ -190,6 +195,7 @@ export function openCharacterSelect() {
   game.roomIdx = 0;
   game.camX = 0;
   game.enemies = [];
+  game.enemyProjectiles = [];
   game.projectiles = [];
   game.allies = [];
   game.slashes = [];
@@ -351,8 +357,24 @@ function updateWorldEffects(dt) {
         burstParticles(pk.x, pk.z, 16, 30, "#8fe4ff", 100, -120);
         addPopup(pk.x, pk.z - 40, `取回 ${pk.value} 魂`, "#9fe8ff", 1.2);
         writeSave();
+      } else if (pk.kind === "loot") {
+        const res = collectLoot(game.progress, pk.itemId);
+        if (res) {
+          sfx.potion();
+          burstParticles(pk.x, pk.z, 18, 20, res.rarity.color, 95, -100);
+          if (res.isNew) {
+            addPopup(pk.x, pk.z - 42, `★ 解锁 [${res.rarity.name}] ${res.item.name}`, res.rarity.color, 1.15);
+          } else {
+            addPopup(pk.x, pk.z - 42, `${res.item.name} 重复 +${res.bonusSouls} 魂`, "#9fe8ff", 1.05);
+          }
+          writeSave();
+        }
       } else if (pk.kind === "epic") {
         const epicName = CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑";
+        const epicItem = classEpicWeapon(h.classId);
+        if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
+          game.progress.unlocked.push(epicItem.id);
+        }
         game.epicCollected = true;
         game.score += 10000;
         sfx.epicBeam();

@@ -1,9 +1,11 @@
+import { CLASSES } from "./data/classes.js";
 import { EQUIP_SLOTS, RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { SKILLS } from "./data/skills.js";
 import { holderOf, roomName } from "./dm-events.js";
 import { applyLoadout, computeStats, equip, itemSkill, skillCooldown, skillCost } from "./equipment.js";
 import { releaseInput } from "./input.js";
+import { collectionStats, isUnlocked } from "./loot.js";
 import { FORGE_ATK, MAX_FORGE, MAX_STAT, STATS, TOTAL_FLASKS, buyForge, buyLevel, canEquip, forgeCost, level, levelCost } from "./progress.js";
 import { exportSave, importSave, resetCurrent, writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -54,12 +56,14 @@ function forgeRows() {
   const p = game.progress, h = game.hero;
   return options("weapon").map((id) => {
     const item = EQUIP_SLOTS.weapon.items[id], full = p.forged[id] >= MAX_FORGE, cost = forgeCost(p, id), stolen = holderOf(p, id);
+    const locked = !isUnlocked(p, id);
     const atk = computeStats(h.classId, { ...h.loadout, weapon: id }, p.levels, p).atk;
     return {
-      cls: h.loadout.weapon === id ? "worn" : full || stolen || p.souls < cost ? "off" : "",
-      html: `<b style="color:${RARITY[item.rarity].color}">${item.name}${plusOf(id)}</b><i>${stolen ? "被夺走了" : full ? "已满级" : `${cost} 魂`}</i><span>攻击 ${full ? atk : `${atk} → ${atk + FORGE_ATK}`}</span>`,
+      cls: h.loadout.weapon === id ? "worn" : full || stolen || locked || p.souls < cost ? "off" : "",
+      html: `<b style="color:${RARITY[item.rarity].color}">${locked ? "🔒 " : ""}${item.name}${plusOf(id)}</b><i>${stolen ? "被夺走了" : locked ? "未获得" : full ? "已满级" : `${cost} 魂`}</i><span>攻击 ${full ? atk : `${atk} → ${atk + FORGE_ATK}`}</span>`,
       act: () => {
         if (stolen) return "打败盗贼拿回来才能强化";
+        if (locked) return "刷宝模式下需先掉落解锁这把武器";
         if (full) return "这把武器已经满级";
         if (!buyForge(h.classId, p, id)) return `魂不够，还差 ${cost - p.souls}`;
         applyLoadout(h);
@@ -93,6 +97,10 @@ function equipRows() {
     if (!item) return { cls, act, html: "<b>不装备</b>" };
     const thief = holderOf(game.progress, id);
     if (thief) return { cls: "off", act: () => "打败盗贼才能拿回来", html: `<b>${item.name}</b><i>被夺走了</i><span>在${roomName(thief.room)}找到盗贼，可以夺回并强化</span>` };
+    if (!isUnlocked(game.progress, id)) {
+      const r = RARITY[item.rarity];
+      return { cls: "off", act: () => "刷宝模式下需打怪、开宝箱或击败 Boss 掉落解锁", html: `<b>🔒 ${item.name}</b><i style="color:${r.color}">${r.name} · 未获得</i><span>刷怪、精英、宝箱或 Boss 掉落解锁（可在篝火→存档切换试玩模式）</span>` };
+    }
     const r = RARITY[item.rarity], { key, key2 } = EQUIP_SLOTS[slot];
     const skillLine = (k, sk) => (sk ? `<span class="skill"><kbd>${k}</kbd> ${sk.name}：${sk.desc}</span>` : "");
     const atk = item.atk ? ` · 攻击 ${item.atk > 0 ? "+" : ""}${item.atk}` : "";
@@ -107,7 +115,9 @@ function equipFooter() {
   const next = computeStats(h.classId, { ...h.loadout, [view.slot]: options(view.slot)[view.index] }, h.levels, game.progress);
   const diff = (a, b) => (a === b ? `${a}` : `${a} → <em>${b}</em>`);
   const skill = (slot) => `${SKILLS[h.slots[slot]].name}（${skillCost(h, h.slots[slot])} 蓝 / ${skillCooldown(h, slot).toFixed(1)} 秒）`;
-  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}<br>U ${skill("weapon")}　再按 U ${skill("weapon2")}　I ${skill("relic")}<br>职业技能：K ${skill("launcher")}　再按 K ${skill("talent")}　O ${skill("awaken")}`;
+  const col = collectionStats(h.classId, game.progress);
+  const modeTag = game.progress.lootMode ? "刷宝解锁" : "全装试玩";
+  return `生命 ${diff(h.maxHp, next.maxHp)}　攻击 ${diff(h.atk, next.atk)}　图鉴 <em>${col.count}/${col.total}</em>（${modeTag}）<br>U ${skill("weapon")}　再按 U ${skill("weapon2")}　I ${skill("relic")}<br>职业技能：K ${skill("launcher")}　再按 K ${skill("talent")}　O ${skill("awaken")}`;
 }
 
 function flaskRows() {
@@ -137,7 +147,20 @@ function travelRows() {
 }
 
 function saveRows() {
+  const p = game.progress, h = game.hero;
+  const col = collectionStats(h.classId, p);
   return [
+    { html: `<b>装备获取模式：${p.lootMode ? "刷宝解锁模式" : "全装试玩模式"}</b><span>当前已收集图鉴 ${col.count}/${col.total}；点击切换为「${p.lootMode ? "全装试玩" : "刷宝解锁（未掉落装备锁定）"}」</span>`, act: () => {
+      p.lootMode = !p.lootMode;
+      if (p.lootMode) {
+        const def = CLASSES[h.classId].loadout;
+        for (const slot in p.loadout) {
+          if (p.loadout[slot] && !isUnlocked(p, p.loadout[slot])) p.loadout[slot] = def[slot];
+        }
+        applyLoadout(h);
+      }
+      return p.lootMode ? "已切换为「刷宝解锁模式」：通过打怪/宝箱/Boss 爆装解锁！" : "已切换为「全装试玩模式」：全部装备自由搭配";
+    } },
     { html: "<b>导出存档</b><span>下载一个备份文件</span>", act: () => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([exportSave()], { type: "application/json" }));

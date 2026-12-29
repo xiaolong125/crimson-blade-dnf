@@ -59,8 +59,8 @@ test("数值：放战技和觉醒不亏，但一发打不死满血哥布林", ()
   }
 });
 
-test("数值：专注和奥术加成对觉醒的剑柱、雷柱也有效", () => {
-  for (const c of ["swordsman", "striker"]) {
+test("数值：专注和奥术加成对觉醒的剑柱、雷柱、陨星也有效", () => {
+  for (const c of ["swordsman", "striker", "mage"]) {
     const plain = skill(c, start(c), "KeyO", 50), focused = skill(c, start(c), "KeyO", 50, { setup: (h) => { h.mods.skillDmg = 0.4; } });
     assert.ok(Math.abs(focused.dmg / plain.dmg - 1.4) < 0.03, `${c} ${focused.dmg / plain.dmg}`);
   }

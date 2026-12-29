@@ -6,6 +6,7 @@ export const CLASSES = {
   swordsman: {
     name: "赤鬼刃客",
     role: "重剑狂战 · 霸体范围斩",
+    tip: "重剑三段挑空 · 完美闪避必暴击 · 血柱破阵",
     accent: "#ff4757",
     accentBg: "rgba(108, 22, 34, 0.58)",
     atkIcon: "斩",
@@ -24,12 +25,17 @@ export const CLASSES = {
       maxSwings: 3, dur: 0.20, slashes: ["air", "atk2", "air"],
       hit: { from: 0.04, to: 0.18, reach: 56, zTol: 26, mult: 1.05, kbX: 75, juggleLift: 165, hitStop: 0.05, mpGain: 4 },
     },
+    look: {
+      spark: "#ff4757", charge: ["#ffd0e0", "#ff3c6c"], shock: ["#ffffff", "#ff5e6c", "#ff2e4c", "#ffd347"],
+      ghost: "redTint", gait: "blade", dodgeFx: "bloodStep",
+    },
     slots: { launcher: "upper", talent: "swd_rush", awaken: "awaken" },
     loadout: { weapon: "rusty_greatsword", relic: "whirl_axe", armor: null, ring: null },
   },
   striker: {
     name: "雷鸣拳皇",
     role: "极速散打 · 浮空连击王",
+    tip: "四段高速连击 · 雷步无敌突进 · 升龙浮空追打",
     accent: "#4aa3ff",
     accentBg: "rgba(22, 54, 108, 0.58)",
     atkIcon: "拳",
@@ -58,6 +64,7 @@ export const CLASSES = {
   ranger: {
     name: "绯影枪侠",
     role: "双枪漫游 · 远程与体术",
+    tip: "双枪远程走位 · 后撤空翻 · 觉醒后移速射速飙升",
     accent: "#d66bff",
     accentBg: "rgba(68, 24, 88, 0.58)",
     atkIcon: "射",
@@ -88,6 +95,7 @@ export const CLASSES = {
   mage: {
     name: "星辉魔女",
     role: "骑杖飞行 · 元素大法师",
+    tip: "骑扫帚悬空飞行 · 站定/施法回蓝翻倍 · 星界瞬移",
     accent: "#6ee7ff",
     accentBg: "rgba(44, 24, 92, 0.62)",
     atkIcon: "法",

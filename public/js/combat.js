@@ -1,10 +1,12 @@
 import { sfx } from "./audio.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { ruled } from "./dm-events.js";
 import { foeDefeated, note, onHeroDeath, summonDm } from "./dungeon-master.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup } from "./fx.js";
+import { rollLoot } from "./loot.js";
 import { dropSouls } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -19,6 +21,7 @@ export function bonusMul(e, backAttack, opts) {
   if (opts.skill) mul += m.skillDmg + (ruled(game.progress, "arcane") ? 0.4 : 0);
   else if (!opts.ally && ruled(game.progress, "sharp")) mul += 0.5;
   if (e.stoneT > 0) mul *= 0.6;
+  if (e.staggeredT > 0) mul *= 1.3;
   return mul;
 }
 
@@ -52,9 +55,34 @@ export function strikeEnemy(e, opts, dir) {
   // MP gain on normal strikes
   if (opts.mpGain) hero.mp = Math.min(hero.maxMp, hero.mp + opts.mpGain);
 
-  // Knockback & juggle physics (Boss / Super Armor resists stun!)
+  // Poise / Stagger build-up on Elite & Boss enemies
+  let brokeStagger = false;
+  if (e.maxStagger > 0 && e.hp > 0 && e.staggeredT <= 0) {
+    const poise = Math.round((opts.mult || 1.0) * (opts.breakArmor ? 36 : opts.heavy ? 24 : 14) * (opts.skill ? 1.15 : 1.0));
+    e.stagger = Math.min(e.maxStagger, (e.stagger || 0) + poise);
+    e.staggerDelay = 3.5;
+    if (e.stagger >= e.maxStagger) {
+      brokeStagger = true;
+      e.staggeredT = 2.5;
+      e.state = "staggered";
+      e.stateTime = 0;
+      e.superArmor = false;
+      e.telegraph = null;
+      e.vx = 0; e.vz = 0;
+      sfx.slam();
+      addShake(8.5);
+      game.hitStop = Math.max(game.hitStop, 0.09);
+      if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.26; game.timeScale = 0.42; }
+      addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害+30%", "#ffd347", 1.32);
+      burstParticles(e.x, e.z, 34, 24, "#ffd347", 145, 200);
+    }
+  }
+
+  // Knockback & juggle physics (Boss / Super Armor resists stun; staggered enemies stay kneeling!)
   const armor = e.superArmor && !opts.breakArmor;
-  if (!armor) {
+  if (!brokeStagger && e.staggeredT > 0) {
+    e.vx = dir * Math.min(28, (opts.kbX || 40) * 0.25);
+  } else if (!brokeStagger && !armor) {
     e.state = "hurt";
     e.stateTime = 0;
     e.facing = -dir;
@@ -67,7 +95,7 @@ export function strikeEnemy(e, opts, dir) {
       // Juggle re-lift keeps airborne enemies floating cleanly!
       e.vh = Math.min(e.vh, -(opts.juggleLift || 155));
     }
-  } else {
+  } else if (!brokeStagger && armor) {
     addPopup(e.x, e.z - e.h - 56, "霸体!", "#ffd24c", 0.9);
   }
 
@@ -117,6 +145,11 @@ function hitProps(hitIds, inRange) {
         if (p.kind === "chest") {
           spawnPickup("hp", p.x - 10, p.z);
           spawnPickup("mp", p.x + 10, p.z);
+          const drop = rollLoot("chest", game.hero.classId, game.progress);
+          if (drop) {
+            const rInfo = RARITY[drop.item.rarity];
+            spawnPickup("loot", p.x, p.z, 0, { itemId: drop.id, rarity: drop.item.rarity, label: `[${rInfo.name}] ${drop.item.name}` });
+          }
           addPopup(p.x, p.z - 28, "宝箱开启!", "#ffd754", 1.15);
         }
       }
@@ -221,6 +254,12 @@ export function onEnemyKilled(e) {
     burstParticles(e.x, e.z, 26, 30, "#ff4757", 145, 220);
     spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)));
     addPopup(e.x, e.z - 80, "BOSS 击破!!", "#ffd347", 1.45);
+  } else {
+    const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress);
+    if (drop) {
+      const rInfo = RARITY[drop.item.rarity];
+      spawnPickup("loot", e.x, e.z, 0, { itemId: drop.id, rarity: drop.item.rarity, label: `[${rInfo.name}] ${drop.item.name}` });
+    }
   }
 }
 
