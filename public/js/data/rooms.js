@@ -1,0 +1,73 @@
+export const ROOMS = [
+  {
+    id: 1,
+    name: "幽暗石廊",
+    sub: "STAGE 1-1 · SHADOW CORRIDOR",
+    width: 760,
+    tint: null,
+    torchColor: ["#ff7a24", "#ffc84a", "#fff4b8"],
+    props: [
+      { kind: "barrel", x: 185, z: 180 },
+      { kind: "crate", x: 375, z: 236 },
+      { kind: "barrel", x: 560, z: 184 },
+      { kind: "crate", x: 645, z: 230 },
+    ],
+    waves: [
+      [
+        { type: "goblin", x: 360, z: 188 },
+        { type: "goblin", x: 430, z: 226 },
+        { type: "goblin", x: 470, z: 196 },
+      ],
+      [
+        { type: "goblin", x: 640, z: 186 },
+        { type: "skeleton", x: 685, z: 215 },
+        { type: "goblin", x: 250, z: 232 },
+        { type: "skeleton", x: 710, z: 238 },
+      ],
+    ],
+  },
+  {
+    id: 2,
+    name: "祭坛前厅",
+    sub: "STAGE 1-2 · SANCTUM ANTECHAMBER",
+    width: 760,
+    tint: "rgba(18, 34, 86, 0.24)",
+    torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
+    props: [
+      { kind: "crate", x: 210, z: 184 },
+      { kind: "chest", x: 410, z: 182 },
+      { kind: "barrel", x: 590, z: 234 },
+    ],
+    waves: [
+      [
+        { type: "skeleton", x: 390, z: 190 },
+        { type: "goblin", x: 440, z: 232 },
+        { type: "goblin", x: 485, z: 202 },
+        { type: "skeleton", x: 520, z: 228 },
+      ],
+      [
+        { type: "skeleton", x: 650, z: 192, elite: true },
+        { type: "skeleton", x: 690, z: 234 },
+        { type: "goblin", x: 280, z: 212 },
+        { type: "goblin", x: 610, z: 220 },
+      ],
+    ],
+  },
+  {
+    id: 3,
+    name: "深渊领主殿",
+    sub: "STAGE 1-3 · OBSIDIAN THRONE",
+    width: 560,
+    tint: "rgba(92, 12, 22, 0.22)",
+    torchColor: ["#e62e3d", "#ff8c38", "#fff0a8"],
+    props: [
+      { kind: "barrel", x: 110, z: 178 },
+      { kind: "barrel", x: 465, z: 178 },
+    ],
+    waves: [
+      [
+        { type: "boss", x: 425, z: 210 },
+      ],
+    ],
+  },
+];

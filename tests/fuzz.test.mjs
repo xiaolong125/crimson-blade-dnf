@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ACTIONS } from "../public/js/data/skills.js";
+import { down, fresh, game, render, step, up, world } from "./harness.mjs";
+
+test("每个动作都能自行结束回到待机", async () => {
+  for (const id of Object.keys(ACTIONS)) {
+    const h = fresh({ dx: 300 });
+    const slot = Object.keys(h.slots).find((s) => h.slots[s] === id);
+    if (!slot) continue; // normal attacks are covered by feel.test.mjs
+    down({ launcher: "KeyK", weapon: "KeyU", relic: "KeyI", awaken: "KeyO" }[slot]);
+    step(1); assert.equal(h.state, id);
+    step(90); assert.equal(h.state, "idle", id);
+  }
+});
+
+test("随机输入 5 分钟：不报错、无非法数值、列表不泄漏", () => {
+  const K = ["KeyJ", "KeyK", "KeyU", "KeyI", "KeyO", "Space", "KeyA", "KeyD", "KeyW", "KeyS", "ShiftLeft", "Digit1"];
+  let s = 99;
+  const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  fresh();
+  for (let i = 0; i < 18000; i++) {
+    if (rnd() < 0.3) { const k = K[Math.floor(rnd() * K.length)]; (rnd() < 0.5 ? down : up)(k); }
+    if (i % 2400 === 2399) { world.startNewGame(); world.loadRoom(Math.floor(i / 2400) % 3); }
+    game.hero.hp = Math.max(game.hero.hp, 60);
+    step(1);
+    if (i % 3 === 0) render(); // the canvas stub throws on NaN/Infinity
+    if (game.mode !== "play") world.startNewGame();
+    for (const k of ["x", "z", "h", "vx", "vh", "hp", "mp"]) assert.ok(Number.isFinite(game.hero[k]), `${k} @${i}`);
+    assert.ok(game.particles.length < 600 && game.slashes.length < 60, `leak @${i}`);
+  }
+});

@@ -1,0 +1,238 @@
+import { sfx } from "./audio.js";
+import { damageHero } from "./combat.js";
+import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
+import { ROOMS } from "./data/rooms.js";
+import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { game } from "./state.js";
+import { spawnEnemy, spawnWave } from "./world.js";
+
+export function updateEnemies(dt) {
+  const h = game.hero;
+  const r = ROOMS[game.roomIdx];
+
+  for (let i = game.enemies.length - 1; i >= 0; i--) {
+    const e = game.enemies[i];
+    e.stateTime += dt;
+    if (e.flash > 0) e.flash = Math.max(0, e.flash - dt);
+    if (e.shakeT > 0) e.shakeT = Math.max(0, e.shakeT - dt);
+    if (e.aiCd > 0) e.aiCd = Math.max(0, e.aiCd - dt);
+
+    // Airborne / bounce physics
+    if (e.h > 0 || e.vh < 0) {
+      e.vh += 780 * dt;
+      e.h -= e.vh * dt;
+      if (e.h <= 0) {
+        e.h = 0;
+        if (e.vh > 140) {
+          // Ground bounce!
+          e.vh = -e.vh * 0.34;
+          burstParticles(e.x, e.z, 2, 6, "#8c829e", 55, 160);
+        } else {
+          e.vh = 0;
+        }
+      }
+    }
+
+    if (e.state === "dead") {
+      e.vx *= Math.pow(0.08, dt);
+      e.x += e.vx * dt;
+      e.deadTimer -= dt;
+      if (e.deadTimer <= 0) game.enemies.splice(i, 1);
+      continue;
+    }
+
+    if (e.state === "hurt") {
+      e.vx *= Math.pow(0.06, dt);
+      e.vz = 0;
+      e.x += e.vx * dt;
+      e.x = Math.max(24, Math.min(r.width - 24, e.x));
+      if (e.h <= 0 && e.stateTime >= (e.type === "boss" ? 0.24 : 0.36)) {
+        e.state = "idle";
+        e.stateTime = 0;
+      }
+      continue;
+    }
+
+    const dx = h.x - e.x;
+    const dz = h.z - e.z;
+    const absX = Math.abs(dx);
+    const absZ = Math.abs(dz);
+
+    if (e.type === "boss") {
+      updateBossAI(e, dt, dx, dz, absX, absZ, r);
+    } else {
+      updateMobAI(e, dt, dx, dz, absX, absZ);
+    }
+
+    e.x = Math.max(26, Math.min(r.width - 26, e.x));
+    e.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, e.z));
+  }
+
+  // Wave & room progression
+  if (game.enemies.length === 0 && !game.roomCleared) {
+    if (game.waveIdx + 1 < r.waves.length) {
+      spawnWave(game.waveIdx + 1);
+      addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
+    } else if (game.roomIdx < ROOMS.length - 1) {
+      game.roomCleared = true;
+      sfx.portal();
+      game.bannerText = "ROOM CLEAR!";
+      game.bannerSub = "向右前往下一房间 →";
+      game.bannerTimer = 2.0;
+    } else {
+      game.roomCleared = true;
+    }
+  }
+}
+
+function updateMobAI(e, dt, dx, dz, absX, absZ) {
+  const h = game.hero;
+  if (e.state === "idle" || e.state === "chase") {
+    e.superArmor = false;
+    e.facing = dx >= 0 ? 1 : -1;
+    if (absX <= e.rangeX && absZ <= e.rangeZ && e.aiCd <= 0) {
+      e.state = "windup";
+      e.stateTime = 0;
+      e.didHit = false;
+      e.vx = 0; e.vz = 0;
+      if (e.elite) e.superArmor = true;
+    } else {
+      e.state = "chase";
+      // Approach hero's flank neatly without stacking identically
+      const desiredX = h.x - e.facing * (e.rangeX - 8);
+      const tx = desiredX - e.x;
+      const len = Math.hypot(tx, dz) || 1;
+      e.vx = (tx / len) * e.speed;
+      e.vz = (dz / len) * (e.speed * 0.65);
+      e.x += e.vx * dt;
+      e.z += e.vz * dt;
+    }
+  } else if (e.state === "windup") {
+    const wind = e.type === "goblin" ? 0.34 : 0.46;
+    if (e.stateTime >= wind) {
+      e.state = "attack";
+      e.stateTime = 0;
+      e.vx = e.facing * (e.type === "goblin" ? 130 : 40);
+      spawnSlash(e, "enemy");
+      sfx.swing(e.type === "goblin" ? 1.35 : 0.78);
+    }
+  } else if (e.state === "attack") {
+    e.vx *= Math.pow(0.05, dt);
+    e.x += e.vx * dt;
+    if (!e.didHit && e.stateTime >= 0.04 && e.stateTime <= 0.18) {
+      if (Math.abs(h.x - (e.x + e.facing * 20)) <= e.rangeX * 0.85 && Math.abs(h.z - e.z) <= 22 && h.h < 34) {
+        e.didHit = true;
+        damageHero(e.atk, e.x, 85, 0);
+      }
+    }
+    if (e.stateTime >= 0.36) {
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = e.type === "goblin" ? 0.75 + Math.random() * 0.45 : 1.05 + Math.random() * 0.5;
+    }
+  }
+}
+
+function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
+  const h = game.hero;
+  if (!e.enraged && e.hp <= e.maxHp * 0.42) {
+    e.enraged = true;
+    sfx.bossRoar();
+    addShake(7);
+    addPopup(e.x, e.z - 96, "领主狂暴!!", "#ff3c4d", 1.35);
+    if (!e.summonedAdds) {
+      e.summonedAdds = true;
+      game.enemies.push(spawnEnemy({ type: "goblin", x: 90, z: 185 }));
+      game.enemies.push(spawnEnemy({ type: "goblin", x: room.width - 90, z: 235 }));
+    }
+  }
+
+  if (e.state === "idle" || e.state === "chase") {
+    e.superArmor = false;
+    e.telegraph = null;
+    e.facing = dx >= 0 ? 1 : -1;
+    const speedMul = e.enraged ? 1.25 : 1.0;
+
+    if (e.aiCd <= 0) {
+      if (absX <= 84 && absZ <= 30) {
+        // Overhead Earthshaker Smash
+        e.state = "roar";
+        e.stateTime = 0;
+        e.superArmor = true;
+        e.didHit = false;
+        e.telegraph = { kind: "smash", dur: e.enraged ? 0.50 : 0.62, x: e.x + e.facing * 44, z: e.z, rx: 56, rz: 26 };
+        sfx.bossRoar();
+        return;
+      } else if (absX > 110 && absZ <= 34) {
+        // Obsidian Bull Rush!
+        e.state = "rush_windup";
+        e.stateTime = 0;
+        e.superArmor = true;
+        e.didHit = false;
+        e.rushDir = e.facing;
+        e.telegraph = { kind: "lane", dur: e.enraged ? 0.44 : 0.54, x0: e.x, dir: e.rushDir, z: e.z };
+        sfx.bossRoar();
+        return;
+      }
+    }
+
+    e.state = "chase";
+    const len = Math.hypot(dx, dz) || 1;
+    e.vx = (dx / len) * e.speed * speedMul;
+    e.vz = (dz / len) * e.speed * 0.72 * speedMul;
+    e.x += e.vx * dt;
+    e.z += e.vz * dt;
+  }
+  else if (e.state === "roar") {
+    const wind = e.enraged ? 0.50 : 0.62;
+    if (e.stateTime >= wind) {
+      e.state = "smash";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(9);
+      const sx = e.x + e.facing * 46;
+      spawnShock(sx, e.z, 72);
+      burstParticles(sx, e.z, 6, 28, "#ff9933", 155, 300);
+      burstParticles(sx, e.z, 4, 18, "#ff3c4d", 125, 250);
+      if (Math.abs(h.x - sx) <= 60 && Math.abs(h.z - e.z) <= 28 && h.h < 32) {
+        damageHero(e.atk, e.x, 140, 150);
+      }
+    }
+  }
+  else if (e.state === "smash") {
+    if (e.stateTime >= 0.45) {
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = e.enraged ? 0.85 : 1.25;
+    }
+  }
+  else if (e.state === "rush_windup") {
+    if (e.stateTime >= (e.enraged ? 0.44 : 0.54)) {
+      e.state = "rush";
+      e.stateTime = 0;
+      e.telegraph = null;
+      sfx.slam();
+      addShake(4);
+    }
+  }
+  else if (e.state === "rush") {
+    e.vx = e.rushDir * (e.enraged ? 260 : 215);
+    e.x += e.vx * dt;
+    if (Math.random() < 0.5) burstParticles(e.x - e.rushDir * 28, e.z, 4, 2, "#d88a3b", 60, 140);
+    if (!e.didHit && Math.abs(h.x - e.x) <= 44 && Math.abs(h.z - e.z) <= 24 && h.h < 42) {
+      e.didHit = true;
+      damageHero(e.atk + 4, e.x - e.rushDir * 10, 165, 160);
+    }
+    const hitWall = (e.x <= 34 && e.rushDir < 0) || (e.x >= room.width - 34 && e.rushDir > 0);
+    if (hitWall || e.stateTime >= 0.78) {
+      if (hitWall) { addShake(7); sfx.slam(); }
+      e.superArmor = false;
+      e.state = "idle";
+      e.stateTime = 0;
+      e.aiCd = e.enraged ? 0.9 : 1.35;
+    }
+  }
+}

@@ -1,0 +1,304 @@
+import { sfx } from "./audio.js";
+import { applyHeroHitbox } from "./combat.js";
+import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
+import { CLASSES } from "./data/classes.js";
+import { ROOMS } from "./data/rooms.js";
+import { ACTIONS, SKILLS } from "./data/skills.js";
+import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
+import { getHeroSprite } from "./render.js";
+import { game } from "./state.js";
+import { loadRoom } from "./world.js";
+
+const EFFECTS = {
+  sfx: (h, name, ...args) => sfx[name](...args),
+  slash: (h, kind) => spawnSlash(h, kind),
+  shock: (h, dx, radius) => spawnShock(h.x + h.facing * dx, h.z, radius),
+  burst: (h, dx, up, ...args) => burstParticles(h.x + h.facing * dx, h.z, up, ...args),
+  popup: (h, up, ...args) => addPopup(h.x, h.z - up, ...args),
+  shake: (h, amount) => addShake(amount),
+  flash: (h, alpha) => { game.screenFlash = alpha; },
+  dim: (h, alpha) => { game.dimAlpha = alpha; },
+  push: (h, speed) => { h.vx = h.facing * speed; },
+  leap: (h, speed) => { h.vh = -speed; h.h = 2; },
+  stop: (h) => { h.vx = 0; h.vz = 0; },
+  touchdown: () => landHero(),
+  rehit: (h) => h.hitIds.clear(),
+  turn: (h, ix) => { if (ix !== 0) { h.facing = ix; h.vx = Math.abs(h.vx) * ix; } },
+  pillars: (h, count) => spawnPillars(count),
+};
+
+function runFx(list, ix) {
+  // `turn` is the only effect that depends on live input
+  for (const [name, ...args] of list) EFFECTS[name](game.hero, ...(name === "turn" ? [ix] : args));
+}
+
+function startHeroState(st) {
+  const h = game.hero;
+  h.state = st;
+  h.stateTime = 0;
+  h.hitIds.clear();
+  h.eventsFired = 0;
+  h.landed = false;
+  h.superArmor = false;
+  if (st !== "idle") h.comboGrace = 0;
+}
+
+function startAction(id) {
+  const h = game.hero, act = ACTIONS[id];
+  startHeroState(id);
+  h.superArmor = !!act.armor;
+  if (act.invuln) h.invuln = Math.max(h.invuln, act.invuln);
+  if (act.start) runFx(act.start, 0);
+}
+
+function startAttack(step, ix) {
+  const h = game.hero, combo = CLASSES[h.classId].combo;
+  if (ix !== 0) h.facing = ix;
+  h.vx = h.facing * (ACTIONS[combo[step]].lunge + (ix !== 0 ? 36 : 0));
+  startAction(combo[step]);
+  // Outlives the swing by ~0.2s so slightly late taps continue the string instead of restarting it
+  h.comboNext = (step + 1) % combo.length;
+  h.comboGrace = 0.45;
+}
+
+// Consumes a buffered press for a skill slot; on success pays the cost and enters the skill.
+function consumeSkill(slot, ix) {
+  const h = game.hero, id = h.slots[slot], sk = SKILLS[id];
+  if (!(buffer[slot] > 0)) return false;
+  // Cooldown ends before the buffered press expires: keep the press queued instead of eating it
+  if (h.cds[id] > 0 && h.cds[id] <= buffer[slot]) return false;
+  buffer[slot] = 0;
+  if (h.cds[id] > 0) { addPopup(h.x, h.z - 58, "冷却中", "#b8aecf", 0.85); return false; }
+  if (h.mp < sk.mp) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
+  h.mp -= sk.mp;
+  h.cds[id] = sk.cd;
+  if (ix !== 0) h.facing = ix;
+  startAction(id);
+  return true;
+}
+
+function landHero() {
+  const h = game.hero;
+  h.landT = 0.1;
+  burstParticles(h.x, h.z, 2, 6, "#8c829e", 45, 160);
+}
+
+// Strongest first, so mashing several keys never wastes the big one
+const SLOT_PRIORITY = ["awaken", "weapon", "relic", "launcher"];
+function tryStartSkill(ix) {
+  if (game.hero.h > 4) return false;
+  return SLOT_PRIORITY.some((slot) => consumeSkill(slot, ix));
+}
+
+function spawnPillars(count) {
+  const h = game.hero, r = ROOMS[game.roomIdx];
+  for (let i = 0; i < count; i++) {
+    const px = Math.max(36, Math.min(r.width - 36, h.x + h.facing * (48 + i * 48)));
+    const pz = Math.max(FLOOR_TOP + 10, Math.min(FLOOR_BOT - 8, h.z + (i % 2 === 0 ? -10 : 12)));
+    game.pillars.push({
+      x: px, z: pz,
+      delay: i * 0.08,
+      age: 0, dur: 0.55,
+      hitIds: new Set(),
+    });
+  }
+}
+
+// Blood motes converging on the blade
+function chargeFx(h) {
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * Math.PI * 2, d = 46 + Math.random() * 30;
+    game.particles.push({
+      x: h.x + Math.cos(a) * d, z: h.z, h: Math.max(2, 40 + Math.sin(a) * d), streak: true,
+      vx: -Math.cos(a) * d / 0.18, vz: 0, vh: Math.sin(a) * d / 0.18,
+      size: 2, color: i === 0 ? "#ffd0e0" : "#ff3c6c", gravity: 0, life: 0.18, maxLife: 0.18,
+    });
+  }
+}
+
+function updateAction(h, act, dt, ix, iz, wantAttack) {
+  const t = h.stateTime;
+  const dashing = act.dash && t < act.dash.until;
+
+  // Movement
+  if (dashing) {
+    h.vx = h.facing * act.dash.speed;
+    h.vz = iz * act.dash.steerZ;
+  } else {
+    if (act.drag !== undefined) h.vx *= Math.pow(act.drag, dt);
+    if (act.steerZ) h.vz = iz * act.steerZ;
+    else if (!act.dash) h.vz = 0;
+  }
+
+  // Timeline
+  if (act.chargeUntil && t < act.chargeUntil) chargeFx(h);
+  while (act.events && h.eventsFired < act.events.length && t >= act.events[h.eventsFired].at) {
+    runFx(act.events[h.eventsFired++].fx, ix);
+  }
+  if (dashing && Math.random() < act.dash.trail.chance) runFx([act.dash.trail.fx], ix);
+  if (act.land && !h.landed && h.h <= 0 && h.vh >= 0) {
+    h.landed = true;
+    runFx(act.land.fx, ix);
+    applyHeroHitbox(act.land.hit);
+  }
+  const hit = act.hits?.findLast((w) => t >= w.from && t <= w.to);
+  if (hit) applyHeroHitbox(hit);
+
+  // Cancels, then natural end
+  if (act.jumpCancelAt && t >= act.jumpCancelAt && consumeBuffer("jump")) {
+    startHeroState("jump");
+    h.vh = -275; h.h = 2; h.vx = h.facing * 90;
+    h.airSpeed = CLASSES[h.classId].airWalk; h.airSwings = 0;
+    sfx.jump();
+    return;
+  }
+  if (act.cancelAt && t >= act.cancelAt) {
+    if (tryStartSkill(ix)) return;
+    if (act.chain && wantAttack()) { startAttack(h.comboNext, ix); return; }
+  }
+  const recovered = act.recoverAt && t >= act.recoverAt && (ix !== 0 || iz !== 0 || buffer.jump > 0);
+  if (recovered || (t >= act.end && (!act.land || h.landed))) startHeroState("idle");
+}
+
+export function updateHero(dt) {
+  const h = game.hero;
+  const r = ROOMS[game.roomIdx];
+  const cls = CLASSES[h.classId];
+
+  h.stateTime += dt;
+  h.animTimer += dt;
+  if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
+  if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
+  if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
+  if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
+  // Passive MP regen
+  h.mp = Math.min(h.maxMp, h.mp + 4.5 * dt);
+  for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
+
+  // Quick potions
+  if (consumeBuffer("use_hp")) {
+    if (h.hpPots > 0 && h.hp < h.maxHp) {
+      h.hpPots -= 1;
+      const heal = Math.round(h.maxHp * 0.45);
+      h.hp = Math.min(h.maxHp, h.hp + heal);
+      sfx.potion();
+      addPopup(h.x, h.z - 58, `+${heal} HP`, "#ff5e6c", 1.1);
+      burstParticles(h.x, h.z, 24, 14, "#ff5e6c", 75, 120);
+    }
+  }
+  if (consumeBuffer("use_mp")) {
+    if (h.mpPots > 0 && h.mp < h.maxMp) {
+      h.mpPots -= 1;
+      const rec = Math.round(h.maxMp * 0.55);
+      h.mp = Math.min(h.maxMp, h.mp + rec);
+      sfx.potion();
+      addPopup(h.x, h.z - 58, `+${rec} MP`, "#58b8ff", 1.1);
+      burstParticles(h.x, h.z, 24, 14, "#58b8ff", 75, 120);
+    }
+  }
+
+  let ix = 0, iz = 0;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  if (keys.KeyW || keys.ArrowUp) iz -= 1;
+  if (keys.KeyS || keys.ArrowDown) iz += 1;
+  if (touchStick.active) {
+    if (touchStick.ix !== 0) ix = touchStick.ix;
+    if (touchStick.iz !== 0) iz = touchStick.iz;
+  }
+  held.attackTime = (held.attack || keys.KeyJ || keys.KeyX) ? held.attackTime + dt : 0;
+  // Holding attack auto-chains. Read live rather than refilling the buffer, so
+  // releasing the button never leaks one extra swing.
+  const wantAttack = () => consumeBuffer("attack") || held.attackTime > 0.18;
+  const wantSprint = keys.ShiftLeft || keys.ShiftRight || held.dashTap || touchStick.sprint;
+
+  // State machine
+  if (h.state === "hurt") {
+    h.vx *= Math.pow(0.06, dt);
+    if (h.stateTime >= 0.30 && h.h <= 0) startHeroState("idle");
+  }
+  else if (h.state === "idle" || h.state === "run") {
+    if (tryStartSkill(ix)) {
+      // skill started
+    } else if (consumeBuffer("jump")) {
+      startHeroState("jump");
+      h.vh = -285;
+      h.h = 1;
+      h.airSpeed = wantSprint ? cls.airRun : cls.airWalk; // sprint momentum carries through the jump
+      h.airSwings = 0;
+      h.vx = ix * h.airSpeed;
+      h.vz = iz * 64;
+      sfx.jump();
+      burstParticles(h.x, h.z, 2, 6, "#8c829e", 55, 180);
+    } else if (wantAttack()) {
+      startAttack(h.comboGrace > 0 ? h.comboNext : 0, ix);
+    } else {
+      if (ix !== 0) h.facing = ix;
+      const [spdX, spdZ] = wantSprint ? cls.run : cls.walk;
+      h.sprinting = wantSprint && (ix !== 0 || iz !== 0);
+      h.vx = ix * spdX;
+      h.vz = iz * spdZ;
+      if (ix !== 0 || iz !== 0) {
+        h.state = "run";
+        if (h.sprinting && Math.random() < 0.25) {
+          burstParticles(h.x - h.facing * 12, h.z, 2, 1, "#7b708e", 28, 60);
+        }
+      } else {
+        h.state = "idle";
+      }
+    }
+  }
+  else if (h.state === "jump" || h.state === "air_atk") {
+    if (ix !== 0) { h.vx = ix * h.airSpeed; if (h.state === "jump") h.facing = ix; }
+    else h.vx *= Math.pow(0.25, dt);
+    h.vz = iz * 60;
+    if (h.state === "air_atk" && h.stateTime >= cls.air.dur) h.state = "jump";
+    if (h.state === "jump" && h.airSwings < cls.air.maxSwings && wantAttack()) {
+      h.airSwings += 1;
+      h.state = "air_atk";
+      h.stateTime = 0;
+      h.hitIds.clear();
+      sfx.swing(1.18);
+      spawnSlash(h, cls.air.slashes[h.airSwings - 1]);
+    }
+    if (h.state === "air_atk" && h.stateTime >= cls.air.hit.from && h.stateTime <= cls.air.hit.to) {
+      const hit = applyHeroHitbox(cls.air.hit);
+      if (hit) h.vh = Math.min(h.vh, -70); // brief hang so follow-up air swings can connect
+    }
+    if (h.h <= 0 && h.vh >= 0) {
+      landHero();
+      startHeroState("idle");
+    }
+  }
+  else {
+    updateAction(h, ACTIONS[h.state], dt, ix, iz, wantAttack);
+  }
+
+  // Crimson afterimage trail
+  const trailing = ACTIONS[h.state]?.ghosts || (h.sprinting && h.state === "run");
+  h.ghostTimer -= dt;
+  if (trailing && h.ghostTimer <= 0) {
+    h.ghostTimer = h.state === "run" ? 0.07 : 0.035;
+    game.ghosts.push({ sp: getHeroSprite(), x: h.x, z: h.z, h: h.h, facing: h.facing, life: 0.2, maxLife: 0.2 });
+  }
+
+  // Integrate hero physics
+  h.x += h.vx * dt;
+  h.z += h.vz * dt;
+  if (h.h > 0 || h.vh < 0) {
+    h.vh += 860 * dt;
+    h.h -= h.vh * dt;
+    if (h.h <= 0) { h.h = 0; h.vh = 0; }
+  }
+
+  // Clamp inside dungeon lane
+  h.x = Math.max(24, Math.min(r.width - 24, h.x));
+  h.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, h.z));
+
+  // Room transition via right portal when room cleared
+  if (game.roomCleared && game.roomIdx < ROOMS.length - 1 && h.x >= r.width - 44) {
+    sfx.portal();
+    loadRoom(game.roomIdx + 1);
+  }
+}

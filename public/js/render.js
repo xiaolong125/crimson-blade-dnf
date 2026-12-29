@@ -1,0 +1,495 @@
+import { IMG, SLASH_FRAMES, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE } from "./assets.js";
+import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
+import { CLASSES } from "./data/classes.js";
+import { ROOMS } from "./data/rooms.js";
+import { ACTIONS, ATTACKS } from "./data/skills.js";
+import { renderHUD, renderOverlay } from "./hud.js";
+import { ctx } from "./screen.js";
+import { game } from "./state.js";
+
+const hurtVignette = document.createElement("canvas");
+
+hurtVignette.width = W; hurtVignette.height = H;
+
+{
+  const x = hurtVignette.getContext("2d");
+  const g = x.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, 285);
+  g.addColorStop(0, "rgba(200, 10, 30, 0)");
+  g.addColorStop(1, "rgba(200, 10, 30, 0.45)");
+  x.fillStyle = g;
+  x.fillRect(0, 0, W, H);
+}
+
+function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
+  if (!sp) return;
+  const sx = Math.round(wx - game.camX + (opts.jitterX || 0));
+  const sy = Math.round(wz - wh);
+  const src = opts.flash ? sp.flash : opts.red ? sp.redTint : opts.gold ? sp.gold : sp.img;
+  const pad = opts.gold ? 1 : 0;
+
+  ctx.save();
+  if (opts.alpha !== undefined) ctx.globalAlpha = opts.alpha;
+  ctx.translate(sx, sy);
+  if (facing < 0) ctx.scale(-1, 1);
+  if (opts.rot) { ctx.translate(0, -sp.h / 2); ctx.rotate(opts.rot); ctx.translate(0, sp.h / 2); }
+  if (opts.squash) ctx.scale(1 + opts.squash, 1 - opts.squash);
+  ctx.drawImage(src, Math.round(-sp.ax - pad), Math.round(-sp.ay - pad));
+  if (opts.tint > 0 && !opts.flash) {
+    ctx.globalAlpha *= opts.tint;
+    ctx.drawImage(sp.redTint, Math.round(-sp.ax), Math.round(-sp.ay));
+  }
+  ctx.restore();
+}
+
+export function getHeroSprite() {
+  const h = game.hero;
+  const set = IMG[CLASSES[h.classId].sprites];
+  if (h.state === "hurt") return set.hurt;
+  if (h.state === "jump") return set.jump;
+  if (h.state === "air_atk") return set.atk2;
+  const act = ACTIONS[h.state];
+  if (act) {
+    const s = act.sprite;
+    if (typeof s === "string") return set[s];
+    if (s.rise) return set[h.vh < 0 ? s.rise : s.fall];
+    return set[h.stateTime < s.until ? s.first : s.then];
+  }
+  if (h.state === "run") {
+    const fps = h.sprinting ? 14 : 10;
+    const idx = Math.floor(h.animTimer * fps) % 4;
+    return set["run" + idx];
+  }
+  return (Math.floor(game.time * 2.1) % 2 === 0) ? set.idle0 : set.idle1;
+}
+
+function renderBackground(room) {
+  // Seamless horizontal tiling of our 480x270 ASF Hi-bit dungeon plate
+  // round(), like the sprites: floor() made props jitter 1px against the floor while panning
+  const ox = Math.round(-game.camX) % W;
+  ctx.drawImage(IMG.scene.plate.img, ox, 0);
+  if (ox < 0) ctx.drawImage(IMG.scene.plate.img, ox + W, 0);
+
+  // Room atmospheric tint
+  if (room.tint) {
+    ctx.fillStyle = room.tint;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Animated flickering pixel torch flames at the 4 sconce columns (repeats every 480px)
+  const torchXs = [34, 169, 310, 446];
+  const [cOut, cMid, cCore] = room.torchColor;
+  for (let tile = 0; tile <= 1; tile++) {
+    for (let ti = 0; ti < torchXs.length; ti++) {
+      const tx = Math.round(torchXs[ti] + tile * W - game.camX);
+      if (tx < -24 || tx > W + 24) continue;
+      const flick = Math.sin(game.time * 16 + ti * 2.1) * 1.6;
+      const ty = Math.round(79 + flick * 0.5);
+      // Warm glow halo
+      ctx.save();
+      ctx.globalAlpha = 0.14 + Math.sin(game.time * 11 + ti) * 0.03;
+      ctx.fillStyle = cMid;
+      ctx.beginPath(); ctx.arc(tx, ty + 4, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      // Crisp pixel flame tip
+      ctx.fillStyle = cOut;
+      ctx.fillRect(tx - 4, ty - 3, 8, 8);
+      ctx.fillRect(tx - 2, ty - 7 - Math.round(Math.abs(flick)), 4, 5);
+      ctx.fillStyle = cMid;
+      ctx.fillRect(tx - 3, ty - 1, 6, 6);
+      ctx.fillRect(tx - 1, ty - 5, 2, 4);
+      ctx.fillStyle = cCore;
+      ctx.fillRect(tx - 1, ty + 1, 2, 3);
+    }
+  }
+
+  // Right-side glowing room portal when room is cleared!
+  if (game.roomCleared && game.roomIdx < ROOMS.length - 1) {
+    const px = Math.round(room.width - 20 - game.camX);
+    if (px < W + 30) {
+      const pulse = 0.5 + 0.5 * Math.sin(game.time * 7);
+      ctx.save();
+      ctx.globalAlpha = 0.35 + pulse * 0.25;
+      ctx.fillStyle = "#58d5ff";
+      ctx.fillRect(px - 10, FLOOR_TOP - 28, 22, FLOOR_BOT - FLOOR_TOP + 22);
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = "#d8f8ff";
+      ctx.fillRect(px - 4, FLOOR_TOP - 18, 10, FLOOR_BOT - FLOOR_TOP + 6);
+      ctx.restore();
+    }
+  }
+}
+
+function renderShadow(wx, wz, rx, ry, hAir = 0) {
+  const sx = Math.round(wx - game.camX);
+  const sy = Math.round(wz);
+  const shrink = Math.max(0.45, 1 - hAir / 160);
+  ctx.save();
+  ctx.fillStyle = "rgba(8, 6, 14, 0.52)";
+  ctx.beginPath();
+  ctx.ellipse(sx, sy, Math.round(rx * shrink), Math.round(ry * shrink), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function renderSlash(sl) {
+  const k = SLASH_KINDS[sl.kind], o = sl.owner;
+  const t = 1 - sl.life / sl.maxLife;
+  const frame = SLASH_FRAMES[sl.kind][Math.min(SLASH_FRAME_COUNT - 1, Math.floor(t * SLASH_FRAME_COUNT))];
+  ctx.save();
+  ctx.translate(Math.round(o.x + sl.facing * k.ox - game.camX), Math.round(o.z - o.h - k.oy));
+  if (sl.facing < 0) ctx.scale(-1, 1);
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  // Additive second pass = cheap bloom
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = 0.45 * (1 - t);
+  ctx.drawImage(frame, -SLASH_SIZE / 2, -SLASH_SIZE / 2);
+  ctx.restore();
+}
+
+function renderShockGround(s) {
+  ctx.save();
+  ctx.translate(Math.round(s.x - game.camX), s.z);
+  const fade = 1 - s.age / s.dur;
+  const path = () => {
+    ctx.beginPath();
+    for (const pts of s.cracks) {
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.stroke();
+  };
+  ctx.globalAlpha = Math.min(1, fade * 1.6);
+  ctx.strokeStyle = "#12080e"; ctx.lineWidth = 3; path();
+  ctx.globalAlpha = Math.max(0, 1 - s.age / 0.6);
+  ctx.strokeStyle = s.age < 0.12 ? "#ffb35c" : "#ff5a34"; ctx.lineWidth = 1.5; path();
+  const t = s.age / 0.32;
+  if (t < 1) {
+    const rad = s.radius * (0.3 + 0.8 * (1 - (1 - t) * (1 - t)));
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = "#ff3c4d"; ctx.lineWidth = 1 + 5 * (1 - t);
+    ctx.beginPath(); ctx.ellipse(0, 0, rad, rad * 0.36, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#ffd98a"; ctx.lineWidth = 1 + 2 * (1 - t);
+    ctx.beginPath(); ctx.ellipse(0, 0, rad * 0.82, rad * 0.29, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Tapered shards thrown up by the shockwave
+function renderShockSpikes(s) {
+  const t = s.age / 0.26;
+  if (t >= 1) return;
+  const x0 = Math.round(s.x - game.camX);
+  const grow = t < 0.25 ? t / 0.25 : 1 - (t - 0.25) / 0.75;
+  for (let k = -3; k <= 3; k++) {
+    const sh = Math.round(grow * s.radius * (0.62 - Math.abs(k) * 0.12));
+    const bx = x0 + Math.round(k * s.radius * 0.17);
+    const lean = k * 0.22;
+    for (let y = 0; y < sh; y += 2) {
+      const w = Math.max(1, Math.round(7 * (1 - y / sh)));
+      const x = bx + Math.round(y * lean) - (w >> 1);
+      ctx.fillStyle = "#ff3c4d"; ctx.fillRect(x, s.z - y - 2, w, 2);
+      if (w > 3) { ctx.fillStyle = "#ffd98a"; ctx.fillRect(x + 2, s.z - y - 2, w - 4, 2); }
+    }
+  }
+}
+
+function renderImpact(im) {
+  const t = 1 - im.life / im.maxLife;
+  const len = (im.big ? 30 : 18) * (0.55 + 0.45 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2));
+  const thick = (im.big ? 7 : 4.5) * (1 - t);
+  ctx.save();
+  ctx.translate(Math.round(im.x - game.camX), Math.round(im.z - im.h));
+  ctx.rotate(im.rot);
+  ctx.globalCompositeOperation = "lighter";
+  for (const [col, m] of [[im.color, 1], ["#ffffff", 0.6]]) {
+    const l = len * m, w = thick * m;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(l, 0); ctx.lineTo(w, w); ctx.lineTo(0, l * 0.6); ctx.lineTo(-w, w);
+    ctx.lineTo(-l, 0); ctx.lineTo(-w, -w); ctx.lineTo(0, -l * 0.6); ctx.lineTo(w, -w);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function renderBossTelegraphs() {
+  for (const e of game.enemies) {
+    if (!e.telegraph) continue;
+    const tg = e.telegraph;
+    const blink = 0.25 + 0.10 * Math.sin(game.time * 28);
+    const fill = Math.min(1, e.stateTime / tg.dur); // fills up exactly when the hit lands
+    ctx.save();
+    if (tg.kind === "smash") {
+      const sx = Math.round(tg.x - game.camX);
+      ctx.fillStyle = `rgba(255, 45, 65, ${blink})`;
+      ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx * fill, tg.rz * fill, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (tg.kind === "lane") {
+      const xStart = Math.round(tg.x0 - game.camX);
+      const len = 210 * tg.dir;
+      const rx = Math.min(xStart, xStart + len);
+      ctx.fillStyle = `rgba(255, 45, 65, ${blink})`;
+      ctx.fillRect(rx, tg.z - 18, Math.abs(len), 36);
+      ctx.fillRect(tg.dir > 0 ? xStart : xStart + len * fill, tg.z - 18, Math.abs(len) * fill, 36);
+      ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 1.5;
+      ctx.strokeRect(rx, tg.z - 18, Math.abs(len), 36);
+    }
+    ctx.restore();
+  }
+}
+
+function renderPillars() {
+  for (const p of game.pillars) {
+    const sx = Math.round(p.x - game.camX);
+    const sy = Math.round(p.z);
+    ctx.save();
+    if (p.delay > 0) {
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = "#ff2e5c";
+      ctx.beginPath(); ctx.ellipse(sx, sy, 20, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      continue;
+    }
+    const t = p.age / p.dur;
+    const height = 168 * Math.min(1, 0.35 + p.age / 0.08);
+    const base = 40 * (t < 0.35 ? 1 : 1 - (t - 0.35) / 0.65);
+    const seed = Math.floor(game.time * 30);
+    ctx.globalAlpha = Math.min(1, (1 - t) * 1.8);
+    // Flickering tapered blade: dark rim, crimson body, white-hot core
+    for (const [col, m] of [["#7a0c34", 1], ["#ff2e5c", 0.72], ["#ff9ab4", 0.42], ["#fff5e6", 0.2]]) {
+      ctx.fillStyle = col;
+      for (let y = 0; y < height; y += 4) {
+        const taper = 1 - Math.pow(y / height, 2.4);
+        const n = ((y * 31 + seed * 57 + Math.round(p.x) * 7) % 11) / 11;
+        const w = Math.round(base * m * taper * (0.78 + n * 0.4));
+        if (w > 0) ctx.fillRect(sx - (w >> 1), sy - y - 4, w, 4);
+      }
+    }
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = (1 - t) * 0.3;
+    ctx.fillStyle = "#ff2e5c";
+    ctx.beginPath(); ctx.ellipse(sx, sy, 34 + t * 22, 12 + t * 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = "#ff80aa"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sx, sy, 22 + t * 26, 8 + t * 9, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+export function render() {
+  if (!IMG.scene?.plate) {
+    ctx.fillStyle = "#0e0c16"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#ffd347"; ctx.font = "11px monospace";
+    ctx.fillText("Loading Hi-bit Dungeon Assets...", 136, 136);
+    return;
+  }
+
+  const room = ROOMS[game.roomIdx];
+  // Underlay: the shaken frame leaves an uncovered strip at the edges, which would
+  // otherwise show smeared pixels from the previous frame.
+  if (game.shakeX || game.shakeY) renderBackground(room);
+  ctx.save();
+  ctx.translate(game.shakeX, game.shakeY);
+  renderBackground(room);
+
+  // Awakening dramatic dim overlay behind actors
+  if (game.dimAlpha > 0) {
+    ctx.fillStyle = `rgba(12, 4, 16, ${game.dimAlpha})`;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+
+  for (const s of game.shocks) renderShockGround(s);
+  renderBossTelegraphs();
+  for (const g of game.ghosts) {
+    drawSprite(g.sp, g.x, g.z, g.h, g.facing, { red: true, alpha: 0.5 * g.life / g.maxLife });
+  }
+
+  // Build Y-sorted (2.5D Z-depth sorted) render list
+  const drawables = [];
+
+  for (const p of game.props) {
+    if (!p.alive) continue;
+    drawables.push({
+      z: p.z,
+      draw: () => {
+        renderShadow(p.x, p.z, 13, 5, 0);
+        const jx = p.shakeT > 0 ? Math.sin(game.time * 70) * 2 : 0;
+        drawSprite(IMG.props[p.kind], p.x, p.z, 0, 1, { flash: p.flash > 0, jitterX: jx });
+      },
+    });
+  }
+
+  for (const pk of game.pickups) {
+    drawables.push({
+      z: pk.z,
+      draw: () => {
+        const bob = pk.h <= 0 ? Math.sin(game.time * 5 + pk.x) * 2 + 2 : pk.h;
+        renderShadow(pk.x, pk.z, pk.kind === "epic" ? 12 : 6, 3, bob);
+        const sx = Math.round(pk.x - game.camX);
+        const sy = Math.round(pk.z - bob);
+
+        if (pk.kind === "epic") {
+          // ICONIC DNF GOLDEN EPIC BEAM!
+          const pulse = 0.65 + 0.35 * Math.sin(game.time * 8);
+          ctx.save();
+          ctx.globalAlpha = 0.28 * pulse;
+          ctx.fillStyle = "#ffbe2e";
+          ctx.fillRect(sx - 18, 0, 36, pk.z + 4);
+          ctx.globalAlpha = 0.55 * pulse;
+          ctx.fillStyle = "#fff199";
+          ctx.fillRect(sx - 7, 0, 14, pk.z + 2);
+          ctx.globalAlpha = 0.85;
+          ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(sx, pk.z, 18 + Math.sin(game.time * 6) * 3, 6, 0, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+          drawSprite(IMG.props.epic, pk.x, pk.z, bob + 4, 1);
+          // Floating Epic Nameplate
+          ctx.fillStyle = "rgba(12, 8, 20, 0.85)";
+          ctx.fillRect(sx - 38, sy - 46, 76, 13);
+          ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.5, sy - 45.5, 75, 12);
+          ctx.fillStyle = "#ffd347"; ctx.font = "bold 8px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(pk.label, sx, sy - 37);
+          ctx.textAlign = "left";
+        } else if (pk.kind === "coin") {
+          ctx.fillStyle = "#8a5200"; ctx.fillRect(sx - 3, sy - 6, 6, 6);
+          ctx.fillStyle = "#ffd347"; ctx.fillRect(sx - 2, sy - 5, 4, 4);
+          ctx.fillStyle = "#fff8cc"; ctx.fillRect(sx - 1, sy - 4, 2, 2);
+        } else {
+          drawSprite(IMG.props[pk.kind], pk.x, pk.z, bob, 1);
+        }
+      },
+    });
+  }
+
+  for (const e of game.enemies) {
+    drawables.push({
+      z: e.z,
+      draw: () => {
+        const rx = e.type === "boss" ? 30 : e.type === "skeleton" ? 17 : 14;
+        renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
+        const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
+        const bob = (e.state === "chase" && e.h <= 0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
+        let sp;
+        if (e.type === "boss") {
+          sp = e.state === "roar" ? IMG.boss.roar
+            : e.state === "smash" ? IMG.boss.smash
+            : (e.state === "rush" || e.state === "rush_windup") ? IMG.boss.rush
+            : IMG.boss.idle;
+        } else if (e.type === "skeleton") {
+          sp = (e.state === "windup" || e.state === "attack") ? IMG.skeleton.atk : IMG.skeleton.idle;
+        } else {
+          sp = (e.state === "windup" || e.state === "attack") ? IMG.goblin.atk : IMG.goblin.idle;
+        }
+        // Launched mobs tip backwards; the angle follows height so they are upright again on landing
+        const rot = e.type === "boss" ? 0
+          : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
+          : e.state === "hurt" ? -1.0 * Math.min(1, e.h / 36) : 0;
+        const winding = e.state === "windup" || e.state === "roar" || e.state === "rush_windup";
+        const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
+        drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
+          flash: e.flash > 0,
+          gold: e.superArmor && e.flash <= 0,
+          jitterX: jx,
+          alpha,
+          rot,
+          tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
+        });
+        // Small overhead HP bar for damaged non-boss mobs
+        if (e.type !== "boss" && e.hp > 0 && e.hp < e.maxHp) {
+          const sx = Math.round(e.x - game.camX);
+          const sy = Math.round(e.z - e.h - sp.h - 6);
+          ctx.fillStyle = "#160e1c"; ctx.fillRect(sx - 16, sy, 32, 4);
+          ctx.fillStyle = e.elite ? "#ffaa2b" : "#e53946";
+          ctx.fillRect(sx - 15, sy + 1, Math.round(30 * (e.hp / e.maxHp)), 2);
+        }
+      },
+    });
+  }
+
+  if (game.hero) {
+    const h = game.hero;
+    drawables.push({
+      z: h.z,
+      draw: () => {
+        renderShadow(h.x, h.z, 19, 6, h.h);
+        const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && h.state !== "awaken";
+        const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
+        drawSprite(getHeroSprite(), h.x, h.z, h.h, h.facing, {
+          flash: h.flash > 0,
+          gold: h.superArmor && h.flash <= 0,
+          alpha: blink ? 0.55 : 1,
+          squash: h.landT > 0 ? h.landT * 1.4 : swingPop,
+        });
+      },
+    });
+  }
+
+  drawables.sort((a, b) => a.z - b.z);
+  for (const d of drawables) d.draw();
+
+  // Slashes, shock spikes & Awakening Pillars
+  for (const s of game.shocks) renderShockSpikes(s);
+  for (const sl of game.slashes) renderSlash(sl);
+  renderPillars();
+
+  // Particles
+  for (const pt of game.particles) {
+    const sx = Math.round(pt.x - game.camX);
+    const sy = Math.round(pt.z - pt.h);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+    ctx.fillStyle = pt.color;
+    ctx.fillRect(sx, sy, pt.size, pt.size);
+    if (pt.streak) {
+      for (let i = 1; i <= 5; i++) {
+        const w = i < 3 ? 2 : 1;
+        ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
+      }
+    }
+    ctx.restore();
+  }
+  for (const im of game.impacts) renderImpact(im);
+
+  // Ambient dust motes
+  ctx.fillStyle = "#ffe5ad";
+  for (const m of game.motes) {
+    ctx.globalAlpha = m.a * 0.45;
+    ctx.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+
+  // Damage & event popups
+  for (const pp of game.popups) {
+    const sx = Math.round(pp.x - game.camX);
+    const sy = Math.round(pp.y);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.6);
+    ctx.textAlign = "center";
+    const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
+    const sz = Math.round(10 * pp.scale * punch);
+    ctx.font = `bold ${sz}px monospace`;
+    ctx.fillStyle = "#140912";
+    ctx.fillText(pp.text, sx + 1, sy + 1);
+    ctx.fillStyle = pp.color;
+    ctx.fillText(pp.text, sx, sy);
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  if (game.hurtVig > 0) {
+    ctx.globalAlpha = game.hurtVig;
+    ctx.drawImage(hurtVignette, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+  if (game.screenFlash > 0) {
+    ctx.fillStyle = `rgba(255, 236, 214, ${game.screenFlash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  if (game.hero && (game.mode === "play" || game.mode === "pause")) renderHUD();
+  renderOverlay();
+}
