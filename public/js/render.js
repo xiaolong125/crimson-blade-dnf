@@ -149,6 +149,7 @@ export function heroFrame(h) {
   if (act) {
     const s = act.sprite;
     if (typeof s === "string") return s;
+    if (s.phases) return (s.phases.find(([until]) => h.stateTime < until) || s.phases[s.phases.length - 1])[1];
     if (s.cycle) return s.cycle[Math.floor(h.stateTime / s.every) % s.cycle.length];
     if (s.rise) return h.vh < 0 ? s.rise : s.fall;
     return h.stateTime < s.until ? s.first : s.then;
@@ -162,11 +163,12 @@ export function heroFrame(h) {
 export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroFrame(game.hero)];
 
 function renderBackground(room) {
-  // Seamless horizontal tiling of our 480x270 ASF Hi-bit dungeon plate
+  // Seamless horizontal tiling of the room's 480x270 ASF Hi-bit dungeon plate
   // round(), like the sprites: floor() made props jitter 1px against the floor while panning
+  const plateImg = (IMG.scene[room.plate || "plate"] || IMG.scene.plate).img;
   const ox = Math.round(-game.camX) % W;
-  ctx.drawImage(IMG.scene.plate.img, ox, 0);
-  if (ox < 0) ctx.drawImage(IMG.scene.plate.img, ox + W, 0);
+  ctx.drawImage(plateImg, ox, 0);
+  if (ox < 0) ctx.drawImage(plateImg, ox + W, 0);
 
   // Room atmospheric tint
   if (room.tint) {
@@ -175,14 +177,15 @@ function renderBackground(room) {
   }
 
   // Animated flickering pixel torch flames at the 4 sconce columns (repeats every 480px)
-  const torchXs = [34, 169, 310, 446];
+  const torchXs = room.area === 2 ? [60, 180, 300, 420] : [34, 169, 310, 446];
+  const torchBaseY = room.area === 2 ? 105 : 79;
   const [cOut, cMid, cCore] = room.torchColor;
   for (let tile = 0; tile <= 1; tile++) {
     for (let ti = 0; ti < torchXs.length; ti++) {
       const tx = Math.round(torchXs[ti] + tile * W - game.camX);
       if (tx < -24 || tx > W + 24) continue;
       const flick = Math.sin(game.time * 16 + ti * 2.1) * 1.6;
-      const ty = Math.round(79 + flick * 0.5);
+      const ty = Math.round(torchBaseY + flick * 0.5);
       // Warm glow halo
       ctx.save();
       ctx.globalAlpha = 0.14 + Math.sin(game.time * 11 + ti) * 0.03;
@@ -201,8 +204,9 @@ function renderBackground(room) {
     }
   }
 
-  // Right-side glowing room portal when room is cleared!
-  if (game.roomCleared && game.roomIdx < ROOMS.length - 1) {
+  // Right-side glowing room portal when room is cleared (within same area)!
+  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (room.area || 1);
+  if (game.roomCleared && nextSameArea) {
     const px = Math.round(room.width - 20 - game.camX);
     if (px < W + 30) {
       const pulse = 0.5 + 0.5 * Math.sin(game.time * 7);
@@ -213,6 +217,29 @@ function renderBackground(room) {
       ctx.globalAlpha = 0.85;
       ctx.fillStyle = "#d8f8ff";
       ctx.fillRect(px - 4, FLOOR_TOP - 18, 10, FLOOR_BOT - FLOOR_TOP + 6);
+      ctx.restore();
+    }
+  }
+  // Left-side Frost Crypt / Camp Rift portal
+  if (room.leftPortal && game.roomCleared) {
+    const lx = Math.round(14 - game.camX);
+    if (lx > -30) {
+      const pulse = 0.5 + 0.5 * Math.sin(game.time * 6 + 1.2);
+      const col = room.area === 2 ? "#ff9b42" : "#6ee7ff";
+      const core = room.area === 2 ? "#fff0c2" : "#e6fbff";
+      ctx.save();
+      ctx.globalAlpha = 0.32 + pulse * 0.24;
+      ctx.fillStyle = col;
+      ctx.fillRect(lx - 10, FLOOR_TOP - 24, 20, FLOOR_BOT - FLOOR_TOP + 18);
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = core;
+      ctx.fillRect(lx - 4, FLOOR_TOP - 14, 8, FLOOR_BOT - FLOOR_TOP + 4);
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = "rgba(10, 8, 20, 0.82)";
+      ctx.fillRect(lx + 10, FLOOR_TOP - 26, 56, 13);
+      ctx.strokeStyle = col; ctx.strokeRect(lx + 10.5, FLOOR_TOP - 25.5, 55, 12);
+      ctx.fillStyle = col; ctx.font = "bold 7px monospace";
+      ctx.fillText(room.leftLabel || "← 传送门", lx + 14, FLOOR_TOP - 17);
       ctx.restore();
     }
   }
@@ -328,6 +355,15 @@ function renderBossTelegraphs() {
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx * fill, tg.rz * fill, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = "rgba(255, 210, 75, 0.85)"; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(sx, tg.z, tg.rx, tg.rz, 0, 0, Math.PI * 2); ctx.stroke();
+    } else if (tg.kind === "frost_rain" && tg.spots) {
+      for (const sp of tg.spots) {
+        const sx = Math.round(sp.x - game.camX);
+        ctx.fillStyle = `rgba(72, 198, 255, ${blink})`;
+        ctx.beginPath(); ctx.ellipse(sx, sp.z, sp.rx, sp.rz, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(sx, sp.z, sp.rx * fill, sp.rz * fill, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(216, 250, 255, 0.9)"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(sx, sp.z, sp.rx, sp.rz, 0, 0, Math.PI * 2); ctx.stroke();
+      }
     } else if (tg.kind === "lane") {
       const xStart = Math.round(tg.x0 - game.camX);
       const len = 210 * tg.dir;
@@ -340,6 +376,91 @@ function renderBossTelegraphs() {
     }
     ctx.restore();
   }
+}
+
+function renderTrainingDummy(p) {
+  const sx = Math.round(p.x - game.camX), sy = Math.round(p.z);
+  const wobble = p.shakeT > 0 ? Math.sin(p.shakeT * 52) * 0.26 * (p.wobbleDir || 1) * (p.shakeT / 0.22) : 0;
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.rotate(wobble);
+  // Wooden base & post
+  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#4b2e1e";
+  ctx.fillRect(-10, -4, 20, 4);
+  ctx.fillRect(-3, -44, 6, 42);
+  // Crossbeam arms
+  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#6b432b";
+  ctx.fillRect(-17, -34, 34, 5);
+  // Straw torso & head
+  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#c99b52";
+  ctx.fillRect(-9, -38, 18, 22);
+  ctx.fillRect(-6, -50, 12, 11);
+  ctx.fillStyle = p.flash > 0 ? "#ffffff" : "#9c6d2c";
+  ctx.fillRect(-9, -29, 18, 2);
+  ctx.fillRect(-9, -22, 18, 2);
+  // Red/white bullseye on chest
+  if (p.flash <= 0) {
+    ctx.fillStyle = "#e03c48";
+    ctx.fillRect(-5, -34, 10, 10);
+    ctx.fillStyle = "#fff4d6";
+    ctx.fillRect(-3, -32, 6, 6);
+    ctx.fillStyle = "#e03c48";
+    ctx.fillRect(-1, -30, 2, 2);
+  }
+  ctx.restore();
+  // Label
+  ctx.fillStyle = "rgba(12, 8, 20, 0.72)";
+  ctx.fillRect(sx - 22, sy - 64, 44, 10);
+  ctx.fillStyle = "#ffd347";
+  ctx.font = "bold 7px monospace";
+  ctx.textAlign = "center";
+  ctx.fillText("训练木桩", sx, sy - 56);
+  ctx.textAlign = "left";
+}
+
+function renderHitboxes() {
+  if (!game.debugHitbox) return;
+  ctx.save();
+  ctx.lineWidth = 1;
+  // Hero hurtbox (green)
+  if (game.hero) {
+    const h = game.hero, hx = Math.round(h.x - game.camX);
+    ctx.strokeStyle = "#4ade80";
+    ctx.strokeRect(hx - 14.5, Math.round(h.z - h.h - 56.5), 29, 56);
+    ctx.beginPath(); ctx.ellipse(hx, Math.round(h.z), 14, 7, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Enemy hurtboxes (cyan)
+  ctx.strokeStyle = "#38bdf8";
+  for (const e of game.enemies) {
+    if (e.hp <= 0) continue;
+    const ex = Math.round(e.x - game.camX);
+    const rw = e.type === "boss" || e.type === "frost_boss" ? 34 : 16;
+    const rh = e.type === "boss" || e.type === "frost_boss" ? 86 : 52;
+    ctx.strokeRect(ex - rw + 0.5, Math.round(e.z - e.h - rh) + 0.5, rw * 2 - 1, rh - 1);
+    ctx.beginPath(); ctx.ellipse(ex, Math.round(e.z), rw, 10, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Projectiles (yellow)
+  ctx.strokeStyle = "#facc15";
+  for (const p of [...game.projectiles, ...game.enemyProjectiles]) {
+    const px = Math.round(p.x - game.camX), py = Math.round(p.z - (p.h || 24));
+    ctx.beginPath(); ctx.arc(px, py, p.rx || 12, 0, Math.PI * 2); ctx.stroke();
+  }
+  // Active attack hitboxes (red / orange)
+  for (const hb of game.hitboxFlashes) {
+    ctx.globalAlpha = Math.min(0.65, hb.life * 5);
+    ctx.fillStyle = hb.color;
+    ctx.strokeStyle = "#ffffff";
+    if (hb.kind === "rect") {
+      const rx = Math.round(hb.xMin - game.camX), rw = Math.max(2, Math.round(hb.xMax - hb.xMin));
+      ctx.fillRect(rx, Math.round(hb.z - hb.zTol), rw, Math.round(hb.zTol * 2));
+      ctx.strokeRect(rx + 0.5, Math.round(hb.z - hb.zTol) + 0.5, rw - 1, Math.round(hb.zTol * 2) - 1);
+    } else if (hb.kind === "ellipse") {
+      ctx.beginPath();
+      ctx.ellipse(Math.round(hb.x - game.camX), Math.round(hb.z), hb.rx, hb.rz, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 function renderBonfire(x, z) {
@@ -429,10 +550,19 @@ function renderPillars() {
 }
 
 export function render() {
-  if (!IMG.scene?.plate) {
+  if (game.mode === "loading" || !IMG.scene?.plate) {
     ctx.fillStyle = "#0e0c16"; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#ffd347"; ctx.font = "11px monospace";
-    ctx.fillText("Loading Hi-bit Dungeon Assets...", 136, 136);
+    const { loaded, total } = game.loadProgress || { loaded: 0, total: 1 };
+    const frac = total > 0 ? Math.min(1, loaded / total) : 0;
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffd347"; ctx.font = "bold 11px monospace";
+    ctx.fillText("Loading Hi-bit Dungeon Assets...", W / 2, 118);
+    ctx.fillStyle = "#221a30"; ctx.fillRect(140, 128, 200, 10);
+    ctx.fillStyle = "#e03c48"; ctx.fillRect(141, 129, Math.round(198 * frac), 8);
+    ctx.strokeStyle = "#6c5b8e"; ctx.strokeRect(140.5, 128.5, 199, 9);
+    ctx.fillStyle = "#b8aecf"; ctx.font = "8px monospace";
+    ctx.fillText(`${loaded} / ${total || "..."}`, W / 2, 152);
+    ctx.textAlign = "left";
     return;
   }
 
@@ -467,6 +597,11 @@ export function render() {
     drawables.push({
       z: p.z,
       draw: () => {
+        if (p.kind === "dummy") {
+          renderShadow(p.x, p.z, 12, 5, 0);
+          renderTrainingDummy(p);
+          return;
+        }
         renderShadow(p.x, p.z, 13, 5, 0);
         const jx = p.shakeT > 0 ? Math.sin(game.time * 70) * 2 : 0;
         drawSprite(IMG.props[p.kind], p.x, p.z, 0, 1, { flash: p.flash > 0, jitterX: jx });
@@ -555,28 +690,36 @@ export function render() {
     drawables.push({
       z: e.z,
       draw: () => {
-        const rx = e.type === "boss" ? 30 : e.type === "skeleton" ? 17 : 14;
+        const isBoss = e.type === "boss" || e.type === "frost_boss";
+        const rx = isBoss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
         renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
         const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
         const bob = (e.state === "chase" && e.h <= 0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
+        const stride = e.state === "chase" && Math.floor(game.time * (e.type === "goblin" ? 8 : 6.5)) % 2 === 1;
         let sp;
-        if (e.type === "boss") {
-          sp = (e.state === "roar" || e.state === "magma_windup" || e.state === "leap_windup") ? IMG.boss.roar
-            : (e.state === "smash" || e.state === "leap_air") ? IMG.boss.smash
-            : (e.state === "rush" || e.state === "rush_windup") ? IMG.boss.rush
-            : IMG.boss.idle;
-        } else if (e.type === "skeleton") {
-          sp = (e.state === "windup" || e.state === "attack" || e.state === "cast" || e.state === "axe_windup") ? IMG.skeleton.atk : IMG.skeleton.idle;
+        if (isBoss) {
+          const grp = IMG[e.type];
+          sp = (e.state === "roar" || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup") ? grp.roar
+            : (e.state === "smash" || e.state === "leap_air") ? grp.smash
+            : (e.state === "rush" || e.state === "rush_windup") ? grp.rush
+            : grp.idle;
         } else {
-          sp = (e.state === "windup" || e.state === "attack" || e.state === "cast") ? IMG.goblin.atk : IMG.goblin.idle;
+          const grp = IMG[e.type] || IMG.goblin;
+          const attacking = e.state === "windup" || e.state === "attack" || e.state === "cast"
+            || e.state === "axe_windup" || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "lance_dash";
+          if ((e.state === "hurt" || e.state === "dead") && grp.hurt) sp = grp.hurt;
+          else if (attacking) sp = grp.atk;
+          else if (stride && grp.walk) sp = grp.walk;
+          else sp = grp.idle;
         }
         // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
         const rot = e.state === "staggered" ? 0.14
-          : e.type === "boss" ? 0
+          : isBoss ? 0
           : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
-          : e.state === "hurt" ? -1.0 * Math.min(1, e.h / 36) : 0;
+          : e.state === "hurt" ? -0.65 * Math.min(1, e.h / 36) : 0;
         const winding = e.state === "windup" || e.state === "cast" || e.state === "roar" || e.state === "rush_windup"
-          || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "axe_windup";
+          || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "axe_windup"
+          || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup";
         const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
         drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
           flash: e.flash > 0,
@@ -607,7 +750,7 @@ export function render() {
           ctx.textAlign = "left";
         }
         // Small overhead HP bar + crisp status pips (burn / slow / freeze / root / armor / staggered) for non-boss mobs
-        if (e.type !== "boss" && e.hp > 0 && (e.hp < e.maxHp || e.status.burn > 0 || e.status.slow > 0 || e.status.freeze > 0 || e.status.root > 0 || e.staggeredT > 0)) {
+        if (!isBoss && e.hp > 0 && (e.hp < e.maxHp || e.status.burn > 0 || e.status.slow > 0 || e.status.freeze > 0 || e.status.root > 0 || e.staggeredT > 0)) {
           const sx = Math.round(e.x - game.camX);
           const sy = Math.round(e.z - e.h - sp.h - 6);
           ctx.fillStyle = "#160e1c"; ctx.fillRect(sx - 16, sy, 32, 4);
@@ -666,6 +809,12 @@ export function render() {
           ctx.fillStyle = "#c8d2e2"; ctx.fillRect(3, -10, 7, 20);
           ctx.fillStyle = "#ffffff"; ctx.fillRect(8, -8, 2, 16);
           ctx.fillStyle = "#a45cff"; ctx.fillRect(4, -2, 3, 4);
+        } else if (ep.kind === "enemyIceArrow") {
+          if (ep.dir < 0) ctx.scale(-1, 1);
+          ctx.fillStyle = "#2b6cb0"; ctx.fillRect(-14, -3, 24, 6);
+          ctx.fillStyle = "#7ee8ff"; ctx.fillRect(-10, -2, 22, 4);
+          ctx.fillStyle = "#ffffff"; ctx.fillRect(4, -4, 8, 8);
+          ctx.fillRect(10, -2, 5, 4);
         } else {
           // Blazing Magma Wave crest
           if (ep.dir < 0) ctx.scale(-1, 1);
@@ -715,23 +864,34 @@ export function render() {
   for (const sl of game.slashes) if (!isBehind(sl.kind) && !isUnderfoot(sl.kind)) renderSlash(sl);
   renderPillars();
 
-  // Particles
-  for (const pt of game.particles) {
-    const sx = Math.round(pt.x - game.camX);
-    const sy = Math.round(pt.z - pt.h);
+  // Particles (color-batched to minimize fillStyle state switches)
+  if (game.particles.length) {
+    const byColor = new Map();
+    for (const pt of game.particles) {
+      let arr = byColor.get(pt.color);
+      if (!arr) { arr = []; byColor.set(pt.color, arr); }
+      arr.push(pt);
+    }
     ctx.save();
-    ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-    ctx.fillStyle = pt.color;
-    ctx.fillRect(sx, sy, pt.size, pt.size);
-    if (pt.streak) {
-      for (let i = 1; i <= 5; i++) {
-        const w = i < 3 ? 2 : 1;
-        ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
+    for (const [col, list] of byColor) {
+      ctx.fillStyle = col;
+      for (const pt of list) {
+        const sx = Math.round(pt.x - game.camX);
+        const sy = Math.round(pt.z - pt.h);
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.fillRect(sx, sy, pt.size, pt.size);
+        if (pt.streak) {
+          for (let i = 1; i <= 5; i++) {
+            const w = i < 3 ? 2 : 1;
+            ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
+          }
+        }
       }
     }
     ctx.restore();
   }
   for (const im of game.impacts) renderImpact(im);
+  renderHitboxes();
 
   // Ambient dust motes
   ctx.fillStyle = "#ffe5ad";

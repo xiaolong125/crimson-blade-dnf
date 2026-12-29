@@ -51,37 +51,41 @@ export function renderHUD() {
     ctx.fillStyle = color; ctx.fillText(line, 10, 39 + i * 12);
   });
 
-  // Top-right minimap
-  const mx = W - 6 - ROOMS.length * 20, my = 8;
-  for (let i = 0; i < ROOMS.length; i++) {
+  // Top-right minimap (shows the 5 rooms of the current area)
+  const area = r.area || 1;
+  const areaRooms = ROOMS.map((rm, idx) => ({ rm, idx })).filter(({ rm }) => (rm.area || 1) === area);
+  const mx = W - 6 - areaRooms.length * 20, my = 8;
+  for (let i = 0; i < areaRooms.length; i++) {
+    const { rm, idx } = areaRooms[i];
     const rx = mx + i * 20;
-    ctx.fillStyle = i < game.roomIdx ? "#397a54" : i === game.roomIdx ? "#e03c48" : "#242033";
+    ctx.fillStyle = idx < game.roomIdx ? "#397a54" : idx === game.roomIdx ? (area === 2 ? "#3b82f6" : "#e03c48") : "#242033";
     ctx.fillRect(rx, my, 14, 12);
-    ctx.strokeStyle = i === game.roomIdx ? "#ffd347" : "#5a4d75";
+    ctx.strokeStyle = idx === game.roomIdx ? "#ffd347" : "#5a4d75";
     ctx.strokeRect(rx + 0.5, my + 0.5, 13, 11);
     ctx.fillStyle = "#fff"; ctx.font = "bold 8px monospace";
-    ctx.fillText(ROOMS[i].label, rx + (ROOMS[i].safe ? 3 : 5), my + 9);
-    if (i < ROOMS.length - 1) {
+    ctx.fillText(rm.label, rx + (rm.safe ? 3 : 5), my + 9);
+    if (i < areaRooms.length - 1) {
       ctx.fillStyle = "#6c5f87";
       ctx.fillRect(rx + 14, my + 5, 6, 2);
     }
   }
 
   // Active Enemy / Boss Multi-Bar HP Gauge (Top-Center, classic arcade style)
-  const boss = game.enemies.find(e => e.type === "boss");
+  const boss = game.enemies.find(e => e.type === "boss" || e.type === "frost_boss");
   const target = boss || (game.lastTargetTimer > 0 && game.lastTarget && game.lastTarget.hp > 0 ? game.lastTarget : null);
   if (target) {
+    const targetIsBoss = target.type === "boss" || target.type === "frost_boss";
     const hasPoise = target.maxStagger > 0;
-    const bw = target.type === "boss" ? 196 : 148;
+    const bw = targetIsBoss ? 196 : 148;
     const bx = Math.round((W - bw) / 2);
     const by = 8;
     const boxH = hasPoise ? 28 : 22;
     ctx.fillStyle = "rgba(10, 8, 16, 0.84)";
     ctx.fillRect(bx - 4, by - 2, bw + 8, boxH);
-    ctx.strokeStyle = target.staggeredT > 0 ? "#ffd347" : target.type === "boss" ? "#ff4757" : "#584b70";
+    ctx.strokeStyle = target.staggeredT > 0 ? "#ffd347" : targetIsBoss ? (target.type === "frost_boss" ? "#58d5ff" : "#ff4757") : "#584b70";
     ctx.strokeRect(bx - 3.5, by - 1.5, bw + 7, boxH - 1);
 
-    ctx.fillStyle = target.type === "boss" ? "#ffd347" : "#f0eaf8";
+    ctx.fillStyle = targetIsBoss ? "#ffd347" : "#f0eaf8";
     ctx.font = "bold 8px monospace";
     ctx.fillText(target.staggeredT > 0 ? `${target.name} · 破防!` : target.name, bx, by + 7);
 
@@ -158,6 +162,17 @@ export function renderHUD() {
     ctx.font = "bold 7px monospace";
     ctx.textAlign = "center";
     ctx.fillText(`✦ ${tip}`, W / 2, ty + 10);
+    if (r.key === "camp") {
+      const drill = game.maxCombo >= 5
+        ? "★ 连招热身完成！向右进「暗影地牢」，或向左进「寒霜古墓」"
+        : "木桩练招: [J]三连 → 连按[K/U]变招 · [L]闪避";
+      const dw = Math.min(276, drill.length * 7 + 16);
+      const dx = Math.round((W - dw) / 2);
+      ctx.fillStyle = "rgba(10, 8, 16, 0.68)";
+      ctx.fillRect(dx, ty + 16, dw, 13);
+      ctx.fillStyle = game.maxCombo >= 5 ? "#9fe08a" : "#e5dcf8";
+      ctx.fillText(drill, W / 2, ty + 25);
+    }
     ctx.textAlign = "left";
   }
 
@@ -191,8 +206,9 @@ export function renderHUD() {
     ctx.fillRect(cx, cy + 13, Math.round(76 * (game.comboTimer / 2.6)), 3);
   }
 
-  // NEXT ROOM flashing arrow
-  if (game.roomCleared && game.roomIdx < ROOMS.length - 1) {
+  // NEXT ROOM flashing arrow (within same area)
+  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === area;
+  if (game.roomCleared && hasNextInArea) {
     if (Math.floor(game.time * 4) % 2 === 0) {
       ctx.fillStyle = "rgba(12, 10, 20, 0.78)";
       ctx.fillRect(W - 96, 102, 86, 22);

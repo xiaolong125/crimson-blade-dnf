@@ -1,7 +1,41 @@
 import { SPRITES } from "./data/sprites.js";
+import { game } from "./state.js";
 
 // IMG[group][name] -> { img, w, h, ax, ay, flash, gold, redTint }
 export const IMG = {};
+
+function makePlaceholderCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = Math.max(8, Math.round(w || 32));
+  c.height = Math.max(8, Math.round(h || 32));
+  const x = c.getContext("2d");
+  x.fillStyle = "#2b1c36";
+  x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = "#d946ef";
+  const sz = Math.max(4, Math.min(12, Math.floor(Math.min(c.width, c.height) / 4)));
+  for (let py = 0; py < c.height; py += sz) {
+    for (let px = 0; px < c.width; px += sz) {
+      if (((px / sz) + (py / sz)) % 2 === 0) x.fillRect(px, py, sz, sz);
+    }
+  }
+  x.strokeStyle = "#ffd347";
+  x.strokeRect(0.5, 0.5, c.width - 1, c.height - 1);
+  return c;
+}
+
+function registerSprite(grp, name, meta, source) {
+  IMG[grp][name] = {
+    img: source,
+    w: meta.w, h: meta.h,
+    ax: meta.ax ?? meta.w / 2,
+    ay: meta.ay ?? meta.h - 1,
+    flash: makeTintedCanvas(source, "#ffffff"),
+    gold: makeOutlineCanvas(source, "#ffcf40"),
+    redTint: makeTintedCanvas(source, "#ff3b4a"),
+    coldTint: makeTintedCanvas(source, "#58d5ff"),
+    violetTint: makeTintedCanvas(source, "#d66bff"),
+  };
+}
 
 function makeTintedCanvas(img, color) {
   const c = document.createElement("canvas");
@@ -108,32 +142,31 @@ function bakeSlashFrames() {
   }
 }
 
-export function loadAllAssets() {
+export function loadAllAssets(onProgress) {
   bakeSlashFrames();
-  const jobs = [];
-  const loadOne = (grp, name, meta) => jobs.push(new Promise((res, rej) => {
-    const im = new Image();
-    im.onload = () => {
-      IMG[grp][name] = {
-        img: im,
-        w: meta.w, h: meta.h,
-        ax: meta.ax ?? meta.w / 2,
-        ay: meta.ay ?? meta.h - 1,
-        flash: makeTintedCanvas(im, "#ffffff"),
-        gold: makeOutlineCanvas(im, "#ffcf40"),
-        redTint: makeTintedCanvas(im, "#ff3b4a"),
-        coldTint: makeTintedCanvas(im, "#58d5ff"),
-        violetTint: makeTintedCanvas(im, "#d66bff"),
-      };
-      res();
-    };
-    im.onerror = rej;
-    im.src = `assets/${grp}/${name}.png`;
-  }));
-
+  const entries = [];
   for (const [grp, frames] of Object.entries(SPRITES)) {
     IMG[grp] = {};
-    for (const [name, meta] of Object.entries(frames)) loadOne(grp, name, meta);
+    for (const [name, meta] of Object.entries(frames)) entries.push([grp, name, meta]);
   }
+  game.loadProgress = { loaded: 0, total: entries.length, failed: 0 };
+  onProgress?.(game.loadProgress);
+
+  const jobs = entries.map(([grp, name, meta]) => new Promise((res) => {
+    const im = new Image();
+    const done = (source, failed = false) => {
+      registerSprite(grp, name, meta, source);
+      game.loadProgress.loaded += 1;
+      if (failed) game.loadProgress.failed += 1;
+      onProgress?.(game.loadProgress);
+      res();
+    };
+    im.onload = () => done(im, false);
+    im.onerror = () => {
+      console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
+      done(makePlaceholderCanvas(meta.w, meta.h), true);
+    };
+    im.src = `assets/${grp}/${name}.png`;
+  }));
   return Promise.all(jobs);
 }

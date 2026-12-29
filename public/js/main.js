@@ -27,10 +27,11 @@ function syncBgm() {
     if (r.safe) {
       bgm.setTrack("camp", 1);
     } else if (r.boss) {
-      const boss = game.enemies.find((e) => e.type === "boss" && e.hp > 0);
-      bgm.setTrack("boss", boss?.enraged ? 1.1 : 1);
+      const boss = game.enemies.find((e) => (e.type === "boss" || e.type === "frost_boss") && e.hp > 0);
+      const baseTempo = r.area === 2 ? 1.05 : 1;
+      bgm.setTrack("boss", boss?.enraged ? baseTempo * 1.1 : baseTempo);
     } else {
-      bgm.setTrack("dungeon", 1);
+      bgm.setTrack("dungeon", r.area === 2 ? 0.94 : 1);
     }
     bgm.setDuck(game.mode === "play" ? 1 : 0.42);
   }
@@ -186,39 +187,45 @@ window.addEventListener("pagehide", writeSave);
 
 window.addEventListener("error", () => { game.errorCount += 1; });
 
-// Read-only testability snapshot
-window.__GAME_DEBUG__ = {
-  getState: () => ({
-    mode: game.mode,
-    classId: currentClassId(),
-    bgmTrack: bgm.trackId,
-    bgmMuted: bgm.muted,
-    fsMode,
-    rotatedLandscape: document.body.classList.contains("rotated-landscape"),
-    roomIdx: game.roomIdx,
-    waveIdx: game.waveIdx,
-    roomCleared: game.roomCleared,
-    score: game.score,
-    progress: structuredClone(game.progress),
-    combo: game.combo,
-    maxCombo: game.maxCombo,
-    kills: game.kills,
-    errorCount: game.errorCount,
-    hero: game.hero ? {
-      classId: game.hero.classId,
-      x: Math.round(game.hero.x), z: Math.round(game.hero.z), h: Math.round(game.hero.h),
-      hp: Math.round(game.hero.hp), mp: Math.round(game.hero.mp),
-      slots: game.hero.slots, atk: game.hero.atk, maxHp: game.hero.maxHp,
-      state: game.hero.state, facing: game.hero.facing,
-    } : null,
-    enemies: game.enemies.map(e => ({ id: e.id, type: e.type, x: Math.round(e.x), z: Math.round(e.z), hp: e.hp, state: e.state })),
-    propsAlive: game.props.filter(p => p.alive).length,
-    pickupsCount: game.pickups.length,
-  }),
-  jumpRoom: (idx) => { if (game.mode === "play" && ROOMS[idx]) loadRoom(idx); },
-};
+const URL_PARAMS = new URLSearchParams(globalThis.location?.search || "");
+game.debugHitbox = URL_PARAMS.get("hitbox") === "1";
 
-Promise.all([loadAllAssets(), connectDm()]).then(() => {
+// Mount debug handle only when explicitly requested via ?debug=1
+if (URL_PARAMS.get("debug") === "1") {
+  window.__GAME_DEBUG__ = {
+    getState: () => ({
+      mode: game.mode,
+      classId: currentClassId(),
+      bgmTrack: bgm.trackId,
+      bgmMuted: bgm.muted,
+      fsMode,
+      rotatedLandscape: document.body.classList.contains("rotated-landscape"),
+      roomIdx: game.roomIdx,
+      waveIdx: game.waveIdx,
+      roomCleared: game.roomCleared,
+      score: game.score,
+      progress: structuredClone(game.progress),
+      combo: game.combo,
+      maxCombo: game.maxCombo,
+      kills: game.kills,
+      errorCount: game.errorCount,
+      hero: game.hero ? {
+        classId: game.hero.classId,
+        x: Math.round(game.hero.x), z: Math.round(game.hero.z), h: Math.round(game.hero.h),
+        hp: Math.round(game.hero.hp), mp: Math.round(game.hero.mp),
+        slots: game.hero.slots, atk: game.hero.atk, maxHp: game.hero.maxHp,
+        state: game.hero.state, facing: game.hero.facing,
+      } : null,
+      enemies: game.enemies.map(e => ({ id: e.id, type: e.type, x: Math.round(e.x), z: Math.round(e.z), hp: e.hp, state: e.state })),
+      propsAlive: game.props.filter(p => p.alive).length,
+      pickupsCount: game.pickups.length,
+    }),
+    jumpRoom: (idx) => { if (game.mode === "play" && ROOMS[idx]) loadRoom(idx); },
+    toggleHitbox: (flag) => { game.debugHitbox = flag ?? !game.debugHitbox; },
+  };
+}
+
+Promise.all([loadAllAssets(() => { if (game.mode === "loading") render(); }), connectDm()]).then(() => {
   loadSave();
   game.hero = createHero();
   game.mode = "title";

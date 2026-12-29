@@ -78,6 +78,26 @@ const ACTION_MAP = {
   Digit1: "use_hp", Digit2: "use_mp",
 };
 
+// Normal attacks keep crisp 140ms buffer; longer skills & awakening get 260-300ms so early presses aren't eaten
+export const BUFFER_WINDOW = {
+  attack: 0.14,
+  jump: 0.16,
+  interact: 0.16,
+  use_hp: 0.20,
+  use_mp: 0.20,
+  dodge: 0.22,
+  launcher: 0.26,
+  talent: 0.26,
+  weapon: 0.28,
+  weapon2: 0.28,
+  relic: 0.28,
+  awaken: 0.30,
+};
+
+export function queueAction(act) {
+  buffer[act] = BUFFER_WINDOW[act] ?? 0.14;
+}
+
 window.addEventListener("keydown", (e) => {
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
     e.preventDefault();
@@ -151,7 +171,7 @@ window.addEventListener("keydown", (e) => {
       lastDirTap = { dir: -1, time: now };
     }
     const act = ACTION_MAP[e.code];
-    if (act) buffer[act] = 0.14; // 140ms generous fighting-game input buffer
+    if (act) queueAction(act);
   }
   keys[e.code] = true;
 });
@@ -221,12 +241,15 @@ function updateJoyFromPoint(clientX, clientY) {
   const ky = dist > 0 ? Math.sin(ang) * clamped : 0;
   joyKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
 
-  if (dist < 8) {
+  if (dist < 7) {
     touchStick.ix = 0; touchStick.iz = 0; touchStick.sprint = false;
   } else {
-    const nx = dx / dist, ny = dy / dist;
-    touchStick.ix = Math.abs(nx) > 0.28 ? (nx > 0 ? 1 : -1) : 0;
-    touchStick.iz = Math.abs(ny) > 0.32 ? (ny > 0 ? 1 : -1) : 0;
+    // Analog magnitude (0..1) lets mobile players fine-tune Y/Z lane alignment smoothly
+    const mag = Math.min(1, (dist - 7) / (JOY_MAX - 7));
+    const ax = (dx / dist) * mag;
+    const az = (dy / dist) * mag;
+    touchStick.ix = Math.abs(ax) < 0.08 ? 0 : ax;
+    touchStick.iz = Math.abs(az) < 0.08 ? 0 : az;
     touchStick.sprint = dist >= JOY_MAX * 0.78;
   }
   joyBase.classList.toggle("sprint", touchStick.sprint);
@@ -288,7 +311,7 @@ document.querySelectorAll("#touch-ui .tbtn").forEach((btn) => {
     sfx.unlock();
     if (isOverlay()) { continueFromOverlay(); return; }
     btn.classList.add("active");
-    buffer[act] = 0.14;
+    queueAction(act);
     if (act === "attack") held.attack = true;
   };
   const release = (e) => {
@@ -304,29 +327,66 @@ document.querySelectorAll("#touch-ui .tbtn").forEach((btn) => {
   btn.addEventListener("mouseleave", release);
 });
 
+// Cache previous DOM state so mobile frames with no change do zero DOM/style writes
+const touchCache = { inPlay: null, atk: null, hpTxt: null, hpOff: null, mpTxt: null, mpOff: null, slots: {} };
+
 export function syncTouchUI() {
-  document.body.classList.toggle("in-play", game.mode === "play");
+  const inPlay = game.mode === "play";
+  if (touchCache.inPlay !== inPlay) {
+    touchCache.inPlay = inPlay;
+    document.body.classList.toggle("in-play", inPlay);
+  }
   if (!game.hero || !document.body.classList.contains("touch-on")) return;
   const h = game.hero;
-  const atkBtn = document.getElementById("tb-atk");
-  if (atkBtn) atkBtn.textContent = CLASSES[h.classId]?.atkIcon || "斩";
-  document.getElementById("tb-hp").textContent = `红瓶x${h.hpPots}`;
-  document.getElementById("tb-mp").textContent = `蓝瓶x${h.mpPots}`;
-  document.getElementById("tb-hp").classList.toggle("disabled", h.hpPots <= 0 || sealed(game, "flask"));
-  document.getElementById("tb-mp").classList.toggle("disabled", h.mpPots <= 0 || sealed(game, "flask"));
+  const atkIcon = CLASSES[h.classId]?.atkIcon || "斩";
+  if (touchCache.atk !== atkIcon) {
+    touchCache.atk = atkIcon;
+    const atkBtn = document.getElementById("tb-atk");
+    if (atkBtn) atkBtn.textContent = atkIcon;
+  }
+  const flaskSealed = sealed(game, "flask");
+  const hpTxt = `红瓶x${h.hpPots}`, hpOff = h.hpPots <= 0 || flaskSealed;
+  if (touchCache.hpTxt !== hpTxt || touchCache.hpOff !== hpOff) {
+    const el = document.getElementById("tb-hp");
+    if (el) {
+      if (touchCache.hpTxt !== hpTxt) el.textContent = hpTxt;
+      if (touchCache.hpOff !== hpOff) el.classList.toggle("disabled", hpOff);
+    }
+    touchCache.hpTxt = hpTxt; touchCache.hpOff = hpOff;
+  }
+  const mpTxt = `蓝瓶x${h.mpPots}`, mpOff = h.mpPots <= 0 || flaskSealed;
+  if (touchCache.mpTxt !== mpTxt || touchCache.mpOff !== mpOff) {
+    const el = document.getElementById("tb-mp");
+    if (el) {
+      if (touchCache.mpTxt !== mpTxt) el.textContent = mpTxt;
+      if (touchCache.mpOff !== mpOff) el.classList.toggle("disabled", mpOff);
+    }
+    touchCache.mpTxt = mpTxt; touchCache.mpOff = mpOff;
+  }
+  const skillSealed = sealed(game, "skill");
   for (const slot in h.slots) {
+    const cast = activeSlot(h, slot), id = h.slots[cast];
+    const shadow = cast !== slot ? `0 0 0 ${(2 + 6 * h.links[slot] / LINK_WINDOW).toFixed(1)}px #ffd347` : "";
+    const cd = skillSealed ? 999 : h.cds[id];
+    const onCd = cd > 0;
+    const disabled = !onCd && h.mp < skillCost(h, id);
+    const short = SKILLS[id].short;
+    const cdTxt = onCd ? (cd >= 100 ? `${cd}` : cd.toFixed(1)) : "";
+    const prev = touchCache.slots[slot];
+    if (prev && prev.short === short && prev.onCd === onCd && prev.disabled === disabled && prev.cdTxt === cdTxt && prev.shadow === shadow) continue;
     const el = document.getElementById("tb-" + slot);
     if (!el) continue;
-    const cast = activeSlot(h, slot), id = h.slots[cast];
-    // A gold ring that shrinks while the button is the second skill of its chain
-    el.style.boxShadow = cast !== slot ? `0 0 0 ${(2 + 6 * h.links[slot] / LINK_WINDOW).toFixed(1)}px #ffd347` : "";
-    const cd = sealed(game, "skill") ? 999 : h.cds[id];
-    const sk = SKILLS[id];
-    el.firstChild.nodeValue = sk.short;
-    el.classList.toggle("on-cd", cd > 0);
-    el.classList.toggle("disabled", cd <= 0 && h.mp < skillCost(h, id));
-    const span = el.querySelector(".cd-txt");
-    if (span && cd > 0) span.textContent = cd >= 100 ? `${cd}` : cd.toFixed(1);
+    if (!prev || prev.shadow !== shadow) el.style.boxShadow = shadow;
+    if (!prev || prev.short !== short) {
+      if (el.firstChild) el.firstChild.nodeValue = short;
+    }
+    if (!prev || prev.onCd !== onCd) el.classList.toggle("on-cd", onCd);
+    if (!prev || prev.disabled !== disabled) el.classList.toggle("disabled", disabled);
+    if (onCd && (!prev || prev.cdTxt !== cdTxt)) {
+      const span = el.querySelector(".cd-txt");
+      if (span) span.textContent = cdTxt;
+    }
+    touchCache.slots[slot] = { short, onCd, disabled, cdTxt, shadow };
   }
 }
 

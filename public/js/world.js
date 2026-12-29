@@ -94,6 +94,52 @@ export function spawnEnemy(spec) {
       stagger: 0, maxStagger: elite ? 120 : 0, staggeredT: 0, staggerDelay: 0,
     };
   }
+  if (spec.type === "wraith") {
+    return {
+      id, type: "wraith", name: "霜魂射手",
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: 118, maxHp: 118, atk: 24, speed: 68,
+      rangeX: 215, rangeZ: 24,
+      state: "idle", stateTime: 0, aiCd: 0.6 + Math.random() * 0.5,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: 1, didHit: false, deadTimer: 0, status: {},
+    };
+  }
+  if (spec.type === "frost_knight") {
+    const elite = !!spec.elite;
+    return {
+      id, type: "frost_knight",
+      name: elite ? "【精英】永冻枪卫" : "冰铠猎手",
+      elite,
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: elite ? 310 : 190, maxHp: elite ? 310 : 190,
+      atk: elite ? 42 : 32, speed: elite ? 76 : 66,
+      rangeX: 62, rangeZ: 22,
+      state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.5,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
+      stagger: 0, maxStagger: elite ? 150 : 0, staggeredT: 0, staggerDelay: 0,
+    };
+  }
+  if (spec.type === "frost_boss") {
+    return {
+      id, type: "frost_boss", name: "永冻霜骸领主 · 弗罗斯特",
+      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
+      facing: -1,
+      hp: 1550, maxHp: 1550, atk: 54, speed: 66,
+      rangeX: 82, rangeZ: 28,
+      state: "idle", stateTime: 0, aiCd: 0.85,
+      flash: 0, shakeT: 0, superArmor: false,
+      bars: 6, didHit: false, deadTimer: 0,
+      enraged: false, summonedAdds: false,
+      attackPattern: 0, rushDir: -1,
+      frostTargets: null,
+      telegraph: null, status: {},
+      stagger: 0, maxStagger: 380, staggeredT: 0, staggerDelay: 0,
+    };
+  }
   // Boss: Obsidian Minotaur Lord
   return {
     id, type: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
@@ -116,6 +162,7 @@ export function loadRoom(idx) {
   game.roomIdx = idx;
   game.waveIdx = 0;
   const r = ROOMS[idx];
+  game.activeWaves = r.waveVariants?.length ? r.waveVariants[Math.floor(Math.random() * r.waveVariants.length)] : r.waves;
   game.roomCleared = !!r.safe;
   game.enemies = [];
   game.enemyProjectiles = [];
@@ -142,6 +189,8 @@ export function loadRoom(idx) {
   game.hero.state = "idle";
   game.hero.stateTime = 0;
   game.camX = 0;
+  game.camLead = 0;
+  game.hitboxFlashes = [];
   const d = game.progress.dropped;
   if (d?.room === r.key) game.pickups.push({ kind: "souls", x: d.x, z: d.z, h: 0, vx: 0, vz: 0, vh: 0, value: d.amount, age: 0 });
   game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
@@ -154,19 +203,20 @@ export function loadRoom(idx) {
 
 export function spawnWave(wIdx) {
   const r = ROOMS[game.roomIdx];
+  const waves = game.activeWaves || r.waves;
   game.waveIdx = wIdx;
-  const wave = r.waves[wIdx] || [];
+  const wave = waves[wIdx] || [];
   for (const s of wave) {
     const e = spawnEnemy(s);
     game.enemies.push(e);
-    if (e.type === "boss") {
+    if (e.type === "boss" || e.type === "frost_boss") {
       const mul = 1 + bossBonus(game.progress.dm);
       e.hp = e.maxHp = Math.round(e.maxHp * mul);
       e.atk = Math.round(e.atk * (1 + (mul - 1) / 2));
     }
-    burstParticles(e.x, e.z, 18, 12, e.type === "boss" ? "#ff4757" : "#a074ff", 70);
+    burstParticles(e.x, e.z, 18, 12, (e.type === "boss" || e.type === "frost_boss") ? "#ff4757" : "#a074ff", 70);
   }
-  if (wave.length && wIdx === r.waves.length - 1) spawnFoes();
+  if (wave.length && wIdx === waves.length - 1) spawnFoes();
 }
 
 // Puts the hero beside a bonfire with everything restored
@@ -288,13 +338,24 @@ function updateWorldEffects(dt) {
           game.lastTarget = e; game.lastTargetTimer = 4.5;
           game.score += dmg * 3;
           registerCombo(1);
-          if (e.type !== "boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
+          if (e.type !== "boss" && e.type !== "frost_boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
           const spark = CLASSES[h.classId].look?.spark || "#ff66ff";
           addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, spark, 1.3);
           burstParticles(e.x, e.z, e.h + 28, 8, spark, 135);
           spawnImpact(e.x, e.z, e.h + 30, h.facing, spark, true);
           game.hitStop = Math.max(game.hitStop, 0.045);
           if (e.hp <= 0) onEnemyKilled(e);
+        }
+      }
+      for (const pr of game.props) {
+        if (!pr.alive || pr.kind !== "dummy" || p.hitIds.has(pr.id)) continue;
+        if (Math.abs(pr.x - p.x) <= 38 && Math.abs(pr.z - p.z) <= 34) {
+          p.hitIds.add(pr.id);
+          const dmg = Math.round(h.atk * 4.5);
+          pr.flash = 0.12; pr.shakeT = 0.24; pr.wobbleDir = h.facing;
+          registerCombo(1);
+          addPopup(pr.x, pr.z - 56, `CRIT ${dmg}!`, CLASSES[h.classId].look?.spark || "#ffd347", 1.2);
+          burstParticles(pr.x, pr.z, 28, 8, "#ffd347", 120);
         }
       }
     }
@@ -371,9 +432,13 @@ function updateWorldEffects(dt) {
         }
       } else if (pk.kind === "epic") {
         const epicName = CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑";
-        const epicItem = classEpicWeapon(h.classId);
+        const epicItem = classEpicWeapon(h.classId, new Set(game.progress.unlocked || []));
         if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
           game.progress.unlocked.push(epicItem.id);
+        }
+        // Clearing Area 1 automatically unlocks Area 2's starting bonfire for fast travel
+        if (ROOMS[game.roomIdx]?.key === "throne" && !game.progress.visited.includes("frost_camp")) {
+          game.progress.visited.push("frost_camp");
         }
         game.epicCollected = true;
         game.score += 10000;
@@ -398,10 +463,19 @@ function updateWorldEffects(dt) {
     game.shocks[i].age += dt;
     if (game.shocks[i].age >= game.shocks[i].dur) game.shocks.splice(i, 1);
   }
+  for (let i = game.hitboxFlashes.length - 1; i >= 0; i--) {
+    game.hitboxFlashes[i].life -= dt;
+    if (game.hitboxFlashes[i].life <= 0) game.hitboxFlashes.splice(i, 1);
+  }
 
-  // Smooth camera tracking
-  const targetCam = Math.max(0, Math.min(r.width - W, h.x - W * 0.42));
-  game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
+  // Smooth camera tracking with directional look-ahead and small deadzone
+  const wantLead = h.facing * (h.sprinting ? 40 : 24);
+  game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.5);
+  const maxCam = Math.max(0, r.width - W);
+  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - W * 0.48));
+  if (Math.abs(targetCam - game.camX) > 4 || targetCam === 0 || targetCam === maxCam) {
+    game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
+  }
 }
 
 export function tick(dt) {

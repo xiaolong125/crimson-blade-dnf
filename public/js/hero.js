@@ -9,7 +9,7 @@ import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { ruled, sealed } from "./dm-events.js";
 import { note } from "./dungeon-master.js";
 import { LINK_WINDOW, activeSlot, hasteOf, skillCooldown, skillCost } from "./equipment.js";
-import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
+import { addPopup, addShake, burstParticles, pushParticle, spawnShock, spawnSlash } from "./fx.js";
 import { buffer, consumeBuffer, held, keys, touchStick } from "./input.js";
 import { openMenu } from "./menu.js";
 import { getHeroSprite, heroPose } from "./render.js";
@@ -32,7 +32,7 @@ const EFFECTS = {
   stop: (h) => { h.vx = 0; h.vz = 0; },
   touchdown: () => landHero(),
   rehit: (h) => h.hitIds.clear(),
-  turn: (h, ix) => { if (ix !== 0) { h.facing = ix; h.vx = Math.abs(h.vx) * ix; } },
+  turn: (h, ix) => { if (ix !== 0) { const s = Math.sign(ix); h.facing = s; h.vx = Math.abs(h.vx) * s; } },
   pillars: (h) => spawnPillars(h.pillars),
   projectile: (h, kind, opts) => spawnProjectile(kind, opts, 1),
   backProjectile: (h, kind, opts) => spawnProjectile(kind, opts, -1),
@@ -90,7 +90,7 @@ function startAction(id) {
 
 function startAttack(step, ix) {
   const h = game.hero, combo = CLASSES[h.classId].combo;
-  if (ix !== 0) h.facing = ix;
+  if (ix !== 0) h.facing = Math.sign(ix);
   h.vx = h.facing * (ACTIONS[combo[step]].lunge + (ix !== 0 ? 36 : 0));
   startAction(combo[step]);
   // Outlives the swing by ~0.2s so slightly late taps continue the string instead of restarting it
@@ -112,7 +112,7 @@ function consumeSkill(slot, ix) {
   h.mp -= cost;
   h.cds[id] = skillCooldown(h, cast);
   if (CHAINS[slot]) h.links[slot] = cast === slot ? LINK_WINDOW : 0;
-  if (ix !== 0) h.facing = ix;
+  if (ix !== 0) h.facing = Math.sign(ix);
   else if (cast !== slot) faceFoe(h);
   startAction(id);
   note("skill", id);
@@ -133,8 +133,9 @@ function tryDodge(ix, iz) {
   startHeroState("dodge");
   note("dodge");
   const rolling = ix !== 0 || iz !== 0;
-  if (ix !== 0) h.facing = ix;
-  h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
+  const dxSign = Math.sign(ix), dzSign = Math.sign(iz);
+  if (dxSign !== 0) h.facing = dxSign;
+  h.dodge = { rolling, vx: rolling ? dxSign * d.speed[0] : -h.facing * d.backstep, vz: dzSign * d.speed[1], perfect: false };
   sfx.jump();
   burstParticles(h.x, h.z, 2, 5, CLASSES[h.classId].look?.spark || "#8c829e", 55, 180);
   const { dodgeFx } = CLASSES[h.classId].look || {};
@@ -277,7 +278,7 @@ function chargeFx(h) {
   const [hot, cool] = CLASSES[h.classId].look?.charge || ["#ffd0e0", "#ff3c6c"];
   for (let i = 0; i < 3; i++) {
     const a = Math.random() * Math.PI * 2, d = 46 + Math.random() * 30;
-    game.particles.push({
+    pushParticle({
       x: h.x + Math.cos(a) * d, z: h.z, h: Math.max(2, 40 + Math.sin(a) * d), streak: true,
       vx: -Math.cos(a) * d / 0.18, vz: 0, vh: Math.sin(a) * d / 0.18,
       size: 2, color: i === 0 ? hot : cool, gravity: 0, life: 0.18, maxLife: 0.18,
@@ -429,7 +430,7 @@ export function updateHero(dt) {
     } else if (wantAttack()) {
       startAttack(h.comboGrace > 0 ? h.comboNext : 0, ix);
     } else {
-      if (ix !== 0) h.facing = ix;
+      if (ix !== 0) h.facing = Math.sign(ix);
       const [spdX, spdZ] = wantSprint ? cls.run : cls.walk;
       h.sprinting = wantSprint && (ix !== 0 || iz !== 0);
       h.vx = ix * spdX * (1 + haste.move);
@@ -445,7 +446,7 @@ export function updateHero(dt) {
     }
   }
   else if (h.state === "jump" || h.state === "air_atk") {
-    if (ix !== 0) { h.vx = ix * h.airSpeed; if (h.state === "jump") h.facing = ix; }
+    if (ix !== 0) { h.vx = ix * h.airSpeed; if (h.state === "jump") h.facing = Math.sign(ix); }
     else h.vx *= Math.pow(0.25, dt);
     h.vz = iz * 60;
     if (h.state === "air_atk" && h.stateTime >= cls.air.dur) h.state = "jump";
@@ -505,10 +506,20 @@ export function updateHero(dt) {
   h.x = Math.max(24, Math.min(r.width - 24, h.x));
   h.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, h.z));
 
-  // Room transition via right portal when room cleared
-  if (game.roomCleared && game.roomIdx < ROOMS.length - 1 && h.x >= r.width - 44) {
+  // Room transition via right portal (same area) or left rift portal (Area 1 <-> Area 2)
+  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
+  if (game.roomCleared && nextSameArea && h.x >= r.width - 44) {
     sfx.portal();
     loadRoom(game.roomIdx + 1);
     writeSave();
+  } else if (r.leftPortal && game.roomCleared && h.x <= 30 && ix < 0) {
+    const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
+    if (dest >= 0) {
+      sfx.portal();
+      loadRoom(dest);
+      game.hero.x = 136;
+      game.hero.facing = 1;
+      writeSave();
+    }
   }
 }
