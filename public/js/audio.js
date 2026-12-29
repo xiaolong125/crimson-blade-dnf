@@ -57,6 +57,15 @@ class SoundEngine {
     this._noise(heavy ? 0.14 : 0.07, heavy ? 0.22 : 0.15, heavy ? 420 : 950, 5200);
     this._tone("sawtooth", heavy ? 320 : 520, heavy ? 55 : 110, heavy ? 0.12 : 0.06, heavy ? 0.18 : 0.11);
   }
+  cast(pitch = 1) {
+    this._tone("sine", 540 * pitch, 1180 * pitch, 0.12, 0.11);
+    this._tone("triangle", 820 * pitch, 460 * pitch, 0.10, 0.07, 0.03);
+  }
+  zap() {
+    this._noise(0.11, 0.18, 2200, 6000);
+    this._tone("sawtooth", 980, 260, 0.12, 0.14);
+    this._tone("square", 1420, 480, 0.09, 0.08, 0.04);
+  }
   hit(heavy = false, crit = false) {
     // Slight random detune so rapid multi-hits don't sound like one looped sample
     const p = 0.92 + Math.random() * 0.16;

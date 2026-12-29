@@ -1,3 +1,4 @@
+import { isArcane, renderArcane, renderBroomTrail, renderMeteor } from "./arcane.js";
 import { IMG, SLASH_FRAMES, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE } from "./assets.js";
 import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
@@ -84,6 +85,18 @@ const GAITS = {
       else if (heroFrame(h) === "dash") pose.squash = 0.14;
     },
   },
+  witch: {
+    walk: ["run0", "run1", "run2", "run3"], fps: 10, dodge: "dash", trail: renderBroomTrail,
+    pose(h, pose) {
+      if (h.state === "dodge") {
+        pose.rot = h.dodge.rolling ? 0.1 : -0.1;
+        pose.lift = 4;
+      } else if (h.state === "run") {
+        pose.lift = 3 + Math.sin(h.animTimer * 8) * 2.5; // smooth broomstick hover bob
+        if (h.sprinting) pose.rot = 0.08;
+      }
+    },
+  },
 };
 const gaitOf = (h) => GAITS[CLASSES[h.classId].look?.gait];
 
@@ -112,7 +125,7 @@ export function onSprite(h, [ahead, up]) {
 export function heroFrame(h) {
   const { air } = CLASSES[h.classId], gait = gaitOf(h);
   if (h.state === "hurt") return "hurt";
-  if (h.state === "dodge" && gait?.dodge && h.dodge.rolling) return gait.dodge;
+  if (h.state === "dodge" && gait?.dodge && (h.dodge.rolling || CLASSES[h.classId].look?.gait === "witch")) return gait.dodge;
   if (h.state === "jump" || h.state === "dodge") return "jump";
   if (h.state === "air_atk") return air.sprites?.[h.airSwings - 1] || "atk2";
   const act = ACTIONS[h.state];
@@ -201,6 +214,7 @@ function renderShadow(wx, wz, rx, ry, hAir = 0) {
 }
 
 function renderSlash(sl) {
+  if (isArcane(sl.kind)) return renderArcane(sl);
   if (isStrike(sl.kind)) return renderStrike(sl);
   const k = SLASH_KINDS[sl.kind], o = sl.owner;
   const t = 1 - sl.life / sl.maxLife;
@@ -362,6 +376,7 @@ function renderPillars() {
     const sx = Math.round(p.x - game.camX);
     const sy = Math.round(p.z);
     if (CLASSES[game.hero?.classId]?.look?.skyBolts) { renderSkyBolt(p, sx, sy); continue; }
+    if (CLASSES[game.hero?.classId]?.look?.meteors) { renderMeteor(p, sx, sy); continue; }
     ctx.save();
     if (p.delay > 0) {
       ctx.globalAlpha = 0.5;
@@ -566,7 +581,7 @@ export function render() {
         const pose = heroPose(h), gait = gaitOf(h);
         const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
         if (h.buffs.haste > 0) renderHaste(h);
-        if (gait && h.sprinting && h.state === "run") gait.trail(h);
+        if (gait && ((h.sprinting && h.state === "run") || (CLASSES[h.classId].look?.gait === "witch" && (h.state === "run" || h.state === "dodge")))) gait.trail(h);
         drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
           rot: pose.rot,
           cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,

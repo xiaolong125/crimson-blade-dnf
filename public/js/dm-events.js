@@ -44,7 +44,11 @@ export const REFUSALS_ALLOWED = 2; // after this many in a row the next wager ca
 export const POWERS = ["shadow_step", "whirl", "stone_skin", "blood_oath", "summon_bones", "thorn_burst", "dash3", "fire_wave"];
 
 // Class weapons whose skill an enemy performs as one of the powers above
-const SAME_POWER = { str_kick: "dash3", str_bolt: "fire_wave", rng_wild: "fire_wave", rng_fan: "fire_wave" };
+const SAME_POWER = {
+  str_kick: "dash3", str_bolt: "fire_wave",
+  rng_wild: "fire_wave", rng_fan: "fire_wave",
+  mag_frost_ring: "whirl", mag_chain_lightning: "fire_wave", mag_fireball: "fire_wave",
+};
 export const powerOf = (skill) => SAME_POWER[skill] || (POWERS.includes(skill) ? skill : null);
 
 export const MAX_FOES = 4, MAX_GROW = 5, MAX_REFORGE = 2;

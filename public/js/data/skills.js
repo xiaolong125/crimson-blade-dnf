@@ -89,6 +89,40 @@ export const ATTACKS = {
     hits: [{ from: 0.04, to: 0.18, reach: 60, zTol: 30, mult: 1.0, kbX: 165, launch: 165, heavy: true, hitStop: 0.065, shake: 4.5, mpGain: 7 }],
     cancelAt: 0.16, recoverAt: 0.22, end: 0.29,
   },
+
+  // ---- 星辉魔女 星光弹幕三连施法
+  mag_atk1: {
+    sprite: "atk1", lunge: -8, drag: 0.03,
+    start: [
+      ["sfx", "cast", 1.0], ["slash", "castFlash", 0.15],
+      ["burst", 30, 40, 6, "#6ee7ff", 70, 50],
+      ["projectile", "arcaneBolt", { mult: 0.90, kbX: 44, juggleLift: 155, hitStop: 0.032, mpGain: 5 }],
+    ],
+    cancelAt: 0.13, chain: true, recoverAt: 0.19, end: 0.26,
+  },
+  mag_atk2: {
+    sprite: "atk2", lunge: -10, drag: 0.03,
+    start: [
+      ["sfx", "cast", 1.15], ["slash", "castFlash", 0.16],
+      ["burst", 32, 40, 8, "#a45cff", 85, 50],
+      ["projectile", "arcaneBolt", { mult: 0.62, kbX: 46, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
+    ],
+    events: [{ at: 0.08, fx: [
+      ["sfx", "cast", 1.28],
+      ["projectile", "arcaneBolt", { mult: 0.62, kbX: 52, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
+    ] }],
+    cancelAt: 0.16, chain: true, recoverAt: 0.22, end: 0.29,
+  },
+  mag_atk3: {
+    sprite: { first: "windup", until: 0.11, then: "atk2" }, lunge: -14, drag: 0.03,
+    start: [["sfx", "cast", 0.9]],
+    events: [{ at: 0.11, fx: [
+      ["sfx", "launch"], ["slash", "castFlash", 0.20], ["shake", 3.5],
+      ["burst", 34, 42, 12, "#ffd347", 110, 60],
+      ["projectile", "starOrb", { mult: 1.25, kbX: 120, launch: 175, heavy: true, hitStop: 0.055, mpGain: 8 }],
+    ] }],
+    cancelAt: 0.22, recoverAt: 0.28, end: 0.36,
+  },
 };
 
 export const SKILLS = {
@@ -268,6 +302,58 @@ export const SKILLS = {
       ],
     })), { at: 0.8, fx: [["buff", "haste", 5], ["popup", 62, "疾射!", "#ff8ae0", 1.1]] }],
     end: 0.82,
+  },
+
+  // ---- 星辉魔女（法师）专属技能
+  mag_ice_spike: {
+    name: "冰刺突起", short: "冰刺", icon: "冰", desc: "前方地面突现寒冰尖刺，挑空敌人并减速", cd: 2.0, mp: 10, color: "#6ee7ff",
+    sprite: "upper", drag: 0.04,
+    start: [
+      ["sfx", "cast", 1.35], ["sfx", "breakProp"], ["slash", "iceSpikes", 0.36],
+      ["shock", 58, 52], ["burst", 58, 12, 14, "#6ee7ff", 110, 160],
+    ],
+    hits: [{ from: 0.05, to: 0.20, reach: 108, back: 4, zTol: 32, mult: 1.28, kbX: 46, launch: 245, hitStop: 0.055, shake: 4, status: { slow: 3 } }],
+    jumpCancelAt: 0.19, cancelAt: 0.21, end: 0.31,
+  },
+  mag_fireball: {
+    name: "爆裂火球", short: "火球", icon: "火", desc: "蓄力放出炽炎火球，命中范围爆炸并灼烧", cd: 4.0, mp: 18, color: "#ff7836",
+    sprite: { first: "windup", until: 0.12, then: "atk2" }, armor: true, drag: 0.02,
+    start: [["sfx", "cast", 0.85], ["popup", 62, "爆裂火球!", "#ffb35c", 1.1]],
+    events: [{ at: 0.12, fx: [
+      ["sfx", "slam"], ["shake", 4.5], ["slash", "castFlash", 0.20],
+      ["burst", 32, 38, 14, "#ff7836", 120, 80],
+      ["projectile", "fireball", { mult: 2.15, kbX: 115, launch: 175, heavy: true, breakArmor: true, hitStop: 0.065, status: { burn: 3.5 } }],
+    ] }],
+    end: 0.44,
+  },
+  mag_frost_ring: {
+    name: "极寒冰环", short: "冰环", icon: "霜", desc: "以自身为中心爆发极寒冰环，深度减速周围敌人", cd: 5.0, mp: 20, color: "#58d5ff",
+    sprite: { first: "windup", until: 0.10, then: "slam" }, armor: true, drag: 0,
+    start: [["stop"], ["sfx", "cast", 1.4], ["popup", 62, "极寒冰环!", "#9ae6ff", 1.1]],
+    events: [{ at: 0.10, fx: [
+      ["sfx", "breakProp"], ["shake", 5.5], ["slash", "frostRing", 0.42], ["shock", 0, 96],
+      ["burst", 0, 18, 22, "#6ee7ff", 150, 120],
+    ] }],
+    hits: [{ from: 0.10, to: 0.26, radial: true, reach: 104, back: 104, zTol: 48, mult: 2.25, kbX: 95, launch: 135, heavy: true, hitStop: 0.07, status: { slow: 4.5 } }],
+    end: 0.44,
+  },
+  mag_chain_lightning: {
+    name: "连锁闪电", short: "雷链", icon: "链", desc: "召唤高能雷弧在最多 4 个目标间连续跳跃打击", cd: 5.5, mp: 24, color: "#ffd347",
+    sprite: { first: "windup", until: 0.12, then: "upper" }, armor: true, drag: 0,
+    start: [["stop"], ["sfx", "cast", 1.2], ["popup", 62, "连锁闪电!", "#fff0a0", 1.15]],
+    events: [
+      { at: 0.12, fx: [["sfx", "zap"], ["shake", 5], ["chainLightning", 4, 260, { mult: 1.55, kbX: 65, heavy: true, hitStop: 0.055 }]] },
+      { at: 0.28, fx: [["sfx", "zap"], ["shake", 4], ["chainLightning", 4, 260, { mult: 1.15, kbX: 75, launch: 150, hitStop: 0.045 }]] },
+    ],
+    end: 0.50,
+  },
+  mag_meteor: {
+    name: "陨星坠落", short: "陨星", icon: "陨", desc: "无敌咏唱召唤星界陨石群从天而降轰炸战场", cd: 12.0, mp: 38, color: "#b45cff",
+    sprite: { first: "windup", until: 0.22, then: "slam" }, armor: true, invuln: 0.9, drag: 0,
+    start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["slash", "meteorAura", 0.72], ["popup", 68, "陨星坠落!!", "#e2a8ff", 1.3]],
+    chargeUntil: 0.20,
+    events: [{ at: 0.20, fx: [["sfx", "slam"], ["shake", 10], ["flash", 0.22], ["pillars"]] }],
+    end: 0.74,
   },
 
   // ---- relic skills

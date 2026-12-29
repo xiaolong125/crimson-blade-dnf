@@ -11,12 +11,12 @@ import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./sa
 import { ctx } from "./screen.js";
 import { game } from "./state.js";
 
-export const CLASS_ORDER = ["swordsman", "striker", "ranger"];
+export const CLASS_ORDER = ["swordsman", "striker", "ranger", "mage"];
 
-// Shared hitboxes for the 3-hero title screen so rendering and click/tap stay in sync
+// Shared hitboxes for the 4-hero title screen so rendering and click/tap stay in sync
 export const TITLE_LAYOUT = {
-  cards: CLASS_ORDER.map((id, i) => ({ id, x: 14 + i * 154, y: 44, w: 144, h: 152 })),
-  startBtn: { x: 120, y: 222, w: 240, h: 28 },
+  cards: CLASS_ORDER.map((id, i) => ({ id, x: 7 + i * 118, y: 44, w: 112, h: 152 })),
+  startBtn: { x: 118, y: 222, w: 244, h: 28 },
 };
 
 export function renderHUD() {
@@ -324,13 +324,12 @@ export function renderOverlay() {
       // Ground shadow + animated Hi-bit sprite preview
       ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
       ctx.beginPath();
-      ctx.ellipse(cx, card.y + 72, 22, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, card.y + 72, 19, 5, 0, 0, Math.PI * 2);
       ctx.fill();
       const sp = IMG[cls.sprites]?.[frameKey] || IMG[cls.sprites]?.idle0;
       if (sp) {
         const feetY = card.y + 73;
-        const maxH = 62;
-        const sc = Math.min(1, maxH / Math.max(1, sp.h));
+        const sc = Math.min(1, 58 / Math.max(1, sp.h), 92 / Math.max(1, sp.w));
         const dw = Math.round(sp.w * sc);
         const dh = Math.round(sp.h * sc);
         ctx.drawImage(sp.img, Math.round(cx - sp.ax * sc), Math.round(feetY - sp.ay * sc), dw, dh);
@@ -339,10 +338,10 @@ export function renderOverlay() {
       // Name & role
       ctx.textAlign = "center";
       ctx.fillStyle = selected ? "#ffd347" : "#f0e8fc";
-      ctx.font = "bold 11px monospace";
+      ctx.font = "bold 10px monospace";
       ctx.fillText(cls.name, cx, card.y + 90);
       ctx.fillStyle = cls.accent || "#ff8590";
-      ctx.font = "8px monospace";
+      ctx.font = "7px monospace";
       ctx.fillText(cls.role || "", cx, card.y + 101);
 
       // Stat bars (攻 / 速 / 距)
@@ -353,11 +352,11 @@ export function renderOverlay() {
         const sy = card.y + 109 + s * 10;
         ctx.fillStyle = "#b7adc9";
         ctx.font = "7px monospace";
-        ctx.fillText(lbl, card.x + 12, sy + 6);
+        ctx.fillText(lbl, card.x + 8, sy + 6);
         ctx.fillStyle = "#261f36";
-        ctx.fillRect(card.x + 26, sy + 1, 102, 5);
+        ctx.fillRect(card.x + 22, sy + 1, 80, 5);
         ctx.fillStyle = selected ? (cls.accent || "#e03c48") : "#6a5d8a";
-        ctx.fillRect(card.x + 26, sy + 1, Math.round(102 * (Math.min(5, stats[key]) / 5)), 5);
+        ctx.fillRect(card.x + 22, sy + 1, Math.round(80 * (Math.min(5, stats[key]) / 5)), 5);
       }
 
       // Bottom tagline or saved souls/clears
@@ -365,8 +364,8 @@ export function renderOverlay() {
       ctx.fillStyle = hasSaved ? "#9fe8ff" : "#9c92b3";
       ctx.font = "7px monospace";
       const foot = hasSaved && saved
-        ? `持有 ${saved.souls} 魂 · 通关 ${saved.clears} 次`
-        : (cls.desc || "").slice(0, 18);
+        ? `魂 ${saved.souls} · 通关 ${saved.clears}`
+        : (cls.desc || "").slice(0, 14);
       ctx.fillText(foot, cx, card.y + 146);
     }
 
@@ -374,7 +373,7 @@ export function renderOverlay() {
     ctx.textAlign = "center";
     ctx.fillStyle = "#b9b0cc";
     ctx.font = "8px monospace";
-    ctx.fillText("←/→ 或 1/2/3 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U/I/O技能 · F篝火 · B装备", W / 2, 212);
+    ctx.fillText("←/→ 或 1-4 切换职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U/I/O技能 · F篝火 · B装备", W / 2, 212);
 
     // Start / Continue CTA button
     const btn = TITLE_LAYOUT.startBtn;

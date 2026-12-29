@@ -19,6 +19,10 @@ export const WEAPONS = {
   twin_revolvers: { name: "银管双轮", rarity: "common", classId: "ranger", atk: 0, skill: "rng_pierce", desc: "跪姿三连高伤穿甲狙击" },
   wild_pistols: { name: "绯影连发枪", rarity: "rare", classId: "ranger", atk: -1, skill: "rng_wild", desc: "霸体移动同时前后倾泻弹幕" },
   crimson_revolver: { name: "死亡左轮", rarity: "epic", classId: "ranger", atk: 5, skill: "rng_fan", haste: { move: 0.25, fire: 0.35 }, desc: "炽炎灼烧弹幕，觉醒后的加速更强" },
+  // 星辉魔女（法师）
+  apprentice_staff: { name: "学徒法杖", rarity: "common", classId: "mage", atk: 0, skill: "mag_fireball", desc: "蓄力发射命中范围爆炸的炽炎火球" },
+  frost_staff: { name: "霜晶法杖", rarity: "rare", classId: "mage", atk: -1, skill: "mag_frost_ring", desc: "以自身为中心展开极寒冰环控场减速" },
+  thunder_grimoire: { name: "雷枢魔典", rarity: "epic", classId: "mage", atk: 5, skill: "mag_chain_lightning", extraPillars: 2, desc: "召唤最多跳跃 4 目标的连锁闪电，觉醒多召 2 颗陨星" },
 };
 
 export const RELICS = {

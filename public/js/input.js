@@ -127,7 +127,7 @@ window.addEventListener("keydown", (e) => {
       sfx.coin();
       return;
     }
-    if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") {
+    if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3" || e.code === "Digit4") {
       const pick = CLASS_ORDER[Number(e.code.slice(-1)) - 1];
       if (pick) { selectClass(pick); sfx.coin(); }
       return;

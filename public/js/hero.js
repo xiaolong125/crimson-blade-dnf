@@ -1,6 +1,6 @@
 import { summonSkeleton } from "./allies.js";
 import { sfx } from "./audio.js";
-import { applyHeroHitbox, applyZoneHit } from "./combat.js";
+import { applyHeroHitbox, applyZoneHit, impactFeedback, strikeEnemy } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
@@ -43,6 +43,7 @@ const EFFECTS = {
   summon: () => summonSkeleton(),
   buff: (h, name, seconds) => { h.buffs[name] = seconds; },
   blink: (h, range) => blinkBehind(h, range),
+  chainLightning: (h, maxTargets, range, opts) => castChainLightning(h, maxTargets, range, opts),
 };
 
 function runFx(list, ix) {
@@ -115,7 +116,7 @@ function tryDodge(ix, iz) {
   if (ix !== 0) h.facing = ix;
   h.dodge = { rolling, vx: rolling ? ix * d.speed[0] : -h.facing * d.backstep, vz: iz * d.speed[1], perfect: false };
   sfx.jump();
-  burstParticles(h.x, h.z, 2, 5, "#8c829e", 55, 180);
+  burstParticles(h.x, h.z, 2, 5, CLASSES[h.classId].look?.spark || "#8c829e", 55, 180);
   const { dodgeFx } = CLASSES[h.classId].look || {};
   if (dodgeFx) spawnSlash(h, dodgeFx, d.dur);
   return true;
@@ -181,6 +182,35 @@ function blinkBehind(h, range) {
   // The room edge may have pushed us back through the target: always end up facing it
   if (near.length) h.facing = near.reduce((m, n) => (dist(n) < dist(m) ? n : m)).x >= h.x ? 1 : -1;
   burstParticles(h.x, h.z, 26, 14, "#b48cff", 90, -60);
+}
+
+// Jumps jagged lightning from the mage across up to `maxTargets` enemies within `range`
+function castChainLightning(h, maxTargets, range, opts) {
+  const pts = [{ x: h.x + h.facing * 26, z: h.z, h: h.h + 44 }];
+  const picked = new Set();
+  const results = [];
+  let cx = h.x, cz = h.z;
+
+  for (let i = 0; i < maxTargets; i++) {
+    let best = null, bestD = Infinity;
+    for (const e of game.enemies) {
+      if (e.hp <= 0 || picked.has(e.id)) continue;
+      const d = Math.hypot(e.x - cx, (e.z - cz) * 1.4);
+      if (d <= (i === 0 ? range : 190) && d < bestD) { best = e; bestD = d; }
+    }
+    if (!best) break;
+    picked.add(best.id);
+    pts.push({ x: best.x, z: best.z, h: best.h + 30 });
+    results.push(strikeEnemy(best, opts, best.x >= cx ? 1 : -1));
+    burstParticles(best.x, best.z, best.h + 30, 8, "#6ee7ff", 110, 90);
+    cx = best.x; cz = best.z;
+  }
+
+  if (pts.length === 1) {
+    pts.push({ x: h.x + h.facing * 150, z: h.z, h: 34 });
+  }
+  game.slashes.push({ owner: h, facing: h.facing, kind: "chainArc", pts, life: 0.24, maxLife: 0.24 });
+  impactFeedback(results, opts, h.facing);
 }
 
 // Motes converging on the blade or the fists
@@ -257,8 +287,9 @@ export function updateHero(dt) {
   if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
   for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
   if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
-  // Passive MP regen
-  h.mp = Math.min(h.maxMp, h.mp + 4.5 * dt);
+  // Passive MP regen (Mage recovers faster when standing still or casting)
+  const mpRate = cls.manaFlow && h.state !== "run" && h.state !== "dodge" ? 9.5 : 4.5;
+  h.mp = Math.min(h.maxMp, h.mp + mpRate * dt);
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
 
   // Quick potions
@@ -359,7 +390,7 @@ export function updateHero(dt) {
       h.stateTime = 0;
       h.hitIds.clear();
       if (cls.air.projectile) {
-        sfx.gunshot(false);
+        sfx[cls.air.projectile.sfx || "gunshot"](false);
         h.vh = Math.min(h.vh, -85);
         spawnProjectile(cls.air.projectile.kind, cls.air.projectile.opts, 1);
       } else {

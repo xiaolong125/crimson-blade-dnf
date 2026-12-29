@@ -82,4 +82,33 @@ export const CLASSES = {
     slots: { launcher: "rng_slide", awaken: "rng_awaken" },
     loadout: { weapon: "twin_revolvers", relic: "shadow_cloak", armor: null, ring: null },
   },
+  mage: {
+    name: "星辉魔女",
+    role: "骑杖飞行 · 元素大法师",
+    accent: "#6ee7ff",
+    accentBg: "rgba(44, 24, 92, 0.62)",
+    atkIcon: "法",
+    epicName: "[史诗] 雷枢魔典",
+    stats: { atk: 5, spd: 4, rng: 5 },
+    pillarPal: ["#4a187a", "#a45cff", "#6ee7ff", "#fff7d6"],
+    sprites: "mage",
+    hp: 195, mp: 160, atk: 24,
+    walk: [108, 68], run: [168, 90],
+    stamina: 100,
+    manaFlow: true, // standing still or casting accelerates passive MP regeneration
+    dodge: { cost: 22, dur: 0.30, iFrom: 0.02, iTo: 0.24, perfect: 0.13, speed: [345, 175], backstep: 265 },
+    airWalk: 122, airRun: 174,
+    combo: ["mag_atk1", "mag_atk2", "mag_atk3"],
+    air: {
+      maxSwings: 3, dur: 0.19, slashes: ["castFlash", "castFlash", "castFlash"],
+      projectile: { kind: "arcaneBolt", sfx: "cast", opts: { mult: 0.92, kbX: 48, juggleLift: 155, hitStop: 0.032, mpGain: 5 } },
+      hit: { from: 0.04, to: 0.14, reach: 44, zTol: 26, mult: 0.8, kbX: 55, juggleLift: 160, hitStop: 0.035, mpGain: 4 },
+    },
+    look: {
+      spark: "#7ee8ff", charge: ["#fff0a8", "#a46bff"], shock: ["#ffffff", "#6ee7ff", "#a45cff", "#fff0a8"],
+      ghost: "coldTint", gait: "witch", dodgeFx: "blinkFlash", meteors: true,
+    },
+    slots: { launcher: "mag_ice_spike", awaken: "mag_meteor" },
+    loadout: { weapon: "apprentice_staff", relic: "shadow_cloak", armor: null, ring: null },
+  },
 };
