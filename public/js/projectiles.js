@@ -48,6 +48,7 @@ const KINDS = {
   starMine:     { life: 0.42, rx: 0, rz: 0, up: 0, arcane: true, trail: "#a45cff", inert: true, explode: { rx: 60, rz: 40, pal: "star" } },
 };
 
+// `opts.singleHit` stops a kind that normally pierces at the first enemy it meets.
 // `opts.slope` drifts across the lanes, in pixels per pixel flown (for the ranger's scatter shot).
 // `dirMul` = -1 shoots behind the hero (for Ranger's Wild Shot & 360° Awakening).
 // `at` puts it somewhere else than in front of the hero.
@@ -108,7 +109,7 @@ export function updateProjectiles(dt) {
       const [kind, life] = k.burst;
       spawnSlash({ x: p.x, z: p.z, h: bulletHeight(p, p.x), facing: p.dir }, kind === "blast" && p.opts.heavy ? "bigBlast" : kind, life);
     }
-    const hitStopped = k.singleHit && p.hitIds.size > prevHits;
+    const hitStopped = (k.singleHit || p.opts.singleHit) && p.hitIds.size > prevHits;
     if (hitStopped && k.splash) applyZoneHit(p.x, p.z, ...k.splash, p.opts, p.dir, p.hitIds); // whoever took the direct hit is not hit twice
     if (Math.random() < (k.frames || k.orb || k.arcane ? 0.7 : 0.35)) burstParticles(p.x - p.dir * 10, p.z, k.up - 10, 1, k.trail, 40, -50);
     if (hitStopped || p.left <= 0 || p.x < 10 || p.x > room.width - 10 || p.z < FLOOR_TOP || p.z > FLOOR_BOT) {

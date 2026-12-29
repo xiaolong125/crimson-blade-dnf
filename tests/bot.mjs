@@ -1,4 +1,4 @@
-// Plays the real game through its keyboard input, from the camp to the epic drop.
+// Plays the real game through its keyboard input, from the first bonfire of an area to the epic drop of its boss.
 // It spends no souls, so every run is a fresh character. Used by simulate.mjs and run.test.mjs.
 // harness.mjs comes first: it creates the fake page that input.js needs while loading
 import { down, env, fresh, game, step, tap, up, world } from "./harness.mjs";
@@ -16,7 +16,14 @@ const threatOf = (e) => ({
   skeleton: { windup: [0.50, 80, 30] },
   boss: { roar: [e.enraged ? 0.50 : 0.62, 115, 36], rush_windup: [(e.enraged ? 0.44 : 0.54) + Math.max(0, Math.abs(e.x - game.hero.x) - 44) / (e.enraged ? 260 : 215), 400, 34],
     leap_air: [e.enraged ? 0.50 : 0.56, Math.abs(e.x - (e.leapTarget?.x1 ?? e.x)) + 80, 40] },
+  wraith: {}, // only its arrows hurt
+  frost_knight: { windup: [0.42, 95, 30], lance_dash: [untilReached(e, 60, e.elite ? 265 : 230), 190, 30] },
+  frost_boss: { roar: [e.enraged ? 0.48 : 0.60, 130, 36], rush: [untilReached(e, 48, e.enraged ? 285 : 235), 270, 34],
+    frost_cast: [e.enraged ? 0.68 : 0.82, inFrost(e) ? Infinity : -1, Infinity] },
 })[e.type][e.state];
+// For attacks that travel: seconds until something `reach` wide in front of the enemy touches the hero
+const untilReached = (e, reach, speed) => e.stateTime + Math.max(0, Math.abs(e.x - game.hero.x) - reach) / speed;
+const inFrost = (e) => !!e.frostTargets?.some((s) => Math.abs(game.hero.x - s.x) <= s.rx && Math.abs(game.hero.z - s.z) <= s.rz);
 
 // `notice` is how often a wind-up is reacted to at all, `react` the seconds spent thinking before each skill and each new target.
 // Without mistakes nobody would ever die and the numbers would say nothing.
@@ -26,9 +33,11 @@ export const PLAYERS = {
   expert: { name: "熟练", notice: 0.85, react: 0.15 },
 };
 
-export function playRun({ classId, weapon, seed = 1, player = "average", maxDeaths = 10, maxSeconds = 900 }) {
+export function playRun({ classId, weapon, seed = 1, player = "average", bonfire = "camp", maxDeaths = 10, maxSeconds = 900 }) {
   fresh({ classId });
   if (weapon && !equip(game.hero, "weapon", weapon)) throw new Error(`${classId} 不能装备 ${weapon}`);
+  game.progress.visited.push(bonfire);
+  world.travelTo(bonfire);
   world.startRun();
   env.reseed(seed * 7919);
   let s = seed * 104729; // own generator: the bot's choices must not shift the game's crit rolls

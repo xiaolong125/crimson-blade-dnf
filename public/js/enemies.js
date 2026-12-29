@@ -361,6 +361,11 @@ function updateFrostKnightAI(e, dt, dx, dz, absX, absZ, room) {
   }
 }
 
+// Seconds the frost boss waits after a move: [normal, enraged].
+// Far moves need the longer one: ranged classes face nothing but them, melee classes almost only the smash.
+const FROST_REST = { near: [1.18, 0.80], far: [1.9, 1.35] };
+const frostRest = (e, move) => FROST_REST[move][e.enraged ? 1 : 0];
+
 // Area 2 Boss: Eternal Frost Lich Overlord (Glacial Smash, Frost Dash, Ice Pillar Rain, Triple Frost Wave)
 function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
   if (!e.enraged && e.hp <= e.maxHp * 0.45) {
@@ -383,6 +388,7 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
 
     if (e.aiCd <= 0 && aligned) {
       if (absX <= 90 && absZ <= 30) {
+        e.lastMove = "near";
         e.state = "roar";
         e.stateTime = 0;
         e.superArmor = true;
@@ -393,6 +399,7 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       } else if (absX > 90) {
         const pat = e.attackPattern % 3;
         e.attackPattern += 1;
+        e.lastMove = "far";
         if (pat === 0 && absZ <= 42) {
           // Frost Dash Cleave
           e.state = "rush_windup";
@@ -493,7 +500,7 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       e.superArmor = false;
       e.state = "idle";
       e.stateTime = 0;
-      e.aiCd = e.enraged ? 0.80 : 1.18;
+      e.aiCd = frostRest(e, e.lastMove);
     }
   } else if (e.state === "rush_windup") {
     if (e.stateTime >= (e.enraged ? 0.42 : 0.52)) {
@@ -517,7 +524,7 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       e.superArmor = false;
       e.state = "idle";
       e.stateTime = 0;
-      e.aiCd = e.enraged ? 0.85 : 1.28;
+      e.aiCd = frostRest(e, "far");
     }
   }
 }

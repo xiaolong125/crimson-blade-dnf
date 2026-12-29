@@ -1,4 +1,4 @@
-// npm run sim [-- 每组局数]：每个职业的每把武器各打若干整局，列出通关时间、掉血和死亡位置，并标出偏离的数值。
+// npm run sim [-- 每组局数 [区域]]：每个职业的每把武器各打若干整局，列出通关时间、掉血和死亡位置，并标出偏离的数值。
 import { PLAYERS, playRun } from "./bot.mjs";
 import { CLASSES } from "../public/js/data/classes.js";
 import { WEAPONS } from "../public/js/data/items.js";
@@ -6,8 +6,11 @@ import { ROOMS } from "../public/js/data/rooms.js";
 
 const RUNS = Number(process.argv[2] ?? 20);
 if (!Number.isInteger(RUNS) || RUNS < 1) { console.error("局数必须是正整数，例如 npm run sim -- 50"); process.exit(1); }
+const AREA = Number(process.argv[3] ?? 1);
+const rooms = ROOMS.filter((r) => (r.area ?? 1) === AREA);
+if (!rooms.length) { console.error(`没有第 ${process.argv[3]} 区域`); process.exit(1); }
 const OFF = 0.2; // a weapon this far from the average of its class, or a class this far from all of them, is worth a look
-const fights = ROOMS.filter((r) => !r.safe && r.area !== 2); // the bot plays the first area only
+const fights = rooms.filter((r) => !r.safe);
 const sum = (list, f) => list.reduce((a, r) => a + f(r), 0);
 const pad = (text, width) => text + " ".repeat(Math.max(0, width - [...text].reduce((n, c) => n + (c > "\u2e80" ? 2 : 1), 0)));
 const PER_FIGHT = 7 * fights.length; // room for "100% / " or "0.00 / " per fight
@@ -31,7 +34,7 @@ console.log(`↑↓ 表示通关时间偏离平均超过 ${pct(OFF)}：武器和
 for (const [player, { name }] of Object.entries(PLAYERS)) {
   const classes = Object.keys(CLASSES).map((classId) => {
     const weapons = Object.keys(WEAPONS).filter((id) => WEAPONS[id].classId === classId).map((weapon) => {
-      const runs = Array.from({ length: RUNS }, (_, i) => playRun({ classId, weapon, player, seed: i + 1 }));
+      const runs = Array.from({ length: RUNS }, (_, i) => playRun({ classId, weapon, player, seed: i + 1, bonfire: rooms[0].key }));
       return { name: WEAPONS[weapon].name, runs, ...summary(runs) };
     });
     return { name: CLASSES[classId].name, weapons, ...summary(weapons.flatMap((w) => w.runs)) };

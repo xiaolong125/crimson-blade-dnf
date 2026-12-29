@@ -112,7 +112,7 @@ export const CLASSES = {
     combo: ["mag_atk1", "mag_atk2", "mag_atk3"],
     air: {
       maxSwings: 3, dur: 0.19, slashes: ["castFlash", "castFlash", "castFlash"],
-      projectile: { kind: "arcaneBolt", sfx: "cast", opts: { mult: 0.92, kbX: 48, juggleLift: 155, hitStop: 0.032, mpGain: 5 } },
+      projectile: { kind: "arcaneBolt", sfx: "cast", opts: { mult: 0.87, kbX: 48, juggleLift: 155, hitStop: 0.032, mpGain: 5 } },
       hit: { from: 0.04, to: 0.14, reach: 44, zTol: 26, mult: 0.2, kbX: 55, juggleLift: 160, hitStop: 0.035, mpGain: 4 },
     },
     look: {

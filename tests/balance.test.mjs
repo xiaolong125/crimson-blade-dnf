@@ -39,6 +39,19 @@ test("数值：远程输出低于近战，枪手贴身也不超过拳手，史�
   }
 });
 
+test("数值：魔女普攻不强于枪手，打一排敌人也不能靠穿透翻倍", () => {
+  const line = (count) => { // every enemy of the row stands in the same lane, 150 px away and further
+    const h = fresh({ classId: "mage", dx: 150 }), row = Array.from({ length: count }, (_, i) => ({ ...game.enemies[0], id: 9000 + i, hp: BIG, maxHp: BIG }));
+    h.x = 400; game.props = []; game.enemies = row; down("KeyJ");
+    step(300, () => row.forEach((e, i) => Object.assign(e, { x: h.x + (150 + i * 22) * h.facing, z: h.z, h: 0, vh: 0, vx: 0, state: "idle", aiCd: 999 })));
+    up("KeyJ");
+    return row.reduce((sum, e) => sum + BIG - e.hp, 0) / 5;
+  };
+  const gun = basic("ranger", start("ranger"), 150), staff = basic("mage", start("mage"), 150);
+  assert.ok(staff < gun * 0.95 && staff > gun * 0.75, `魔女 ${staff} 枪手 ${gun}`);
+  assert.ok(line(3) < line(1) * 1.15, `三只 ${line(3)} 一只 ${line(1)}`);
+});
+
 test("数值：放战技和觉醒不亏，但一发打不死满血哥布林", () => {
   for (const [id, w] of Object.entries(WEAPONS)) {
     const c = w.classId, dx = c === "ranger" ? 150 : 40, rate = basic(c, id, dx), a = skill(c, id, "KeyO", 60);

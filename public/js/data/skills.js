@@ -104,7 +104,7 @@ export const ATTACKS = {
     start: [
       ["sfx", "cast", 1.0], ["slash", "castFlash", 0.15],
       ["burst", 30, 40, 6, "#6ee7ff", 70, 50],
-      ["projectile", "arcaneBolt", { mult: 0.90, kbX: 44, juggleLift: 155, hitStop: 0.032, mpGain: 5 }],
+      ["projectile", "arcaneBolt", { mult: 0.85, kbX: 44, juggleLift: 155, hitStop: 0.032, mpGain: 5 }],
     ],
     cancelAt: 0.13, chain: true, recoverAt: 0.19, end: 0.26,
   },
@@ -113,11 +113,11 @@ export const ATTACKS = {
     start: [
       ["sfx", "cast", 1.15], ["slash", "castFlash", 0.16],
       ["burst", 32, 40, 8, "#a45cff", 85, 50],
-      ["projectile", "arcaneBolt", { mult: 0.62, kbX: 46, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
+      ["projectile", "arcaneBolt", { mult: 0.59, kbX: 46, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
     ],
     events: [{ at: 0.08, fx: [
       ["sfx", "cast", 1.28],
-      ["projectile", "arcaneBolt", { mult: 0.62, kbX: 52, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
+      ["projectile", "arcaneBolt", { mult: 0.59, kbX: 52, juggleLift: 160, hitStop: 0.028, mpGain: 4 }],
     ] }],
     cancelAt: 0.16, chain: true, recoverAt: 0.22, end: 0.29,
   },
@@ -127,7 +127,8 @@ export const ATTACKS = {
     events: [{ at: 0.11, fx: [
       ["sfx", "launch"], ["slash", "castFlash", 0.20], ["shake", 3.5],
       ["burst", 34, 42, 12, "#ffd347", 110, 60],
-      ["projectile", "starOrb", { mult: 1.25, kbX: 120, launch: 175, heavy: true, hitStop: 0.055, mpGain: 8 }],
+      // Piercing would let free basic attacks clear a whole row from afar, which is what her skills cost mana for
+      ["projectile", "starOrb", { mult: 1.19, singleHit: true, kbX: 120, launch: 175, heavy: true, hitStop: 0.055, mpGain: 8 }],
     ] }],
     cancelAt: 0.22, recoverAt: 0.28, end: 0.36,
   },
@@ -404,7 +405,7 @@ export const SKILLS = {
     name: "虚空奇点", short: "奇点", icon: "虚", desc: "在前方最近的敌人处展开黑洞，把周围敌人吸到一起，1.4 秒后爆发", cd: 8, mp: 26, color: "#a45cff",
     sprite: { first: "windup", until: 0.18, then: "upper" }, drag: 0,
     start: [["stop"], ["sfx", "awaken"], ["slash", "sigilVoid", 0.6], ["popup", 62, "虚空奇点!", "#d08bff", 1.15]],
-    events: [{ at: 0.18, fx: [["sfx", "portal"], ["shake", 4], ["zone", 280, "singularity", { mult: 0.3, kbX: 0, gather: 2.6, hitStop: 0.012, shake: 1, finale: { mult: 2.1, kbX: 90, launch: 190, heavy: true, hitStop: 0.09 } }]] }],
+    events: [{ at: 0.18, fx: [["sfx", "portal"], ["shake", 4], ["zone", 280, "singularity", { mult: 0.3, kbX: 0, gather: 2.6, hitStop: 0.012, shake: 1, finale: { mult: 1.95, kbX: 90, launch: 190, heavy: true, hitStop: 0.09 } }]] }],
     linkAt: 0.28, end: 0.46,
   },
   mag_twin_stars: {

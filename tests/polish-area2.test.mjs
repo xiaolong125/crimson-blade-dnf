@@ -164,3 +164,29 @@ test("第二区域「寒霜古墓」：左传进出、霜魂射手冰箭、冰�
   assert.ok(sawWave, "永冻霜骸领主应施放寒霜剑气");
   assert.ok(sawRain, "永冻霜骸领主应施放永冻冰阵");
 });
+
+test("霜骸领主放完远处的招式比砸地歇得更久，远程职业才有输出的空当", () => {
+  // Seconds from the end of a move until the boss may start the next one
+  const restAfter = (dist, attackPattern, enraged) => {
+    fresh();
+    world.loadRoom(roomIndex("frost_throne"));
+    const boss = game.enemies[0];
+    Object.assign(boss, { x: 420, z: 210, facing: -1, aiCd: 0, attackPattern, enraged });
+    Object.assign(game.hero, { x: boss.x - dist, z: 210 });
+    let moved = false, rest = 0;
+    step(180, () => {
+      Object.assign(game.hero, { x: boss.x - dist, hp: game.hero.maxHp });
+      if (boss.state !== "idle" && boss.state !== "chase") moved = true;
+      else if (moved && !rest) rest = boss.aiCd;
+    });
+    return rest;
+  };
+  for (const enraged of [false, true]) {
+    const smash = restAfter(60, 0, enraged);
+    assert.ok(smash > 0.5, `smash ${smash}`);
+    for (const [pattern, name] of ["冲锋", "剑气", "冰阵"].entries()) {
+      const far = restAfter(200, pattern, enraged);
+      assert.ok(far >= smash * 1.4, `${name} 之后只歇 ${far}，砸地 ${smash}`);
+    }
+  }
+});
