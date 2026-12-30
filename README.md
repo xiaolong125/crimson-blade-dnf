@@ -278,6 +278,9 @@ public/
   js/
     loading.js      加载画面，比其他代码先运行，不要让它引用大模块
     main.js         启动与主循环（固定 60Hz）
+    preload.js      哪些贴图先下、进哪个房间要等哪些图
+    assets.js       下载贴图、生成刀光
+    fullscreen.js   手机横屏全屏
     world.js        房间、波次、篝火、拾取
     hero.js         主角状态机、体力、闪避、技能效果
     projectiles.js  子弹、剑气等投射物
@@ -286,6 +289,8 @@ public/
     allies.js       召唤物
     combat.js       命中、伤害、死亡
     enemies.js      敌人与 Boss 行为
+    render.js       画场景、角色、怪物和特效
+    hud.js          血条、技能栏、标题和结算画面
     equipment.js    装备与属性计算
     hints.js        新角色的按键提示
     progress.js     升级、武器强化、掉魂规则、存档内容校验
@@ -294,7 +299,7 @@ public/
     dm-events.js    地下城主的手段、校验和预设事件
     dungeon-master.js  地下城主的触发、面板和仇敌
     powers.js       敌人使用的技能
-    data/           职业、技能、装备、房间、贴图数据
+    data/           职业、技能、装备、敌人、房间、贴图数据
 server/             本地服务与 AI 接口（密钥只在这里使用）
 tests/              Node 自带测试，无额外依赖；bot.mjs 是自动跑图的机器人，simulate.mjs 是平衡报告
 tools/art/          美术处理脚本
@@ -302,6 +307,13 @@ docs/               设计计划与样稿
 ```
 
 调整内容时，优先改 `data/`：数值、装备和房间都是数据，大部分技能也只是一条时间轴，只有特殊行为才需要写代码。
+
+### 加载顺序
+
+- **进菜单**：只等标题画面要用的图（`preload.js` 的 `TITLE_SPRITES`），其余在后台下载，顺序是当前职业、各房间的怪物和背景、其他职业。
+- **进房间**：要用的图还没到时，游戏会停住并显示加载画面，到齐再继续。玩家不会看到缺图。
+- **新增 JS 文件**：要在 `index.html` 里加一行 `modulepreload`，否则浏览器要多跑几趟才能发现它。漏了测试会报错。
+- **新增贴图**：登记到 `data/sprites.js` 就会自动进后台下载。如果标题画面或某个房间会画到新种类的图，要在 `preload.js` 里补上，测试会检查。
 
 ## 常见修改
 
@@ -322,6 +334,7 @@ docs/               设计计划与样稿
 | 普攻回多少蓝 | `data/skills.js` 的 `ATTACKS` 和 `data/classes.js` 的 `air` 里的 `mpGain` |
 | 职业的生命、攻击、速度、初始装备 | `data/classes.js` |
 | 武器、遗物、护甲、戒指 | `data/items.js` |
+| 敌人的生命、攻击、速度、攻击距离、血条层数，精英比普通强多少 | `data/enemies.js`；怎么出招在 `enemies.js` |
 | 哪个技能接在哪个后面 | `data/classes.js` 的 `CHAINS`；武器的先后对调 `data/items.js` 的 `skill` 和 `skill2` |
 | 变招的时限 | `equipment.js` 的 `LINK_WINDOW` |
 | 第一招从何时起能接第二招 | `data/skills.js` 的 `linkAt`（秒），没写就用 `cancelAt`，不能早于最后一段伤害 |

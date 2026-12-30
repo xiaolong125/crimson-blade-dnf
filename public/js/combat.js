@@ -1,6 +1,7 @@
 import { sfx } from "./audio.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { isBoss } from "./data/enemies.js";
 import { RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { ruled } from "./dm-events.js";
@@ -11,7 +12,6 @@ import { dropSouls } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
 
-const isBossEnemy = (e) => e.type === "boss" || e.type === "frost_boss";
 export function bonusMul(e, backAttack, opts) {
   const h = game.hero, m = h.mods;
   let mul = 1;
@@ -79,7 +79,7 @@ export function strikeEnemy(e, opts, dir) {
   }
 
   // Knockback & juggle physics (Boss / Super Armor resists stun; staggered enemies stay kneeling!)
-  const boss = isBossEnemy(e);
+  const boss = isBoss(e);
   const armor = e.superArmor && !opts.breakArmor;
   if (!brokeStagger && e.staggeredT > 0) {
     e.vx = dir * Math.min(28, (opts.kbX || 40) * 0.25);
@@ -245,7 +245,7 @@ const SOULS = { goblin: 40, skeleton: 90, wraith: 75, frost_knight: 115, elite: 
 export function onEnemyKilled(e) {
   game.kills += 1;
   const h = game.hero;
-  const boss = isBossEnemy(e);
+  const boss = isBoss(e);
   const souls = Math.round((e.elite ? SOULS.elite : (SOULS[e.type] || 60)) * soulMul());
   game.progress.souls += souls;
   addPopup(e.x, e.z - 30, `+${souls} 魂`, "#9fe8ff", 0.85);

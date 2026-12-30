@@ -4,7 +4,7 @@ import { sfx } from "./audio.js";
 import { applyHeroHitbox, applyZoneHit, impactFeedback, strikeEnemy } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CHAINS, CLASSES } from "./data/classes.js";
-import { ROOMS } from "./data/rooms.js";
+import { ROOMS, hasNextInArea } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { ruled, sealed } from "./dm-events.js";
 import { note } from "./dungeon-master.js";
@@ -337,28 +337,7 @@ function updateAction(h, act, dt, ix, iz, wantAttack) {
   if (recovered || (t >= act.end && (!act.land || h.landed))) startHeroState("idle");
 }
 
-export function updateHero(dt) {
-  const h = game.hero;
-  const r = ROOMS[game.roomIdx];
-  const cls = CLASSES[h.classId];
-
-  const haste = hasteOf(h);
-  // Only normal attacks speed up: a skill's timeline is what its damage is balanced around
-  h.stateTime += dt * (h.state in ATTACKS || h.state === "air_atk" ? 1 + haste.fire : 1);
-  h.animTimer += dt * (1 + haste.move);
-  if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
-  if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
-  if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
-  if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
-  for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
-  if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
-  // Only the mage regains MP by itself, and only while standing or casting: moving away must not pay for the next spell
-  const settled = h.state === "idle" || h.state === "air_atk" || h.state in ACTIONS;
-  if (cls.manaFlow && (settled || h.buffs.ward > 0)) h.mp = Math.min(h.maxMp, h.mp + cls.manaFlow * dt);
-  for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
-  for (const k in h.links) h.links[k] = Math.max(0, h.links[k] - dt);
-
-  // Quick potions
+function drinkPotions(h) {
   if ((sealed(game, "flask") || (ruled(game.progress, "no_flask") && !game.roomCleared)) && (buffer.use_hp > 0 || buffer.use_mp > 0)) {
     buffer.use_hp = buffer.use_mp = 0;
     addPopup(h.x, h.z - 58, "瓶子被封住", "#ff5e6c", 0.95);
@@ -385,7 +364,10 @@ export function updateHero(dt) {
       burstParticles(h.x, h.z, 24, 14, "#58b8ff", 75, 120);
     }
   }
+}
 
+// Direction from keyboard or touch stick, each axis from -1 to 1
+function moveInput() {
   let ix = 0, iz = 0;
   if (keys.KeyA || keys.ArrowLeft) ix -= 1;
   if (keys.KeyD || keys.ArrowRight) ix += 1;
@@ -395,6 +377,52 @@ export function updateHero(dt) {
     if (touchStick.ix !== 0) ix = touchStick.ix;
     if (touchStick.iz !== 0) iz = touchStick.iz;
   }
+  return [ix, iz];
+}
+
+// Right portal: next room of the area. Left rift portal: Area 1 <-> Area 2
+function usePortals(h, ix) {
+  const r = ROOMS[game.roomIdx];
+  if (game.roomCleared && hasNextInArea(game.roomIdx) && h.x >= r.width - 44) {
+    sfx.portal();
+    loadRoom(game.roomIdx + 1);
+    writeSave();
+  } else if (game.progress.visited.includes(r.leftPortal) && game.roomCleared && h.x <= 30 && ix < 0) {
+    const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
+    if (dest >= 0) {
+      sfx.portal();
+      loadRoom(dest);
+      game.hero.x = 136;
+      game.hero.facing = 1;
+      writeSave();
+    }
+  }
+}
+
+export function updateHero(dt) {
+  const h = game.hero;
+  const r = ROOMS[game.roomIdx];
+  const cls = CLASSES[h.classId];
+
+  const haste = hasteOf(h);
+  // Only normal attacks speed up: a skill's timeline is what its damage is balanced around
+  h.stateTime += dt * (h.state in ATTACKS || h.state === "air_atk" ? 1 + haste.fire : 1);
+  h.animTimer += dt * (1 + haste.move);
+  if (h.invuln > 0) h.invuln = Math.max(0, h.invuln - dt);
+  if (h.flash > 0) h.flash = Math.max(0, h.flash - dt);
+  if (h.landT > 0) h.landT = Math.max(0, h.landT - dt);
+  if (h.comboGrace > 0) h.comboGrace = Math.max(0, h.comboGrace - dt);
+  for (const k in h.buffs) h.buffs[k] = Math.max(0, h.buffs[k] - dt);
+  if (h.buffs.lifesteal > 0 && Math.random() < 0.3) burstParticles(h.x, h.z, 20, 1, "#ff2e4c", 40, -120);
+  // Only the mage regains MP by itself, and only while standing or casting: moving away must not pay for the next spell
+  const settled = h.state === "idle" || h.state === "air_atk" || h.state in ACTIONS;
+  if (cls.manaFlow && (settled || h.buffs.ward > 0)) h.mp = Math.min(h.maxMp, h.mp + cls.manaFlow * dt);
+  for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
+  for (const k in h.links) h.links[k] = Math.max(0, h.links[k] - dt);
+
+  drinkPotions(h);
+
+  const [ix, iz] = moveInput();
   held.attackTime = (held.attack || keys.KeyJ || keys.KeyX) ? held.attackTime + dt : 0;
   // Holding attack auto-chains. Read live rather than refilling the buffer, so
   // releasing the button never leaks one extra swing.
@@ -506,20 +534,5 @@ export function updateHero(dt) {
   h.x = Math.max(24, Math.min(r.width - 24, h.x));
   h.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, h.z));
 
-  // Room transition via right portal (same area) or left rift portal (Area 1 <-> Area 2)
-  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
-  if (game.roomCleared && nextSameArea && h.x >= r.width - 44) {
-    sfx.portal();
-    loadRoom(game.roomIdx + 1);
-    writeSave();
-  } else if (game.progress.visited.includes(r.leftPortal) && game.roomCleared && h.x <= 30 && ix < 0) {
-    const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
-    if (dest >= 0) {
-      sfx.portal();
-      loadRoom(dest);
-      game.hero.x = 136;
-      game.hero.facing = 1;
-      writeSave();
-    }
-  }
+  usePortals(h, ix);
 }

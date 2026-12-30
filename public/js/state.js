@@ -32,7 +32,6 @@ export const game = {
   comboTimer: 0,
   lastTarget: null,
   lastTargetTimer: 0,
-  epicCollected: false,
   epicBuffTimer: 0,
   hero: null,
   progress: null, // persistent character data, see progress.js

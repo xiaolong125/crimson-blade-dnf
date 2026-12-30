@@ -259,3 +259,7 @@ export const ROOMS = [
     ],
   },
 ];
+
+export const areaOf = (room) => room.area ?? 1;
+// Rooms of an area are consecutive; the last one is its boss
+export const hasNextInArea = (idx) => idx < ROOMS.length - 1 && areaOf(ROOMS[idx + 1]) === areaOf(ROOMS[idx]);

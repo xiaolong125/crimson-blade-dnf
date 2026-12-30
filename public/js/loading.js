@@ -21,8 +21,15 @@ const firstTip = Date.now() % TIPS.length;
 let done = 0, total = 0, shown = 0; // images loaded, images to load, and the share the bar shows
 let state = "loading", endedAt = 0; // loading, failed, finished
 
-export function setProgress(loaded, all) { done = loaded; total = all; }
-export function finishLoading() { state = "finished"; endedAt = performance.now(); }
+// Also brings the screen back when a room has to wait for its sprites
+export function setProgress(loaded, all) {
+  if (state === "finished") { state = "loading"; shown = 0; }
+  done = loaded; total = all;
+}
+export function finishLoading() {
+  if (state === "finished") return;
+  state = "finished"; endedAt = performance.now();
+}
 export function failLoading() { state = "failed"; }
 
 function backdrop() {
@@ -69,6 +76,7 @@ function statusText() {
 }
 
 export function drawLoading(ts) {
+  shown += ((total ? done / total : 0) - shown) * 0.25;
   beginFrame();
   const t = ts / 1000;
   ctx.save();
@@ -98,7 +106,6 @@ export function drawLoadingFade(ts) {
 
 function loop(ts) {
   if (state === "finished") return; // the game's own loop draws from here on
-  shown += ((total ? done / total : 0) - shown) * 0.25;
   drawLoading(ts);
   requestAnimationFrame(loop);
 }

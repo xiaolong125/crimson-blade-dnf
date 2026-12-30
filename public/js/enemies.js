@@ -2,7 +2,8 @@ import { sfx } from "./audio.js";
 import { hurtAlly } from "./allies.js";
 import { damageHero, updateStatus } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
-import { ROOMS } from "./data/rooms.js";
+import { isBoss } from "./data/enemies.js";
+import { ROOMS, hasNextInArea } from "./data/rooms.js";
 import { ruled } from "./dm-events.js";
 import { onRoomCleared } from "./dungeon-master.js";
 import { addPopup, addShake, burstParticles, spawnShock, spawnSlash } from "./fx.js";
@@ -75,14 +76,13 @@ function updateEnemyProjectiles(dt, room) {
   }
 }
 
-const isBossType = (t) => t === "boss" || t === "frost_boss";
 const MAX_MOB_ATTACKERS = 2;
 const ATTACK_STATES = new Set(["windup", "attack", "axe_windup", "cast", "shot_windup", "lance_windup", "lance_dash"]);
 
 function countMobAttackers(except) {
   let n = 0;
   for (const o of game.enemies) {
-    if (o !== except && o.hp > 0 && !isBossType(o.type) && ATTACK_STATES.has(o.state)) n++;
+    if (o !== except && o.hp > 0 && !isBoss(o) && ATTACK_STATES.has(o.state)) n++;
   }
   return n;
 }
@@ -91,10 +91,10 @@ function applyEnemySeparation(dt, room) {
   const list = game.enemies;
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
-    if (a.hp <= 0 || a.state === "dead" || a.state === "hurt" || a.type === "boss" || a.type === "frost_boss") continue;
+    if (a.hp <= 0 || a.state === "dead" || a.state === "hurt" || isBoss(a)) continue;
     for (let j = i + 1; j < list.length; j++) {
       const b = list[j];
-      if (b.hp <= 0 || b.state === "dead" || b.state === "hurt" || b.type === "boss" || b.type === "frost_boss") continue;
+      if (b.hp <= 0 || b.state === "dead" || b.state === "hurt" || isBoss(b)) continue;
       const dx = a.x - b.x, dz = a.z - b.z;
       const ax = Math.abs(dx), az = Math.abs(dz);
       if (ax < 18 && az < 10) {
@@ -120,7 +120,7 @@ export function updateEnemies(dt) {
     const e = game.enemies[i];
     updateStatus(e, dt);
     // Slow stretches the enemy's own clock, so wind-ups get longer along with movement
-    const boss = isBossType(e.type);
+    const boss = isBoss(e);
     const acting = e.state !== "hurt" && e.state !== "dead" && e.state !== "staggered";
     const caught = acting && (e.status.freeze > 0 || e.status.root > 0);
     const held = caught && !boss; // bosses are only slowed by it
@@ -217,12 +217,11 @@ export function updateEnemies(dt) {
 
   // Wave & room progression
   const waves = game.activeWaves || r.waves;
-  const hasNextInArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
   if (game.enemies.length === 0 && !game.roomCleared) {
     if (game.waveIdx + 1 < waves.length) {
       spawnWave(game.waveIdx + 1);
       addPopup(h.x, h.z - 64, "援军来袭!", "#ff9b42", 1.05);
-    } else if (hasNextInArea) {
+    } else if (hasNextInArea(game.roomIdx)) {
       game.roomCleared = true;
       sfx.portal();
       game.bannerText = "敌人已清空";
