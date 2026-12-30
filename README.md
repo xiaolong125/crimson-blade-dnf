@@ -317,7 +317,8 @@ docs/               设计计划与样稿
 | 地面普攻和技能的姿势 | `data/skills.js` 的 `sprite`：`phases` 同样是按秒切换的贴图，名字见 `data/sprites.js`。每招至少两个姿势，测试会检查。枪侠开枪那一刻的贴图必须在 `look.muzzles` 里有枪口坐标，前后同时开枪用 `dash`。补新图时要和这个职业的 `idle0` 是同一个角色，放进游戏连续看一遍再提交 |
 | 走路、冲刺换图的快慢 | `render.js` 的 `GAITS`：`walk` 和 `sprint` 是每秒换几张，`run0` 到 `run7` 共 8 张一轮。只影响画面，移动速度在 `data/classes.js` |
 | 跳跃各阶段何时换图 | `render.js` 的 `jumpFrame`：按上升、下落的速度换 `jump0` 到 `jump5`。不带数字的 `jump` 用于翻滚、空翻和部分招式，不要删 |
-| 哥布林、骷髅兵走路换图的快慢 | `render.js` 的 `foeFrame` |
+| 有四张走路图的怪物换图的快慢 | `render.js` 的 `foeFrame` |
+| 小怪有哪几套外形 | `data/sprites.js` 的 `FOE_LOOKS`：同种怪按出场顺序轮换，只影响画面。有名字的仇敌固定用第一套，方便认出来 |
 | 普攻回多少蓝 | `data/skills.js` 的 `ATTACKS` 和 `data/classes.js` 的 `air` 里的 `mpGain` |
 | 职业的生命、攻击、速度、初始装备 | `data/classes.js` |
 | 武器、遗物、护甲、戒指 | `data/items.js` |
@@ -407,6 +408,14 @@ docs/               设计计划与样稿
 4. **魔女**：新图要在 `data/classes.js` 的 `look.staff` 里填月牙的位置，施法的光才会对准杖头。
 
 新角色或新动作：在脚本的 `WHO`、`HOLD` 里加外貌和持武器的描述。
+
+### 给小怪加一套外形
+
+同一个脚本，动作写 `foe`，一张图里有待机、走路 4 张、起手、攻击、受击共 8 个姿势，每次出图扣一次费。
+
+1. 在 `poses.py` 的 `SKINS` 里写明它属于哪种怪、长什么样。武器的种类和长短要和原来一致，因为攻击范围不变。
+2. 运行 `gen goblin_ash-foe` 出图，再运行 `cut goblin_ash-foe` 切图，调 `--scale` 直到和原来的怪一样高。
+3. 图放进 `public/assets/<外形名>/`，打印的几行贴进 `data/sprites.js`，再把外形名加到 `FOE_LOOKS`。
 
 ### 加一个新场景
 

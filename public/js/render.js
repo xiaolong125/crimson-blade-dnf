@@ -5,7 +5,7 @@ import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
-import { SPRITES } from "./data/sprites.js";
+import { FOE_LOOKS, SPRITES } from "./data/sprites.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
 import { TEXT, beginFrame, ctx, uiFont } from "./screen.js";
@@ -176,11 +176,25 @@ export function heroFrame(h) {
   return Math.floor(game.time * 2.1) % 2 === 0 ? "idle0" : "idle1";
 }
 
+// Sprite group of an enemy. Taking turns instead of rolling keeps neighbours different and leaves the fight's random numbers alone
+const looks = new WeakMap(), nextLook = {};
+export function foeLook(e) {
+  const all = FOE_LOOKS[e.type];
+  if (!all || e.foe) return e.type; // a named foe comes back, so it has to stay recognisable
+  if (!looks.has(e)) {
+    const n = nextLook[e.type] ?? 0;
+    looks.set(e, all[n]);
+    nextLook[e.type] = (n + 1) % all.length;
+  }
+  return looks.get(e);
+}
+
 // Name of the sprite a common enemy shows right now
 export function foeFrame(e) {
-  const grp = SPRITES[e.type] || SPRITES.goblin, quick = e.type === "goblin";
+  const grp = SPRITES[foeLook(e)], quick = e.type === "goblin";
   if (e.state === "hurt" || e.state === "dead") return "hurt";
-  if (["windup", "attack", "cast", "axe_windup", "shot_windup", "lance_windup", "lance_dash"].includes(e.state)) return "atk";
+  if (["windup", "cast", "axe_windup", "shot_windup", "lance_windup"].includes(e.state)) return grp.windup ? "windup" : "atk";
+  if (e.state === "attack" || e.state === "lance_dash") return "atk";
   if (e.state !== "chase") return "idle";
   if (grp.walk0) return "walk" + Math.floor(game.time * (quick ? 10 : 7)) % 4;
   return Math.floor(game.time * (quick ? 8 : 6.5)) % 2 ? "walk" : "idle";
@@ -654,7 +668,7 @@ export function render() {
         const rx = isBoss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
         renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
         const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
-        const bob = (e.state === "chase" && e.h <= 0 && !SPRITES[e.type]?.walk0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
+        const bob = (e.state === "chase" && e.h <= 0 && !SPRITES[foeLook(e)].walk0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
         let sp;
         if (isBoss) {
           const grp = IMG[e.type];
@@ -663,7 +677,7 @@ export function render() {
             : (e.state === "rush" || e.state === "rush_windup") ? grp.rush
             : grp.idle;
         } else {
-          sp = (IMG[e.type] || IMG.goblin)[foeFrame(e)];
+          sp = IMG[foeLook(e)][foeFrame(e)];
         }
         // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
         const rot = e.state === "staggered" ? 0.14

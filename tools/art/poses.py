@@ -41,6 +41,12 @@ MOB = """In this order:
 1 to 4, a heavy prowling walk cycle: (1) near leg forward, far leg back; (2) near leg straight under the body, far knee passing; (3) far leg forward, near leg back; (4) far leg straight under the body, near knee passing. The weapon is carried low and hardly moves.
 5 hit: recoiling from a blow to the chest, head and torso thrown back to the left, front foot lifted, weapon still in hand.
 6 the relaxed idle stance of the first reference figure, copied unchanged."""
+FOE = """In this order:
+1 relaxed idle stance, both feet on the ground, weapon held low.
+2 to 5, a heavy prowling walk cycle: (2) near leg forward, far leg back; (3) near leg straight under the body, far knee passing; (4) far leg forward, near leg back; (5) far leg straight under the body, near knee passing. The weapon hardly moves.
+6 wind-up: {windup}
+7 attack: {attack}
+8 hit: recoiling from a blow to the chest, head and torso thrown back to the left, front foot lifted, weapon still in hand."""
 
 WHO = {
     "swordsman": "short black hair, bare muscular arms, red scarf, black sleeveless leather coat with tails, black trousers and boots, one huge plain steel greatsword",
@@ -49,6 +55,18 @@ WHO = {
     "mage": "wide pointed violet witch hat, very long white hair, dark-violet robe dress and cape, black boots, one long staff-broom with straw bristles at one end and a pale-cyan crescent moon at the other",
     "goblin": "stocky green-skinned goblin, dark-red cloth cap, leather armour with a bone shoulder pad, red loincloth, one broad notched steel machete",
     "skeleton": "undead knight, grey horned helmet over a skull face, heavy grey plate armour, dark-red tattered cape and cloth, one steel battle axe and one round steel shield",
+}
+# More looks for a common enemy: which enemy it is, and what is new about it. Same size and kind of weapon, because the hitboxes stay the same
+SWING = ("the weapon raised high behind the head, body coiled back.", "a deep lunge to the right, the weapon at full reach in front at chest height.")
+SHOOT = ("the bow raised level, an ice arrow drawn all the way back.", "the arrow has just left: bow arm stretched out to the right, bowstring hand open behind the head, no arrow.")
+THRUST = ("the spear drawn far back, level, its tip pointing right.", "a deep lunge to the right, the spear thrust out level at full reach at chest height.")
+SKINS = {
+    "goblin_ash": ("goblin", "a scrawny ash-grey goblin scavenger with a ragged mustard-yellow hood and torn scarf, orange eyes, long ears sticking out of the hood, patched brown leather vest, bandaged forearms, one broad rusty cleaver", SWING),
+    "goblin_bone": ("goblin", "a dark teal-skinned goblin war-dancer wearing a horned beast skull as a helmet, white bone-stripe war paint, a fur collar, purple loincloth, bone bracelets, one jagged curved bone sword", SWING),
+    "skeleton_rust": ("skeleton", "an undead executioner in rusted bronze plate armour, a closed bucket helmet with a narrow glowing green eye slit and no horns, ragged moss-green hood and cape, one long-handled heavy executioner's axe held in both hands, no shield", SWING),
+    "skeleton_ember": ("skeleton", "a charred black skeleton warrior with ember-orange glowing cracks in its bones, bare skull with a broken iron crown, spiked black iron pauldrons, torn dark-blue cloth, one single-bladed battle axe and one tall narrow iron shield", SWING),
+    "wraith_antler": ("wraith", "a floating spectral huntress with a pale deer skull mask with antlers, ragged moon-white cloak over dark violet robes that dissolve into mist instead of legs, violet glowing eyes, one long recurve bow of pale violet ice", SHOOT),
+    "frost_knight_wolf": ("frost_knight", "a frozen northern warrior with a white wolf pelt over head and shoulders, dark teal scale armour crusted with ice, long ice-white beard, bronze belt and bracers, one long spear with a broad jagged ice blade", THRUST),
 }
 HOLD = {
     "swordsman-run": "He leans forward and drags the greatsword low behind him on the left with one hand, blade pointing back and down, at nearly the same angle in all figures. The other arm swings with the stride. Scarf and coat tails stream behind and flutter a little differently each time.",
@@ -66,6 +84,9 @@ Hair, cape, hat tip and bristles ripple in a wave that travels backwards and joi
 
 def job(name):
     who, kind = name.rsplit("-", 1)
+    if kind == "foe":
+        base, _, (windup, attack) = SKINS[who]
+        return base, ["idle", "atk"], 4, 8, FOE.format(windup=windup, attack=attack), ("magenta", (255, 0, 255)), ["idle", "walk0", "walk1", "walk2", "walk3", "windup", "atk", "hurt"]
     refs = {"run": ["idle0", "run0", "run1"], "jump": ["idle0", "jump", "atk1"], "mob": ["idle", "atk"]}[kind]
     cols, count = (4, 8) if kind == "run" else (3, 6)
     poses = FLIGHT if name == "mage-run" else {"run": LEGS, "jump": JUMP, "mob": MOB}[kind]
@@ -77,8 +98,14 @@ def job(name):
 
 def prompt(name):
     who, _, cols, count, poses, key, _ = job(name)
-    return f"""Sprite sheet for a 2D side-scrolling action game: {count} poses of the EXACT same character as in the reference.
-Keep the identity unchanged in every figure: {WHO[who]}, thin very dark outline. Same face, body proportions, clothes and colours as the reference.
+    if name.endswith("-foe"):
+        intro = f"""Sprite sheet for a 2D side-scrolling action game: {count} poses of ONE new enemy: {SKINS[name[:-4]][1]}. Thin very dark outline.
+It is the same kind of enemy as in the reference, with the same height, build and head size, but clearly somebody else: do not copy the reference's face, headgear, clothes or colours. It looks identical in all {count} figures.
+Pose 7 is the widest: draw all figures small enough that it fits its cell, weapon included."""
+    else:
+        intro = f"""Sprite sheet for a 2D side-scrolling action game: {count} poses of the EXACT same character as in the reference.
+Keep the identity unchanged in every figure: {WHO[who]}, thin very dark outline. Same face, body proportions, clothes and colours as the reference."""
+    return f"""{intro}
 Layout: a grid of {cols} columns and 2 rows, exactly {count} full-body figures, read left to right, top row first. Every figure faces right, has the same scale and head size, and is centred in its cell with wide empty gaps. Nothing overlaps, touches or crosses into another cell.
 {HOLD.get(name, "")}
 {poses}
@@ -135,8 +162,9 @@ def cut(name, src, out, scale):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     # Colours and outline come from the sprites of the character that are already in the game
-    old = [np.array(Image.open(ASSETS / who / f"{n}.png").convert("RGBA")) for n in dict.fromkeys(["idle0" if who not in ("goblin", "skeleton") else "idle", *refs])]
+    old = [np.array(Image.open(ASSETS / who / f"{n}.png").convert("RGBA")) for n in dict.fromkeys(["idle0" if who in WHO and who not in ("goblin", "skeleton") else "idle", *refs])]
     pal = np.unique(np.concatenate([o[o[..., 3] == 255][:, :3] for o in old]), axis=0).astype(float)
+    foe = name.endswith("-foe")
     edge = Counter()
     for o in old:
         m = o[..., 3] > 0
@@ -147,11 +175,18 @@ def cut(name, src, out, scale):
     a = np.array(im.convert("RGBA")).astype(float)
     if im.mode != "RGBA" or a[..., 3].min() > 0:  # not cut out by the service: key the background
         a[..., 3] = np.where(np.abs(a[..., :3] - key[1]).sum(-1) < 160, 0, 255)
+    if foe:  # somebody new: its own colours, as many as the other enemies have
+        solid = a[ndimage.binary_erosion(a[..., 3] > 200, iterations=3)][:, :3].astype(np.uint8)
+        # MAXCOVERAGE keeps small bright details such as glowing eyes, which MEDIANCUT averages away
+        few = Image.fromarray(solid[None]).quantize(64, Image.Quantize.MAXCOVERAGE, kmeans=3)
+        pal = np.array(few.getpalette()[:192], float).reshape(-1, 3)
     H, W = a.shape[:2]
-    cw, ch, sprites = W / cols, H / 2, []
+    # A weapon may reach a little over the edge of its cell, so look a bit further to both sides
+    cw, ch, side, sprites = W / cols, H / 2, round(W / cols / 6), []
+    a = np.pad(a, ((0, 0), (side, side), (0, 0)))
     for n in range(count):
         r, c = divmod(n, cols)
-        cell = a[round(r * ch):round((r + 1) * ch), round(c * cw):round((c + 1) * cw)]
+        cell = a[round(r * ch):round((r + 1) * ch), round(c * cw):round((c + 1) * cw) + 2 * side]
         lab, k = ndimage.label(ndimage.binary_opening(cell[..., 3] > 200, iterations=2))
         if not k:
             raise SystemExit(f"第 {n + 1} 格是空的")
@@ -170,8 +205,20 @@ def cut(name, src, out, scale):
         sprites.append((f[ys.min():ys.max() + 1, xs.min():xs.max() + 1], xs.min(), ys.max(), xs.mean()))
 
     # The feet stand where they stood in the most similar old sprite, and all figures keep their place in the cell
-    pair, like = {"run": (0, "run0"), "jump": (2, "jump"), "mob": (5, "idle")}[name.rsplit("-", 1)[1]]
+    pair, like = {"run": (0, "run0"), "jump": (2, "jump"), "mob": (5, "idle"), "foe": (0, "idle")}[name.rsplit("-", 1)[1]]
     foot = sprites[pair][3] - foot_x(who, like)
+    feet = [foot] * count
+    if foe:  # drawn less evenly than a known character: line up the walk by head and chest, the rest by the legs
+        def legs(f):
+            return np.where(f[int(len(f) * 0.7):, :, 3] > 0)[1].mean()
+        def top(f):
+            out = np.zeros((30, 400))
+            out[:, 100:100 + f.shape[1]] = f[:30, :, 3] > 0
+            return out
+        idle = sprites[0][0]
+        for n, (f, x0, _, _) in enumerate(sprites):
+            shift = max(range(-40, 41), key=lambda d: (np.roll(top(f), d, 1) * top(idle)).sum()) if names[n].startswith("walk") else 0
+            feet[n] = x0 + (legs(idle) - shift if shift or names[n].startswith("walk") else legs(f))
     ground = [max(s[2] for s in sprites[r * cols:(r + 1) * cols]) for r in range(2)]
     lifts = [int(ground[n // cols] - s[2]) for n, s in enumerate(sprites)]
     if name == "mage-run":
@@ -184,7 +231,7 @@ def cut(name, src, out, scale):
     for k, o in enumerate(old):
         sheet.paste(Image.fromarray(o), (k * 124 + 8, 114 - o.shape[0]), Image.fromarray(o))
     for n, (s, x0, _, _) in enumerate(sprites):
-        sprite, ax = Image.fromarray(s), foot - x0
+        sprite, ax = Image.fromarray(s), feet[n] - x0
         sheet.paste(sprite, (round(n * 124 + 50 - ax), 244 - lifts[n] - s.shape[0]), sprite)
         if names[n]:
             sprite.save(out / f"{names[n]}.png", optimize=True)

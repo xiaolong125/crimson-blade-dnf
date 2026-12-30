@@ -4,10 +4,10 @@ import { buffer, down, env, fresh, game, render, roomIndex, step, tap, up, world
 import { CLASSES } from "../public/js/data/classes.js";
 import { ROOMS } from "../public/js/data/rooms.js";
 import { ACTIONS } from "../public/js/data/skills.js";
-import { SPRITES } from "../public/js/data/sprites.js";
+import { FOE_LOOKS, SPRITES } from "../public/js/data/sprites.js";
 import { MAX_PARTICLES, burstParticles } from "../public/js/fx.js";
 import { sanitizeProgress } from "../public/js/progress.js";
-import { foeFrame, heroFrame, heroPose } from "../public/js/render.js";
+import { foeFrame, foeLook, heroFrame, heroPose } from "../public/js/render.js";
 import { importSave, loadSave } from "../public/js/save.js";
 
 test("输入缓冲：普攻保持 0.14s，技能/觉醒放宽至 0.26~0.30s", () => {
@@ -94,6 +94,9 @@ test("动作补帧：怪物和主角只用自己的贴图，剑士与拳皇普�
   }
   // Exact lists: walk/hurt and prep/rec sheets once showed somebody else entirely. Look at a new sprite in the game before adding it here
   for (const grp of ["goblin", "skeleton"]) assert.deepEqual(Object.keys(SPRITES[grp]).sort(), ["atk", "hurt", "idle", "walk0", "walk1", "walk2", "walk3"], grp);
+  for (const [type, looks] of Object.entries(FOE_LOOKS)) for (const grp of looks.filter((l) => l !== type)) {
+    assert.deepEqual(Object.keys(SPRITES[grp]).sort(), ["atk", "hurt", "idle", "walk0", "walk1", "walk2", "walk3", "windup"], grp);
+  }
   const numbered = (name, n) => Array.from({ length: n }, (_, i) => name + i);
   const own = ["idle0", "idle1", ...numbered("run", 8), "jump", ...numbered("jump", 6), "hurt", "atk1", "atk2", "windup", "slam", "upper", "dash"].sort();
   for (const classId of ["swordsman", "striker", "ranger", "mage"]) assert.deepEqual(Object.keys(SPRITES[classId]).sort(), own, classId);
@@ -167,6 +170,24 @@ test("哥布林和骷髅兵追击时迈步，四张走路图都会用到", () =>
     step(60, () => { if (e.state === "chase") seen.add(foeFrame(e)); render(); });
     assert.deepEqual([...seen].sort(), ["walk0", "walk1", "walk2", "walk3"], type);
     e.state = "hurt"; assert.equal(foeFrame(e), "hurt", type);
+  }
+});
+
+test("同种怪物轮流换外形：相邻不重样、中途不变脸，仇敌保持原样，数值不受影响", () => {
+  for (const [type, looks] of Object.entries(FOE_LOOKS)) {
+    fresh({ dx: 200 });
+    const pack = looks.map((_, i) => world.spawnEnemy({ type, x: game.hero.x + 200 + i * 30, z: game.hero.z }));
+    game.enemies = pack;
+    const before = env.randCount, seen = pack.map(foeLook);
+    assert.deepEqual([...seen].sort(), [...looks].sort(), type);
+    for (const e of pack) for (const state of ["idle", "chase", "windup", "shot_windup", "lance_windup", "lance_dash", "attack", "hurt", "dead"]) {
+      e.state = state;
+      assert.ok(SPRITES[foeLook(e)][foeFrame(e)], `${foeLook(e)} 缺少 ${state} 的贴图`);
+    }
+    assert.deepEqual(pack.map(foeLook), seen, `${type} 中途换了外形`);
+    assert.equal(env.randCount, before, "选外形不能消耗随机数");
+    assert.equal(new Set(pack.map((e) => [e.hp, e.atk, e.speed, e.rangeX, e.rangeZ].join())).size, 1, type);
+    assert.equal(foeLook(Object.assign(world.spawnEnemy({ type, x: 0, z: 200 }), { foe: {} })), type);
   }
 });
 
