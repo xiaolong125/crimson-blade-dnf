@@ -243,6 +243,7 @@ export function foeDefeated(e) {
   p.dm.foes = p.dm.foes.filter((x) => x !== f);
   if (f.grow) { p.souls += 100 * f.grow; addPopup(e.x, e.z - 92, `复仇 +${100 * f.grow} 魂`, "#9fe8ff", 1); }
   if (f.item) {
+    if (Array.isArray(p.unlocked) && !p.unlocked.includes(f.item)) p.unlocked.push(f.item);
     p.dm.reforged[f.item] = Math.min(MAX_REFORGE, (p.dm.reforged[f.item] || 0) + 1);
     h.loadout[findItem(f.item).slot] = f.item;
     applyLoadout(h);

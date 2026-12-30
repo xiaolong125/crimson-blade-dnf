@@ -7,7 +7,9 @@ import { BOONS, CURSES, WAGERS, findItem, sealed } from "./dm-events.js";
 import { dm } from "./dungeon-master.js";
 import { LINK_WINDOW, activeSlot, skillCooldown, skillCost } from "./equipment.js";
 import { currentHint } from "./hints.js";
-import { level } from "./progress.js";
+import { getBasicIconCanvas, getSkillIconCanvas } from "./icons.js";
+import { collectionStats } from "./loot.js";
+import { abyssUnlocked, level } from "./progress.js";
 import { charProgress, currentClassId, hasCharProgress, hasProgress } from "./save.js";
 import { ctx, monoFont, uiFont } from "./screen.js";
 import { game } from "./state.js";
@@ -16,8 +18,10 @@ export const CLASS_ORDER = ["swordsman", "striker", "ranger", "mage"];
 
 // Shared hitboxes for the 4-hero title screen so rendering and click/tap stay in sync
 export const TITLE_LAYOUT = {
-  cards: CLASS_ORDER.map((id, i) => ({ id, x: 7 + i * 118, y: 44, w: 112, h: 152 })),
-  startBtn: { x: 118, y: 222, w: 244, h: 28 },
+  cards: CLASS_ORDER.map((id, i) => ({ id, x: 7 + i * 118, y: 40, w: 112, h: 150 })),
+  startBtn: { x: 144, y: 222, w: 192, h: 26 },
+  modeBtn: { x: 12, y: 224, w: 122, h: 22 },
+  abyssBtn: { x: 346, y: 224, w: 122, h: 22 },
 };
 
 export function renderHUD() {
@@ -25,13 +29,19 @@ export function renderHUD() {
   const r = ROOMS[game.roomIdx];
 
   // Top-left Room Info
-  ctx.fillStyle = "rgba(12, 10, 18, 0.78)";
-  ctx.fillRect(6, 6, 126, 22);
-  ctx.strokeStyle = "#4c3e68"; ctx.lineWidth = 0.6;
-  ctx.strokeRect(6.3, 6.3, 125.4, 21.4);
+  const isAbyss = !!game.progress?.abyss;
+  ctx.fillStyle = "rgba(12, 10, 18, 0.80)";
+  ctx.fillRect(6, 6, isAbyss ? 142 : 126, 22);
+  ctx.strokeStyle = isAbyss ? "#d93644" : "#4c3e68"; ctx.lineWidth = 0.6;
+  ctx.strokeRect(6.3, 6.3, (isAbyss ? 142 : 126) - 0.6, 21.4);
   ctx.fillStyle = "#f5c249";
   ctx.font = uiFont(8.4, true);
   ctx.fillText(`${r.title} ${r.name}`, 10, 15.8);
+  if (isAbyss) {
+    ctx.fillStyle = "#ff4757";
+    ctx.font = uiFont(6.6, true);
+    ctx.fillText("深渊", 124, 15.5);
+  }
   ctx.fillStyle = "#b8aecf";
   ctx.font = monoFont(7.4, false);
   ctx.fillText(`魂 ${game.progress.souls}`, 10, 24.8);
@@ -52,9 +62,10 @@ export function renderHUD() {
   });
 
   // Top-right minimap (shows the 5 rooms of the current area)
+  const fsOn = typeof document !== "undefined" && !!document.body?.classList?.contains("fs-mode");
   const area = r.area || 1;
   const areaRooms = ROOMS.map((rm, idx) => ({ rm, idx })).filter(({ rm }) => (rm.area || 1) === area);
-  const mx = W - 6 - areaRooms.length * 20, my = 8;
+  const mx = W - 6 - areaRooms.length * 20, my = fsOn ? 24 : 8;
   ctx.lineWidth = 0.6;
   for (let i = 0; i < areaRooms.length; i++) {
     const { rm, idx } = areaRooms[i];
@@ -197,7 +208,7 @@ export function renderHUD() {
 
   // Combo Counter (Top-Right below minimap)
   if (game.combo >= 2) {
-    const cx = W - 92, cy = 42;
+    const cx = W - 92, cy = fsOn ? 56 : 42;
     const rank = game.combo >= 25 ? "UNSTOPPABLE!" : game.combo >= 15 ? "SICK!!" : game.combo >= 8 ? "AWESOME!" : "GOOD!";
     const comboSz = 18 + Math.round(game.comboPop / 0.14 * 9);
     ctx.font = monoFont(comboSz, true);
@@ -234,104 +245,145 @@ export function renderHUD() {
   }
 
   // ========================
-  // BOTTOM HUD BAR (y: 244..270)
+  // BOTTOM HUD BAR (y: 242..270)
   // ========================
   const hy = H - 28;
-  ctx.fillStyle = "rgba(12, 10, 18, 0.94)";
+  const cls = CLASSES[h.classId] || CLASSES.swordsman;
+  ctx.fillStyle = "rgba(11, 9, 17, 0.95)";
   ctx.fillRect(0, hy, W, 28);
-  ctx.fillStyle = "#483a63";
-  ctx.fillRect(0, hy, W, 0.8);
+  ctx.fillStyle = "#4e3f6c";
+  ctx.fillRect(0, hy, W, 1);
 
-  // HP Bar (Red) & MP Bar (Blue)
-  ctx.fillStyle = "#f2eafc"; ctx.font = uiFont(7.6, true);
-  ctx.fillText(`${CLASSES[h.classId].name} LV.${level(game.progress)}`, 8, hy + 8);
+  // Class Portrait Frame (bottom-left)
+  const portX = 6, portY = hy + 2, portS = 24;
+  ctx.fillStyle = h.flash > 0 ? "#7a1420" : "#1b1629";
+  ctx.fillRect(portX, portY, portS, portS);
+  const pSp = IMG[cls.sprites]?.idle0;
+  if (pSp) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(portX + 1, portY + 1, portS - 2, portS - 2);
+    ctx.clip();
+    const sc = 0.68;
+    const dw = Math.round(pSp.w * sc), dh = Math.round(pSp.h * sc);
+    const headBias = h.classId === "swordsman" ? -3 : h.classId === "mage" ? -1 : 0;
+    ctx.drawImage(pSp.img, Math.round(portX + portS / 2 - pSp.ax * sc), Math.round(portY + headBias), dw, dh);
+    ctx.restore();
+  }
+  ctx.lineWidth = (h.critNext > 0 || h.superArmor || h.buffs.stone > 0) ? 1.1 : 0.7;
+  ctx.strokeStyle = h.flash > 0 ? "#ff4757" : h.critNext > 0 ? "#7ee8ff" : (h.superArmor || h.buffs.stone > 0) ? "#ffd347" : (cls.accent || "#6e5c94");
+  ctx.strokeRect(portX + 0.4, portY + 0.4, portS - 0.8, portS - 0.8);
+  ctx.lineWidth = 0.6;
 
-  // Active buffs, just above the bar
+  // Name & Level + Active Buffs
+  const barX = 34, barW = 94;
+  ctx.fillStyle = "#f2eafc"; ctx.font = uiFont(7.4, true);
+  ctx.fillText(`${cls.name} LV.${level(game.progress)}`, barX, hy + 8);
+
   const BUFFS = { lifesteal: ["吸血", "#ff5e6c"], stone: ["霸体", "#ffcf40"], haste: ["急速", "#ff8ae0"] };
-  let bx0 = 8;
+  let bx0 = 6;
+  if (h.critNext > 0) {
+    ctx.fillStyle = "rgba(12, 18, 28, 0.88)"; ctx.fillRect(bx0, hy - 13, 44, 11);
+    ctx.fillStyle = "#7ee8ff"; ctx.font = uiFont(7.0, true);
+    ctx.fillText(`必暴 ${h.critNext.toFixed(1)}`, bx0 + 3, hy - 5.2);
+    bx0 += 47;
+  }
   for (const k in BUFFS) {
     if (!(h.buffs[k] > 0)) continue;
-    ctx.fillStyle = "rgba(12, 10, 18, 0.84)"; ctx.fillRect(bx0, hy - 13, 44, 11);
-    ctx.fillStyle = BUFFS[k][1]; ctx.font = uiFont(7.2, true);
+    ctx.fillStyle = "rgba(12, 10, 18, 0.86)"; ctx.fillRect(bx0, hy - 13, 44, 11);
+    ctx.fillStyle = BUFFS[k][1]; ctx.font = uiFont(7.0, true);
     ctx.fillText(`${BUFFS[k][0]} ${h.buffs[k].toFixed(1)}`, bx0 + 3, hy - 5.2);
     bx0 += 47;
   }
 
   // HP
-  ctx.fillStyle = "#28141c"; ctx.fillRect(8, hy + 10, 112, 6);
-  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.lagHp / h.maxHp)), 6);
-  ctx.fillStyle = "#e53946"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.hp / h.maxHp)), 6);
-  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 10, Math.round(112 * (h.hp / h.maxHp)), 2);
-  ctx.font = monoFont(6.1, true);
+  ctx.fillStyle = "#28141c"; ctx.fillRect(barX, hy + 10, barW, 6);
+  ctx.fillStyle = "#ffd9a0"; ctx.fillRect(barX, hy + 10, Math.round(barW * (h.lagHp / h.maxHp)), 6);
+  ctx.fillStyle = "#e53946"; ctx.fillRect(barX, hy + 10, Math.round(barW * (h.hp / h.maxHp)), 6);
+  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(barX, hy + 10, Math.round(barW * (h.hp / h.maxHp)), 2);
+  ctx.font = monoFont(6.0, true);
   const hpTxt = `HP ${Math.ceil(h.hp)}/${h.maxHp}`;
-  ctx.fillStyle = "#100712"; ctx.fillText(hpTxt, 11.5, hy + 15.4);
-  ctx.fillStyle = "#fff"; ctx.fillText(hpTxt, 11, hy + 14.9);
+  ctx.fillStyle = "#100712"; ctx.fillText(hpTxt, barX + 3.5, hy + 15.3);
+  ctx.fillStyle = "#fff"; ctx.fillText(hpTxt, barX + 3, hy + 14.8);
 
   // MP
-  ctx.fillStyle = "#141d2e"; ctx.fillRect(8, hy + 17, 112, 6);
-  ctx.fillStyle = "#2f8cff"; ctx.fillRect(8, hy + 17, Math.round(112 * (h.mp / h.maxMp)), 6);
-  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(8, hy + 17, Math.round(112 * (h.mp / h.maxMp)), 2);
+  ctx.fillStyle = "#141d2e"; ctx.fillRect(barX, hy + 17, barW, 6);
+  ctx.fillStyle = "#2f8cff"; ctx.fillRect(barX, hy + 17, Math.round(barW * (h.mp / h.maxMp)), 6);
+  ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(barX, hy + 17, Math.round(barW * (h.mp / h.maxMp)), 2);
   const mpTxt = `MP ${Math.floor(h.mp)}/${h.maxMp}`;
-  ctx.fillStyle = "#080f1a"; ctx.fillText(mpTxt, 11.5, hy + 22.4);
-  ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, 11, hy + 21.9);
+  ctx.fillStyle = "#080f1a"; ctx.fillText(mpTxt, barX + 3.5, hy + 22.3);
+  ctx.fillStyle = "#fff"; ctx.fillText(mpTxt, barX + 3, hy + 21.8);
 
   // Stamina; turns grey while too winded to sprint or dodge
-  ctx.fillStyle = "#16241a"; ctx.fillRect(8, hy + 24, 112, 3);
-  ctx.fillStyle = h.winded ? "#8a8f86" : "#5fc46a"; ctx.fillRect(8, hy + 24, Math.round(112 * (h.stamina / h.maxStamina)), 3);
+  ctx.fillStyle = "#16241a"; ctx.fillRect(barX, hy + 24, barW, 3);
+  ctx.fillStyle = h.winded ? "#8a8f86" : "#5fc46a"; ctx.fillRect(barX, hy + 24, Math.round(barW * (h.stamina / h.maxStamina)), 3);
 
-  // Skill Hotkeys (Center)
-  const slots = [{ label: CLASSES[h.classId]?.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: "#e0e0e0" }];
+  // Skill Hotkeys (Center, with crisp 16x16 pixel-art icons)
+  const slots = [{ iconCanvas: getBasicIconCanvas(h.classId), label: cls.atkIcon || "斩", key: "J", cd: 0, maxCd: 1, mp: 0, col: cls.accent || "#e0e0e0" }];
   for (const [slot, key] of [["launcher", "K"], ["weapon", "U"], ["relic", "I"], ["awaken", "O"]]) {
     const cast = activeSlot(h, slot), id = h.slots[cast], sk = SKILLS[id];
     const next = h.slots[CHAINS[slot]];
-    slots.push({ link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0, next: next && h.cds[next] <= 0 && SKILLS[next].color, label: sk.icon, key, cd: sealed(game, "skill") ? 999 : h.cds[id], maxCd: sealed(game, "skill") ? 999 : skillCooldown(h, cast), mp: skillCost(h, id), col: sk.color });
+    slots.push({
+      iconCanvas: getSkillIconCanvas(id),
+      link: cast !== slot ? h.links[slot] / LINK_WINDOW : 0,
+      next: next && h.cds[next] <= 0 && SKILLS[next].color,
+      label: sk.icon, key,
+      cd: sealed(game, "skill") ? 999 : h.cds[id],
+      maxCd: sealed(game, "skill") ? 999 : skillCooldown(h, cast),
+      mp: skillCost(h, id),
+      col: sk.color,
+    });
   }
-  const sx0 = 126, pitch = 32;
+  const sx0 = 134, pitch = 33, sw = 29, sh = 22;
   slots.forEach((s, idx) => {
     const x = sx0 + idx * pitch;
     const y = hy + 3;
     const ready = s.cd <= 0 && h.mp >= s.mp;
-    ctx.fillStyle = ready ? "#241d33" : "#15121f";
-    ctx.fillRect(x, y, 28, 22);
-    ctx.lineWidth = 0.6;
+    ctx.fillStyle = ready ? "#20192f" : "#13101d";
+    ctx.fillRect(x, y, sw, sh);
+    ctx.lineWidth = 0.65;
     ctx.strokeStyle = ready ? s.col : "#463d59";
-    ctx.strokeRect(x + 0.3, y + 0.3, 27.4, 21.4);
+    ctx.strokeRect(x + 0.3, y + 0.3, sw - 0.6, sh - 0.6);
 
-    ctx.textAlign = "center";
-    ctx.fillStyle = ready ? s.col : "#6f6782";
-    ctx.font = uiFont(8.8, true);
-    ctx.fillText(s.label, x + 14, y + 11.6);
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#d9d0eb"; ctx.font = monoFont(6.3, true);
-    ctx.fillText(s.key, x + 2.5, y + 19.8);
+    if (s.iconCanvas) {
+      ctx.save();
+      ctx.globalAlpha = ready ? 1 : 0.36;
+      ctx.drawImage(s.iconCanvas, x + 6, y + 2, 16, 16);
+      ctx.restore();
+    }
+    // Key pill bottom-left + MP cost bottom-right
+    ctx.fillStyle = "rgba(8, 6, 14, 0.78)";
+    ctx.fillRect(x + 1, y + 13, 9, 8);
+    ctx.fillStyle = ready ? "#f5efff" : "#807796"; ctx.font = monoFont(6.2, true);
+    ctx.fillText(s.key, x + 2.5, y + 19.6);
     if (s.mp > 0) {
       ctx.textAlign = "right";
-      ctx.fillStyle = "#66b8ff";
-      ctx.fillText(`${s.mp}`, x + 25.5, y + 19.8);
+      ctx.fillStyle = h.mp >= s.mp ? "#78c8ff" : "#ff6b6b";
+      ctx.fillText(`${s.mp}`, x + sw - 2, y + 19.6);
       ctx.textAlign = "left";
     }
     // Lit corner: the second skill of this key is off cooldown. Gold bar: time left to follow up with it
-    if (s.next && !s.link) { ctx.fillStyle = s.next; ctx.fillRect(x + 22, y + 3, 3, 3); }
+    if (s.next && !s.link) { ctx.fillStyle = s.next; ctx.fillRect(x + sw - 5, y + 2, 3, 3); }
     if (s.link) {
-      ctx.lineWidth = 0.9;
-      ctx.strokeStyle = "#ffd347"; ctx.strokeRect(x - 0.4, y - 0.4, 28.8, 22.8);
-      ctx.fillStyle = "#ffd347"; ctx.fillRect(x, y - 3, Math.round(28 * s.link), 2);
+      ctx.lineWidth = 1.0;
+      ctx.strokeStyle = "#ffd347"; ctx.strokeRect(x - 0.4, y - 0.4, sw + 0.8, sh + 0.8);
+      ctx.fillStyle = "#ffd347"; ctx.fillRect(x, y - 3, Math.round(sw * s.link), 2);
     }
     if (s.cd > 0) {
-      const ch = Math.round(22 * (s.cd / s.maxCd));
-      ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
-      ctx.fillRect(x + 1, y + 22 - ch, 26, ch);
-      ctx.fillStyle = "#fff"; ctx.font = monoFont(8.2, true);
+      const ch = Math.round(sh * (s.cd / s.maxCd));
+      ctx.fillStyle = "rgba(8, 6, 14, 0.74)";
+      ctx.fillRect(x + 1, y + sh - ch, sw - 2, ch);
+      ctx.fillStyle = "#fff"; ctx.font = monoFont(8.0, true);
       ctx.textAlign = "center";
-      ctx.fillText(s.cd >= 100 ? `${s.cd}` : s.cd.toFixed(1), x + 14, y + 14);
+      ctx.fillText(s.cd >= 100 ? "封" : s.cd.toFixed(1), x + sw / 2, y + 14);
       ctx.textAlign = "left";
     }
   });
 
-  // Potions (Right side of HUD)
-  const px0 = 352;
+  // Potions & Menu shortcut (Right side of HUD)
+  const px0 = 304;
   // What the running wager has taken away, labelled where the player would look for it
-  const tabu = sealed(game, "skill") ? [sx0 + pitch, (slots.length - 1) * pitch - 4, "技能被封住"] : sealed(game, "flask") ? [px0, 118, "瓶子被封住"] : null;
+  const tabu = sealed(game, "skill") ? [sx0 + pitch, (slots.length - 1) * pitch - 4, "技能被封住"] : sealed(game, "flask") ? [px0, 114, "瓶子被封住"] : null;
   if (tabu) {
     ctx.fillStyle = "#b3202f"; ctx.fillRect(tabu[0], hy - 11, tabu[1], 11);
     ctx.fillStyle = "#fff"; ctx.font = uiFont(7.4, true); ctx.textAlign = "center";
@@ -340,21 +392,29 @@ export function renderHUD() {
   }
   // HP Pot
   ctx.lineWidth = 0.6;
-  ctx.fillStyle = "#241724"; ctx.fillRect(px0, hy + 3, 56, 22);
-  ctx.strokeStyle = "#8a2f40"; ctx.strokeRect(px0 + 0.3, hy + 3.3, 55.4, 21.4);
+  ctx.fillStyle = "#241724"; ctx.fillRect(px0, hy + 3, 54, 22);
+  ctx.strokeStyle = "#8a2f40"; ctx.strokeRect(px0 + 0.3, hy + 3.3, 53.4, 21.4);
   if (IMG.props.hp) ctx.drawImage(IMG.props.hp.img, px0 + 4, hy + 5, 11, 16);
-  ctx.fillStyle = "#ff8590"; ctx.font = monoFont(7.6, true);
-  ctx.fillText(`[1] x${h.hpPots}`, px0 + 18, hy + 16.8);
+  ctx.fillStyle = h.hpPots > 0 ? "#ff8590" : "#6c5966"; ctx.font = monoFont(7.4, true);
+  ctx.fillText(`[1] x${h.hpPots}`, px0 + 17, hy + 16.8);
 
   // MP Pot
-  ctx.fillStyle = "#161d2e"; ctx.fillRect(px0 + 62, hy + 3, 56, 22);
-  ctx.strokeStyle = "#2e5c99"; ctx.strokeRect(px0 + 62.3, hy + 3.3, 55.4, 21.4);
-  if (IMG.props.mp) ctx.drawImage(IMG.props.mp.img, px0 + 66, hy + 5, 10, 16);
-  ctx.fillStyle = "#7cc4ff"; ctx.font = monoFont(7.6, true);
-  ctx.fillText(`[2] x${h.mpPots}`, px0 + 80, hy + 16.8);
+  ctx.fillStyle = "#161d2e"; ctx.fillRect(px0 + 58, hy + 3, 54, 22);
+  ctx.strokeStyle = "#2e5c99"; ctx.strokeRect(px0 + 58.3, hy + 3.3, 53.4, 21.4);
+  if (IMG.props.mp) ctx.drawImage(IMG.props.mp.img, px0 + 62, hy + 5, 10, 16);
+  ctx.fillStyle = h.mpPots > 0 ? "#7cc4ff" : "#566378"; ctx.font = monoFont(7.4, true);
+  ctx.fillText(`[2] x${h.mpPots}`, px0 + 75, hy + 16.8);
 
-  // Stage / Warning Banner
-  if (game.bannerTimer > 0) {
+  // Compact in-game hotkey reminders (B Equip / ESC Menu)
+  const mx0 = 420;
+  ctx.fillStyle = "#191526"; ctx.fillRect(mx0, hy + 3, 54, 22);
+  ctx.strokeStyle = "#483a63"; ctx.strokeRect(mx0 + 0.3, hy + 3.3, 53.4, 21.4);
+  ctx.fillStyle = "#c9bede"; ctx.font = monoFont(6.3, true);
+  ctx.fillText("[B]  装备", mx0 + 5, hy + 12.2);
+  ctx.fillText("[ESC] 菜单", mx0 + 5, hy + 21.2);
+
+  // Stage / Warning Banner (suppressed while cinematic Boss Intro plaque is active)
+  if (game.bannerTimer > 0 && !(game.bossIntro && game.bossIntro.timer > 0)) {
     const a = Math.min(1, game.bannerTimer * 1.5);
     ctx.save();
     ctx.globalAlpha = a;
@@ -380,19 +440,20 @@ export function renderOverlay() {
   if (game.mode === "title") {
     const selectedId = currentClassId();
     const selectedCls = CLASSES[selectedId] || CLASSES.swordsman;
+    const p = game.progress;
 
-    ctx.fillStyle = "rgba(8, 6, 14, 0.72)";
+    ctx.fillStyle = "rgba(7, 5, 13, 0.78)";
     ctx.fillRect(0, 0, W, H);
     ctx.textAlign = "center";
-    ctx.fillStyle = "#e03c48";
-    ctx.font = monoFont(7.2, true);
-    ctx.fillText("AGENT SPRITE FORGE · HI-BIT HD EDITION", W / 2, 15.5);
+    ctx.fillStyle = "#d95b6a";
+    ctx.font = monoFont(6.8, true);
+    ctx.fillText("SHADOW DUNGEON · 暗 影 地 下 城", W / 2, 14);
 
     ctx.font = uiFont(15.5, true);
     ctx.fillStyle = "#180a10";
-    ctx.fillText("暗影地下城 · 选择你的职业", W / 2 + 0.8, 34.8);
+    ctx.fillText("暗影地下城 · 抉择你的宿命", W / 2 + 0.8, 32.8);
     ctx.fillStyle = "#ffd347";
-    ctx.fillText("暗影地下城 · 选择你的职业", W / 2, 34);
+    ctx.fillText("暗影地下城 · 抉择你的宿命", W / 2, 32);
 
     // 4 Hero Cards
     const frameKey = Math.floor(game.time * 4) % 2 === 0 ? "idle0" : "idle1";
@@ -405,7 +466,7 @@ export function renderOverlay() {
       const hasSaved = hasCharProgress(card.id);
       const cx = card.x + card.w / 2;
 
-      ctx.fillStyle = selected ? (cls.accentBg || "rgba(42, 20, 32, 0.94)") : "rgba(16, 13, 26, 0.9)";
+      ctx.fillStyle = selected ? (cls.accentBg || "rgba(42, 20, 32, 0.94)") : "rgba(15, 12, 24, 0.92)";
       ctx.fillRect(card.x, card.y, card.w, card.h);
       ctx.strokeStyle = selected ? "#ffd347" : "#443a5c";
       ctx.lineWidth = selected ? 1.2 : 0.6;
@@ -420,28 +481,28 @@ export function renderOverlay() {
       // Slot key [1]..[4] + saved level badge
       ctx.textAlign = "left";
       ctx.fillStyle = selected ? "#ffd347" : "#8a80a3";
-      ctx.font = monoFont(7.4, true);
-      ctx.fillText(`[${i + 1}]`, card.x + 6, card.y + 14.5);
+      ctx.font = monoFont(7.2, true);
+      ctx.fillText(`[${i + 1}]`, card.x + 6, card.y + 14);
       if (hasSaved && saved) {
         ctx.textAlign = "right";
         ctx.fillStyle = "#9fe8ff";
-        ctx.fillText(`LV.${level(saved)}`, card.x + card.w - 6, card.y + 14.5);
+        ctx.fillText(`LV.${level(saved)}`, card.x + card.w - 6, card.y + 14);
       } else if (selected) {
         ctx.textAlign = "right";
         ctx.fillStyle = "#ffd347";
-        ctx.font = uiFont(7.2, true);
-        ctx.fillText("已选择", card.x + card.w - 6, card.y + 14.5);
+        ctx.font = uiFont(7.0, true);
+        ctx.fillText("已选择", card.x + card.w - 6, card.y + 14);
       }
 
       // Ground shadow + animated Hi-bit sprite preview
-      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
       ctx.beginPath();
-      ctx.ellipse(cx, card.y + 72, 19, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx, card.y + 68, 19, 5, 0, 0, Math.PI * 2);
       ctx.fill();
       const sp = IMG[cls.sprites]?.[frameKey] || IMG[cls.sprites]?.idle0;
       if (sp) {
-        const feetY = card.y + 73;
-        const sc = Math.min(1, 58 / Math.max(1, sp.h), 92 / Math.max(1, sp.w));
+        const feetY = card.y + 69;
+        const sc = Math.min(1, 56 / Math.max(1, sp.h), 90 / Math.max(1, sp.w));
         const dw = Math.round(sp.w * sc);
         const dh = Math.round(sp.h * sc);
         ctx.drawImage(sp.img, Math.round(cx - sp.ax * sc), Math.round(feetY - sp.ay * sc), dw, dh);
@@ -450,151 +511,224 @@ export function renderOverlay() {
       // Name & role
       ctx.textAlign = "center";
       ctx.fillStyle = selected ? "#ffd347" : "#f0e8fc";
-      ctx.font = uiFont(9.6, true);
-      ctx.fillText(cls.name, cx, card.y + 90);
+      ctx.font = uiFont(9.5, true);
+      ctx.fillText(cls.name, cx, card.y + 85);
       ctx.fillStyle = cls.accent || "#ff8590";
-      ctx.font = uiFont(6.8, true);
-      ctx.fillText(cls.role || "", cx, card.y + 100.5);
+      ctx.font = uiFont(6.6, true);
+      ctx.fillText(cls.role || "", cx, card.y + 95.5);
 
       // Stat bars (攻 / 速 / 距)
       const stats = cls.stats || { atk: 4, spd: 4, rng: 4 };
       ctx.textAlign = "left";
       for (let s = 0; s < statLabels.length; s++) {
         const [lbl, key] = statLabels[s];
-        const sy = card.y + 109 + s * 10;
+        const sy = card.y + 103 + s * 9.5;
         ctx.fillStyle = "#b7adc9";
-        ctx.font = uiFont(6.8, false);
-        ctx.fillText(lbl, card.x + 8, sy + 6);
+        ctx.font = uiFont(6.6, false);
+        ctx.fillText(lbl, card.x + 8, sy + 5.8);
         ctx.fillStyle = "#261f36";
-        ctx.fillRect(card.x + 22, sy + 1, 80, 5);
+        ctx.fillRect(card.x + 22, sy + 1, 80, 4.5);
         ctx.fillStyle = selected ? (cls.accent || "#e03c48") : "#6a5d8a";
-        ctx.fillRect(card.x + 22, sy + 1, Math.round(80 * (Math.min(5, stats[key]) / 5)), 5);
+        ctx.fillRect(card.x + 22, sy + 1, Math.round(80 * (Math.min(5, stats[key]) / 5)), 4.5);
       }
 
-      // Bottom tagline or saved souls/clears
+      // Bottom progress summary: collection + best area ranks
       ctx.textAlign = "center";
-      ctx.fillStyle = hasSaved ? "#9fe8ff" : "#9c92b3";
-      ctx.font = uiFont(6.6, false);
-      const foot = hasSaved && saved
-        ? `魂 ${saved.souls} · 通关 ${saved.clears}`
-        : (cls.desc || "").slice(0, 14);
-      ctx.fillText(foot, cx, card.y + 146);
+      ctx.font = uiFont(6.4, false);
+      if (hasSaved && saved) {
+        const col = collectionStats(card.id, saved);
+        const r1 = saved.records?.area1?.bestRank;
+        const r2 = saved.records?.area2?.bestRank;
+        const rankTag = r2 ? `一:${r1 || "-"} 二:${r2}` : r1 ? `一区 ${r1}` : `魂 ${saved.souls}`;
+        ctx.fillStyle = r2 ? "#ffd347" : "#9fe8ff";
+        ctx.fillText(`图鉴 ${col.count}/${col.total} · ${rankTag}`, cx, card.y + 143);
+      } else {
+        ctx.fillStyle = "#8f85a6";
+        ctx.fillText("未启程 · 按 ENTER 开始", cx, card.y + 143);
+      }
     }
 
-    // Selected class mechanic highlight + compact controls line
+    // Selected class mechanic highlight
     ctx.textAlign = "center";
     ctx.fillStyle = selectedCls.accent || "#ffd347";
-    ctx.font = uiFont(7.8, true);
-    ctx.fillText(`✦ ${selectedCls.name}特性：${selectedCls.tip || selectedCls.role}`, W / 2, 211);
+    ctx.font = uiFont(7.6, true);
+    ctx.fillText(`✦ ${selectedCls.name}：${selectedCls.tip || selectedCls.role}`, W / 2, 206);
 
-    // Start / Continue CTA button
+    // Left Pill: Loot-Unlock Adventure vs Free Sandbox Mode
+    const mb = TITLE_LAYOUT.modeBtn;
+    const isLoot = p ? !!p.lootMode : true;
+    ctx.fillStyle = isLoot ? "rgba(38, 22, 48, 0.92)" : "rgba(22, 38, 48, 0.92)";
+    ctx.fillRect(mb.x, mb.y, mb.w, mb.h);
+    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = isLoot ? "#f5c249" : "#6ee7ff";
+    ctx.strokeRect(mb.x + 0.3, mb.y + 0.3, mb.w - 0.6, mb.h - 0.6);
+    ctx.fillStyle = isLoot ? "#ffd347" : "#8cf0ff";
+    ctx.font = uiFont(7.4, true);
+    ctx.fillText(isLoot ? "⚔ 刷宝冒险 (TAB切换)" : "🎯 全装练习 (TAB切换)", mb.x + mb.w / 2, mb.y + 13.8);
+
+    // Center CTA: Start / Continue
     const btn = TITLE_LAYOUT.startBtn;
-    const pulse = 0.82 + 0.18 * Math.sin(game.time * 5.5);
+    const pulse = 0.86 + 0.14 * Math.sin(game.time * 5.2);
     ctx.globalAlpha = pulse;
     ctx.fillStyle = selectedCls.accent || "#d93644";
     ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
-    ctx.lineWidth = 0.8;
+    ctx.lineWidth = 0.9;
     ctx.strokeStyle = "#ffd347";
     ctx.strokeRect(btn.x + 0.4, btn.y + 0.4, btn.w - 0.8, btn.h - 0.8);
     ctx.fillStyle = "#fff";
-    ctx.font = uiFont(10, true);
+    ctx.font = uiFont(9.6, true);
     const cta = hasProgress()
-      ? `以「${selectedCls.name}」继续冒险 (ENTER)`
-      : `以「${selectedCls.name}」开始战斗 (ENTER)`;
-    ctx.fillText(cta, W / 2, btn.y + 17.5);
+      ? `继续「${selectedCls.name}」(ENTER)`
+      : `以「${selectedCls.name}」启程 (ENTER)`;
+    ctx.fillText(cta, btn.x + btn.w / 2, btn.y + 16.5);
     ctx.globalAlpha = 1;
-    ctx.fillStyle = "#a59cba";
-    ctx.font = uiFont(6.7, false);
-    ctx.fillText("←/→ 或 1-4 选职业 · WASD移动 · J攻 · Space跳 · L闪避 · K/U(再按变招)/I/O技能 · F篝火 · B装备 · N音乐", W / 2, 261.5);
+
+    // Right Pill: Abyss NG+ Mode (unlocked after clearing Area 2)
+    const ab = TITLE_LAYOUT.abyssBtn;
+    const canAbyss = abyssUnlocked(p);
+    const abyssOn = canAbyss && !!p?.abyss;
+    ctx.fillStyle = abyssOn ? "rgba(88, 16, 28, 0.92)" : "rgba(18, 15, 28, 0.86)";
+    ctx.fillRect(ab.x, ab.y, ab.w, ab.h);
+    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = abyssOn ? "#ff4757" : canAbyss ? "#8a5c7a" : "#3a324d";
+    ctx.strokeRect(ab.x + 0.3, ab.y + 0.3, ab.w - 0.6, ab.h - 0.6);
+    ctx.fillStyle = abyssOn ? "#ff8590" : canAbyss ? "#e0c8d8" : "#6b6380";
+    ctx.font = uiFont(7.2, true);
+    ctx.fillText(canAbyss ? (abyssOn ? "🔥 深渊试炼：开启" : "深渊试炼：关闭") : "🔒 通关二区解锁深渊", ab.x + ab.w / 2, ab.y + 13.8);
+
+    ctx.fillStyle = "#968cab";
+    ctx.font = uiFont(6.5, false);
+    ctx.fillText("←/→ 或 1-4 选职业 · TAB 切换刷宝/练习 · 游戏内按 ESC 打开暂停与设置", W / 2, 261.5);
     ctx.textAlign = "left";
   }
   else if (game.mode === "pause") {
-    ctx.fillStyle = "rgba(8, 6, 14, 0.68)";
+    ctx.fillStyle = "rgba(6, 4, 12, 0.62)";
     ctx.fillRect(0, 0, W, H);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(17, true);
-    ctx.fillText("PAUSED · 已暂停", W / 2, 124);
-    ctx.fillStyle = "#ddd4ec"; ctx.font = uiFont(9.5, false);
-    ctx.fillText("按 P 或 ESC 继续战斗", W / 2, 144);
-    ctx.textAlign = "left";
   }
   else if (game.mode === "gameover") {
-    const { lost, dropped, bet } = game.lastDeath;
-    ctx.fillStyle = "rgba(8, 4, 8, 0.8)";
+    const { lost, dropped, bet } = game.lastDeath || {};
+    const dt = Math.max(0, game.time - game.overlayAt);
+    const bgA = Math.min(0.84, dt * 1.4);
+    const bandP = Math.min(1, Math.max(0, (dt - 0.16) / 0.38));
+    const titleA = Math.min(1, Math.max(0, (dt - 0.24) / 0.42));
+    const infoA = Math.min(1, Math.max(0, (dt - 0.56) / 0.38));
+
+    ctx.save();
+    ctx.fillStyle = `rgba(8, 3, 7, ${bgA.toFixed(3)})`;
     ctx.fillRect(0, 0, W, H);
+
+    // Souls-style expanding crimson ribbon behind title
+    if (bandP > 0) {
+      const bw = Math.round(W * (1 - Math.pow(1 - bandP, 3)));
+      const bx = Math.round((W - bw) / 2);
+      ctx.fillStyle = `rgba(38, 6, 12, ${(0.88 * bandP).toFixed(3)})`;
+      ctx.fillRect(bx, 74, bw, 52);
+      ctx.fillStyle = `rgba(186, 28, 44, ${(0.75 * bandP).toFixed(3)})`;
+      ctx.fillRect(bx, 74, bw, 1.5);
+      ctx.fillRect(bx, 124.5, bw, 1.5);
+    }
+
     ctx.textAlign = "center";
-    ctx.font = uiFont(28, true);
-    ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 4, 8, 0.95)";
-    ctx.strokeText("你死了", W / 2, 112);
-    ctx.fillStyle = "#c8202f";
-    ctx.fillText("你死了", W / 2, 112);
-    ctx.font = uiFont(9.5, false);
-    ctx.fillStyle = "#9fe8ff";
-    ctx.fillText(dropped ? `掉落了 ${dropped} 魂，回去可以取回` : "身上没有魂可以掉落", W / 2, 138);
-    if (lost) {
-      ctx.fillStyle = "#a8909a";
-      ctx.fillText(`之前掉落的 ${lost} 魂已经消散`, W / 2, 154);
+    if (titleA > 0) {
+      ctx.globalAlpha = titleA;
+      ctx.font = uiFont(28, true);
+      ctx.lineWidth = 2.4; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 4, 8, 0.95)";
+      ctx.strokeText("你  死  了", W / 2, 110);
+      ctx.fillStyle = "#d42436";
+      ctx.fillText("你  死  了", W / 2, 110);
     }
-    if (bet) {
-      ctx.fillStyle = "#ff5e6c"; ctx.font = uiFont(11, true);
-      ctx.fillText(bet, W / 2, 174);
-      ctx.font = uiFont(9.5, false);
+
+    if (infoA > 0) {
+      ctx.globalAlpha = infoA;
+      ctx.font = uiFont(9.2, false);
+      ctx.fillStyle = "#9fe8ff";
+      ctx.fillText(dropped ? `掉落了 ${dropped} 魂，回到此处可以取回` : "身上没有魂可以掉落", W / 2, 146);
+      if (lost) {
+        ctx.fillStyle = "#a8909a";
+        ctx.fillText(`之前未取回的 ${lost} 魂已经消散`, W / 2, 162);
+      }
+      if (bet) {
+        ctx.fillStyle = "#ff5e6c"; ctx.font = uiFont(10.5, true);
+        ctx.fillText(bet, W / 2, 180);
+        ctx.font = uiFont(9.2, false);
+      }
+      const promptPulse = dt > 0.8 ? 0.72 + 0.28 * Math.sin(game.time * 4.5) : 0.4;
+      ctx.globalAlpha = infoA * promptPulse;
+      ctx.fillStyle = "#ebe2f8";
+      ctx.fillText("按 ENTER 或点击，在篝火醒来", W / 2, bet ? 204 : 190);
     }
-    ctx.fillStyle = "#ddd4ec";
-    ctx.fillText("按 ENTER 或点击，在篝火醒来", W / 2, bet ? 198 : 186);
     ctx.textAlign = "left";
+    ctx.restore();
   }
   else if (game.mode === "victory") {
-    ctx.fillStyle = "rgba(8, 6, 14, 0.8)";
+    const v = game.lastVictory || {};
+    const area = v.area || ROOMS[game.roomIdx]?.area || 1;
+    const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
+    const rank = v.rank || (rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B");
+    const vCls = CLASSES[game.hero?.classId] || CLASSES.swordsman;
+    const epicLabel = v.epicName || vCls.epicName || "[史诗] 赤炎魔剑";
+    const isFrost = area === 2;
+
+    ctx.fillStyle = "rgba(8, 6, 14, 0.84)";
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(20, 16, 32, 0.95)";
-    ctx.fillRect(92, 42, 296, 184);
-    ctx.strokeStyle = "#ffd347";
+    ctx.fillStyle = "rgba(18, 15, 30, 0.96)";
+    ctx.fillRect(78, 32, 324, 204);
+    ctx.strokeStyle = isFrost ? "#6ee7ff" : "#ffd347";
     ctx.lineWidth = 1.2;
-    ctx.strokeRect(92, 42, 296, 184);
+    ctx.strokeRect(78, 32, 324, 204);
     ctx.lineWidth = 0.6;
 
     ctx.textAlign = "center";
-    ctx.fillStyle = "#ffd347";
-    ctx.font = uiFont(16, true);
-    ctx.fillText("DUNGEON CLEAR · 地下城通关!", W / 2, 68);
+    ctx.fillStyle = isFrost ? "#6ee7ff" : "#ffd347";
+    ctx.font = uiFont(15.5, true);
+    const clearTitle = isFrost
+      ? (v.abyss ? "深渊 · 寒霜古墓征服!!" : "寒霜古墓 · 征服达成!")
+      : (v.abyss ? "深渊 · 暗影地牢通关!!" : "DUNGEON CLEAR · 地下城通关!");
+    ctx.fillText(clearTitle, W / 2, 56);
 
-    if (ROOMS[game.roomIdx].key === "throne") {
-      ctx.fillStyle = "#6ee7ff"; ctx.font = uiFont(8.5, false);
-      ctx.fillText("第二区域「寒霜古墓」已开放：营地左侧传送门", W / 2, 82);
+    if (v.unlockedAbyss) {
+      ctx.fillStyle = "#ff8590"; ctx.font = uiFont(8.2, true);
+      ctx.fillText("🔥 终局挑战「深渊试炼 (NG+)」已解锁！可在篝火或标题页开启", W / 2, 71);
+    } else if (v.unlockedArea2 || ROOMS[game.roomIdx]?.key === "throne") {
+      ctx.fillStyle = "#6ee7ff"; ctx.font = uiFont(8.2, false);
+      ctx.fillText("✦ 第二区域「寒霜古墓」已开放：营地左侧传送门", W / 2, 71);
+    } else if (isFrost) {
+      ctx.fillStyle = "#a8e6ff"; ctx.font = uiFont(8.2, false);
+      ctx.fillText("✦ 永冻霜骸领主已陨落 · 寒霜之冠归于沉寂", W / 2, 71);
     }
 
-    // Rank calculation
-    const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
-    const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
+    // Rank stamp
     ctx.font = monoFont(28, true);
     ctx.lineWidth = 2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(18, 6, 18, 0.9)";
-    ctx.strokeText(rank, W / 2 + 95, 118);
-    ctx.fillStyle = "#ff5e6c";
-    ctx.fillText(rank, W / 2 + 95, 118);
-    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.8, true);
-    ctx.fillText("通关评价", W / 2 + 95, 130);
+    ctx.strokeText(rank, W / 2 + 104, 114);
+    ctx.fillStyle = rank === "SSS" ? "#ffd347" : "#ff5e6c";
+    ctx.fillText(rank, W / 2 + 104, 114);
+    ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.6, true);
+    ctx.fillText(v.isNewRank ? "★ 新最高评价" : "通关评价", W / 2 + 104, 127);
 
     ctx.textAlign = "left";
-    ctx.fillStyle = "#ebe2f8"; ctx.font = uiFont(9.2, false);
-    ctx.fillText(`通关用时:  ${game.runTime.toFixed(1)} 秒`, 114, 98);
-    ctx.fillText(`最高连击:  ${game.maxCombo} HIT`, 114, 116);
-    ctx.fillText(`击杀怪物:  ${game.kills} 只`, 114, 134);
-    ctx.fillText(`受击次数:  ${game.hitsTaken} 次 · 死亡 ${game.deaths} 次`, 114, 152);
+    ctx.fillStyle = "#ebe2f8"; ctx.font = uiFont(8.8, false);
+    ctx.fillText(`通关用时:  ${game.runTime.toFixed(1)} 秒${v.isNewTime ? "  ★新纪录" : ""}`, 98, 92);
+    ctx.fillText(`最高连击:  ${game.maxCombo} HIT`, 98, 110);
+    ctx.fillText(`击杀怪物:  ${game.kills} 只`, 98, 128);
+    ctx.fillText(`受击次数:  ${game.hitsTaken} 次 · 死亡 ${game.deaths} 次`, 98, 146);
     ctx.fillStyle = "#ffd347";
-    ctx.fillText(`总得分:    ${game.score}  |  持有 ${game.progress.souls} 魂`, 114, 170);
-    const vCls = CLASSES[game.hero?.classId] || CLASSES.swordsman;
+    ctx.fillText(`总得分:    ${game.score}  |  持有 ${game.progress.souls} 魂`, 98, 164);
     ctx.fillStyle = "#ffcf40";
-    ctx.fillText(`★ 战利品: ${vCls.epicName || "[史诗] 赤炎魔剑"} (${vCls.name})`, 114, 186);
+    ctx.fillText(`★ 战利品:  ${epicLabel}${v.epicIsNew ? " [新解锁!]" : ""}`, 98, 182);
+    const col = collectionStats(game.hero?.classId || "swordsman", game.progress);
+    ctx.fillStyle = "#9fe8ff";
+    ctx.font = uiFont(8.0, false);
+    ctx.fillText(`装备图鉴:  ${col.count} / ${col.total}（${game.progress.lootMode ? "刷宝冒险" : "全装练习"}）`, 98, 198);
 
     ctx.textAlign = "center";
-    ctx.fillStyle = "#d93644";
-    ctx.fillRect(164, 196, 152, 22);
+    ctx.fillStyle = isFrost ? "#2b6cb0" : "#d93644";
+    ctx.fillRect(156, 206, 168, 22);
     ctx.lineWidth = 0.8;
     ctx.strokeStyle = "#ffd347";
-    ctx.strokeRect(164.4, 196.4, 151.2, 21.2);
-    ctx.fillStyle = "#fff"; ctx.font = uiFont(9.5, true);
-    ctx.fillText("按 ENTER 或点击 返回营地", W / 2, 210.5);
+    ctx.strokeRect(156.4, 206.4, 167.2, 21.2);
+    ctx.fillStyle = "#fff"; ctx.font = uiFont(9.2, true);
+    ctx.fillText(isFrost ? "按 ENTER 返回极寒前哨" : "按 ENTER 返回余烬营地", W / 2, 220.5);
     ctx.textAlign = "left";
   }
 }

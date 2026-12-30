@@ -19,6 +19,10 @@ export const game = {
   bannerText: "",
   bannerSub: "",
   bannerTimer: 0,
+  roomFade: 0,
+  bossIntro: null, // { name, sub, quote, area, timer, dur }
+  cutin: null,     // { classId, title, sub, timer, dur }
+  lastVictory: null, // { area, areaName, rank, isNewRank, isNewTime, unlockedArea2, unlockedAbyss, epicName, epicIsNew, abyss }
   camX: 0,
   camLead: 0,
   debugHitbox: false,

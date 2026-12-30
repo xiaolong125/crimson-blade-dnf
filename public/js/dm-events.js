@@ -55,6 +55,10 @@ export const powerOf = (skill) => SAME_POWER[skill] || (POWERS.includes(skill) ?
 export const MAX_FOES = 4, MAX_GROW = 5, MAX_REFORGE = 2;
 const MAX_MEMORY = 6;
 export const FOE_ROOMS = ROOMS.filter((r) => !r.safe && !r.boss).map((r) => r.key);
+export const reachableFoeRooms = (p) => {
+  const area2Open = Array.isArray(p?.visited) && p.visited.includes("frost_camp");
+  return ROOMS.filter((r) => !r.safe && !r.boss && (area2Open || (r.area || 1) === 1)).map((r) => r.key);
+};
 
 export const newDm = () => ({
   twist: null,   // { curse, boon, rooms }
@@ -105,7 +109,7 @@ function penalty(raw, classId, p) {
 
 function cleanEffect(raw, kind, classId, p) {
   const none = { type: "none" };
-  const room = pick(FOE_ROOMS, raw?.room), type = pick(["goblin", "skeleton"], raw?.enemy);
+  const room = pick(reachableFoeRooms(p), raw?.room), type = pick(["goblin", "skeleton"], raw?.enemy);
   switch (raw?.type) {
     case "wager":
       if (!has(WAGERS, raw.condition) || p.dm.wager || kind === "death") return none;
@@ -162,11 +166,12 @@ export function sanitizeDm(raw, classId, p) {
   dm.wound = raw.wound === true;
   dm.streak = clampInt(raw.streak, 0, 99);
   dm.refused = clampInt(raw.refused, 0, 99);
+  const openRooms = reachableFoeRooms(p);
   for (const f of list(raw.foes).slice(0, MAX_FOES)) {
     if (!f || !text(f.name, 12)) continue;
     const item = stealable(classId, p).some((it) => it.id === f.item) ? f.item : null; // also drops a second thief of one item
     dm.foes.push({ name: text(f.name, 12), type: pick(["goblin", "skeleton"], f.type), power: powerOf(f.power) ? f.power : null,
-      room: pick(FOE_ROOMS, f.room), grow: clampInt(f.grow, 0, MAX_GROW), item, hunt: f.hunt === true });
+      room: pick(openRooms, f.room), grow: clampInt(f.grow, 0, MAX_GROW), item, hunt: f.hunt === true });
   }
   dm.fed = clampInt(raw.fed, 0, 1e9);
   for (const id in raw.reforged) if (findItem(id)) dm.reforged[id] = clampInt(raw.reforged[id], 0, MAX_REFORGE);

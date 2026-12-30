@@ -1,9 +1,10 @@
 import { sfx } from "./audio.js";
 import { CLASSES } from "./data/classes.js";
+import { settings } from "./settings.js";
 import { game } from "./state.js";
 
 export function addShake(amount) {
-  game.shake = Math.max(game.shake, amount);
+  game.shake = Math.max(game.shake, amount * settings.shakeScale);
 }
 
 export function addPopup(x, y, text, color = "#ffffff", scale = 1) {

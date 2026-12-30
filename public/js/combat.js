@@ -6,7 +6,7 @@ import { ROOMS } from "./data/rooms.js";
 import { ruled } from "./dm-events.js";
 import { foeDefeated, note, onHeroDeath, summonDm } from "./dungeon-master.js";
 import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup } from "./fx.js";
-import { rollLoot } from "./loot.js";
+import { classEpicWeapon, rollLoot } from "./loot.js";
 import { dropSouls } from "./progress.js";
 import { writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -239,7 +239,7 @@ export function updateStatus(e, dt) {
   if (e.hp <= 0) onEnemyKilled(e);
 }
 
-const soulMul = () => (1 + game.hero.mods.souls) * (ruled(game.progress, "greedy") ? 2 : 1);
+const soulMul = () => (1 + game.hero.mods.souls) * (ruled(game.progress, "greedy") ? 2 : 1) * (game.progress?.abyss ? 1.5 : 1);
 const SOULS = { goblin: 40, skeleton: 90, wraith: 75, frost_knight: 115, elite: 300, boss: 2000, frost_boss: 2800 };
 
 export function onEnemyKilled(e) {
@@ -276,10 +276,16 @@ export function onEnemyKilled(e) {
     sfx.slam();
     burstParticles(e.x, e.z, 34, 42, "#ffd347", 170, 260);
     burstParticles(e.x, e.z, 26, 30, "#ff4757", 145, 220);
-    spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)));
+    const area = ROOMS[game.roomIdx]?.area || 1;
+    const epicDrop = classEpicWeapon(h.classId, new Set(game.progress.unlocked || []), area);
+    const epicLabel = epicDrop ? `[史诗] ${epicDrop.item.name}` : (CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑");
+    spawnPickup("epic", Math.max(80, Math.min(ROOMS[game.roomIdx].width - 80, e.x)), Math.max(FLOOR_TOP + 18, Math.min(FLOOR_BOT - 14, e.z)), 0, {
+      itemId: epicDrop?.id || null,
+      label: epicLabel,
+    });
     addPopup(e.x, e.z - 80, "BOSS 击破!!", "#ffd347", 1.45);
   } else {
-    const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress);
+    const drop = rollLoot(e.elite ? "elite" : "mob", h.classId, game.progress, ROOMS[game.roomIdx]?.area || 1);
     if (drop) {
       const rInfo = RARITY[drop.item.rarity];
       spawnPickup("loot", e.x, e.z, 0, { itemId: drop.id, rarity: drop.item.rarity, label: `[${rInfo.name}] ${drop.item.name}` });

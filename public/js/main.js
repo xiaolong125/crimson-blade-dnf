@@ -7,6 +7,7 @@ import { connectDm } from "./dungeon-master.js";
 import { buffer, resetJoy, syncTouchUI, updateBgmBtn, updateMuteBtn } from "./input.js";
 import { drawLoadingFade, failLoading, finishLoading, setProgress } from "./loading.js";
 import { closeMenu, toggleMenu } from "./menu.js";
+import { closePause, setPauseCallbacks, togglePause } from "./pause.js";
 import { render } from "./render.js";
 import { currentClassId, loadSave, writeSave } from "./save.js";
 import { syncScreen } from "./screen.js";
@@ -57,6 +58,7 @@ function loop(ts) {
   drawLoadingFade(ts);
   syncTouchUI();
   interactBtn.hidden = !(game.mode === "play" && nearBonfire());
+  if (pausePanel && game.mode !== "pause") pausePanel.hidden = true;
   requestAnimationFrame(loop);
 }
 
@@ -147,10 +149,15 @@ const bindBtn = (id, fn) => {
 const doToggleTouch = () => { sfx.unlock(); document.body.classList.toggle("touch-on"); };
 const doToggleBgm = () => { sfx.unlock(); bgm.toggleMute(); updateBgmBtn(); };
 const doToggleMute = () => { sfx.unlock(); sfx.muted = !sfx.muted; updateMuteBtn(); };
-const doToggleEquip = () => { sfx.unlock(); toggleMenu(); };
-const doRestart = () => { sfx.unlock(); if (game.mode === "title" || game.mode === "dm") return; closeMenu(); startRun(); };
-const doSelectHero = () => { sfx.unlock(); if (game.mode === "dm") return; writeSave(); closeMenu(); openCharacterSelect(); };
+const doToggleEquip = () => { sfx.unlock(); closePause(true); toggleMenu(); };
+const doTogglePause = () => { sfx.unlock(); closeMenu(true); togglePause(); };
+const doRestart = () => { sfx.unlock(); if (game.mode === "title" || game.mode === "dm") return; closeMenu(true); closePause(true); startRun(); };
+const doSelectHero = () => { sfx.unlock(); if (game.mode === "dm") return; writeSave(); closeMenu(true); closePause(true); openCharacterSelect(); };
 
+setPauseCallbacks({ onToggleFullscreen: toggleLandscapeFullscreen });
+
+bindBtn("btn-pause", doTogglePause);
+bindBtn("fs-pause", doTogglePause);
 bindBtn("btn-touch", doToggleTouch);
 bindBtn("fs-touch", doToggleTouch);
 bindBtn("btn-bgm", doToggleBgm);
@@ -182,6 +189,7 @@ window.addEventListener("resize", () => { if (fsMode) syncLandscapeRotation(); }
 window.addEventListener("orientationchange", () => { if (fsMode) setTimeout(syncLandscapeRotation, 120); });
 
 const interactBtn = document.getElementById("interact");
+const pausePanel = document.getElementById("pause-menu");
 interactBtn.onclick = () => { buffer.interact = 0.14; interactBtn.blur?.(); };
 // Souls picked up since the last bonfire live only in memory until something saves them
 document.addEventListener("visibilitychange", () => {

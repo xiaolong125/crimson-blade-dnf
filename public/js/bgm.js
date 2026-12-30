@@ -1,6 +1,7 @@
 // Original DNF-inspired Hi-bit Web Audio BGM Synthesizer
 // Uses only standard AudioContext nodes (Oscillator, Gain, BiquadFilter, BufferSource)
 // so it runs with zero external audio files and works in browsers & deterministic Node tests.
+import { setSetting, settings } from "./settings.js";
 
 const NOTE_CACHE = new Map();
 const SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
@@ -278,9 +279,15 @@ class BgmEngine {
     this.nextTime = this.ctx.currentTime + 0.04;
   }
 
+  get volume() { return settings.bgmVol; }
+  setVolume(v) {
+    setSetting("bgmVol", v);
+    this._syncGain();
+  }
+
   _targetGain() {
     if (this.muted || this.hidden || !this.trackId) return 0;
-    return 0.26 * this.duck;
+    return 0.26 * settings.bgmVol * this.duck;
   }
 
   _syncGain() {

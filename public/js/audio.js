@@ -1,4 +1,5 @@
 import { bgm } from "./bgm.js";
+import { setSetting, settings } from "./settings.js";
 
 class SoundEngine {
   constructor() {
@@ -6,6 +7,8 @@ class SoundEngine {
     this.out = null;
     this.muted = false;
   }
+  get volume() { return settings.sfxVol; }
+  setVolume(v) { setSetting("sfxVol", v); }
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -30,9 +33,10 @@ class SoundEngine {
       bgm.attach(this.ctx, this.out);
     }
   }
-  _noise(dur, vol = 0.14, hp = 600, lp = 4200) {
-    if (this.muted || !this.ctx) return;
-    const t = this.ctx.currentTime;
+  _noise(dur, vol = 0.14, hp = 600, lp = 4200, delay = 0) {
+    if (this.muted || !this.ctx || settings.sfxVol <= 0.001) return;
+    const t = this.ctx.currentTime + delay;
+    const v = vol * settings.sfxVol;
     const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const d = buf.getChannelData(0);
@@ -42,20 +46,21 @@ class SoundEngine {
     const f1 = this.ctx.createBiquadFilter(); f1.type = "highpass"; f1.frequency.value = hp;
     const f2 = this.ctx.createBiquadFilter(); f2.type = "lowpass"; f2.frequency.value = lp;
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(Math.max(0.001, v), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     src.connect(f1); f1.connect(f2); f2.connect(g); g.connect(this.out || this.ctx.destination);
     src.start(t);
   }
   _tone(type, f0, f1, dur, vol = 0.14, delay = 0) {
-    if (this.muted || !this.ctx) return;
+    if (this.muted || !this.ctx || settings.sfxVol <= 0.001) return;
     const t = this.ctx.currentTime + delay;
+    const v = vol * settings.sfxVol;
     const osc = this.ctx.createOscillator();
     osc.type = type;
     osc.frequency.setValueAtTime(f0, t);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     const g = this.ctx.createGain();
-    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(Math.max(0.001, v), t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     osc.connect(g); g.connect(this.out || this.ctx.destination);
     osc.start(t); osc.stop(t + dur + 0.01);
@@ -139,6 +144,48 @@ class SoundEngine {
   portal() {
     this._tone("sine", 330, 660, 0.22, 0.12);
     this._tone("triangle", 495, 990, 0.26, 0.10, 0.07);
+  }
+  uiMove() {
+    this._tone("triangle", 640, 480, 0.04, 0.07);
+  }
+  uiConfirm() {
+    this._tone("triangle", 520, 780, 0.07, 0.09);
+    this._tone("sine", 780, 1040, 0.09, 0.07, 0.04);
+  }
+  uiCancel() {
+    this._tone("triangle", 460, 290, 0.07, 0.08);
+  }
+  uiDeny() {
+    this._tone("sawtooth", 160, 105, 0.11, 0.09);
+    this._tone("square", 125, 85, 0.09, 0.05, 0.04);
+  }
+  equip() {
+    this._noise(0.05, 0.11, 1800, 5600);
+    this._tone("triangle", 420, 880, 0.07, 0.10);
+    this._tone("sine", 1180, 1460, 0.10, 0.07, 0.045);
+  }
+  levelUp() {
+    [440, 554.37, 659.25, 880].forEach((f, i) => {
+      this._tone("triangle", f, f * 1.005, 0.28, 0.10, i * 0.055);
+      this._tone("sine", f * 2, f * 2, 0.20, 0.04, i * 0.055);
+    });
+  }
+  forge() {
+    // Metallic anvil clang + shimmering overtone
+    this._noise(0.09, 0.18, 2200, 7000);
+    this._tone("square", 1120, 760, 0.18, 0.11);
+    this._tone("triangle", 1680, 1520, 0.34, 0.09, 0.02);
+    this._tone("sine", 2240, 2100, 0.40, 0.05, 0.03);
+  }
+  cutin() {
+    this._noise(0.24, 0.22, 650, 5200);
+    this._tone("sawtooth", 260, 920, 0.20, 0.14);
+    this._tone("triangle", 520, 1480, 0.26, 0.10, 0.06);
+  }
+  bossIntro() {
+    this._tone("sawtooth", 110, 68, 0.65, 0.18);
+    this._tone("triangle", 165, 110, 0.58, 0.12, 0.04);
+    this._noise(0.55, 0.16, 70, 680);
   }
 }
 

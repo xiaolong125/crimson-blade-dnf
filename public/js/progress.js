@@ -17,6 +17,7 @@ export const TOTAL_FLASKS = 4;
 export const MAX_FORGE = 5, FORGE_ATK = 2; // weapon levels bought with souls, and the attack each one adds
 export const FIRST_BONFIRE = "camp";
 export const AREA2_BONFIRE = "frost_camp"; // opened by clearing area 1
+export const RANK_ORDER = ["B", "A", "S", "SS", "SSS"];
 
 export function newProgress(classId) {
   return {
@@ -29,11 +30,38 @@ export function newProgress(classId) {
     visited: [FIRST_BONFIRE],     // bonfires available for travel
     dropped: null,                // { room, x, z, amount } left behind by the last death
     clears: 0,
+    records: {},                  // area1 / area2 -> { clears, bestRank, bestTime }
+    abyss: false,                 // NG+ Abyss challenge unlocked after conquering Area 2
     hints: [],                    // ids of the key hints that are done with, see hints.js
     unlocked: starterItems(classId), // equipment discovered via drops/chests/boss
-    lootMode: false,              // false = all gear open for free trial; true = DNF drop-to-unlock progression
+    lootMode: true,               // true = DNF drop-to-unlock adventure (default); false = free sandbox trial
     lootPity: 0,
     dm: newDm(),                  // the dungeon master's rules, enemies and memory
+  };
+}
+
+export const abyssUnlocked = (p) => (p?.records?.area2?.clears || 0) > 0;
+
+export function recordClear(p, area, rank, runTime) {
+  const key = area === 2 ? "area2" : "area1";
+  const prev = p.records[key];
+  const wasAbyssOpen = abyssUnlocked(p);
+  const rankIdx = RANK_ORDER.indexOf(rank);
+  const prevIdx = prev ? RANK_ORDER.indexOf(prev.bestRank) : -1;
+  const timeRounded = Math.max(1, Math.round(runTime * 10) / 10);
+  const isFirstAreaClear = !prev || prev.clears === 0;
+  const isNewRank = rankIdx > prevIdx;
+  const isNewTime = !prev || timeRounded < prev.bestTime;
+  p.records[key] = {
+    clears: (prev?.clears || 0) + 1,
+    bestRank: isNewRank ? rank : (prev?.bestRank || rank),
+    bestTime: isNewTime ? timeRounded : (prev?.bestTime || timeRounded),
+  };
+  return {
+    isFirstAreaClear,
+    isNewRank,
+    isNewTime,
+    unlockedAbyss: !wasAbyssOpen && abyssUnlocked(p),
   };
 }
 
@@ -113,8 +141,21 @@ export function sanitizeProgress(classId, raw) {
   const validIds = new Set(allClassItems(classId).map((x) => x.id));
   const rawUnlocked = Array.isArray(raw.unlocked) ? raw.unlocked.filter((id) => typeof id === "string" && validIds.has(id)) : [];
   p.unlocked = [...new Set([...starterItems(classId), ...rawUnlocked])];
-  p.lootMode = !!raw.lootMode;
+  p.lootMode = raw.lootMode !== undefined ? !!raw.lootMode : true;
   p.lootPity = int(raw.lootPity, 10);
+  if (raw.records && typeof raw.records === "object") {
+    for (const key of ["area1", "area2"]) {
+      const rec = raw.records[key];
+      if (!rec || typeof rec !== "object") continue;
+      const clears = int(rec.clears, 1e6);
+      if (clears <= 0) continue;
+      const bestRank = RANK_ORDER.includes(rec.bestRank) ? rec.bestRank : "B";
+      const t = Number(rec.bestTime);
+      const bestTime = Number.isFinite(t) && t > 0 ? Math.min(99999, Math.round(t * 10) / 10) : 999;
+      p.records[key] = { clears, bestRank, bestTime };
+    }
+  }
+  p.abyss = !!raw.abyss && abyssUnlocked(p);
   sanitizeDm(raw.dm, classId, p); // needs souls and dropped, so it comes last
   for (const slot in p.loadout) if (holderOf(p, p.loadout[slot])) p.loadout[slot] = CLASSES[classId].loadout[slot];
   return p;

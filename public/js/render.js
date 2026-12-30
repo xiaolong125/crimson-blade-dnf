@@ -154,6 +154,65 @@ export function heroFrame(h) {
 }
 export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroFrame(game.hero)];
 
+function drawPortalArch(px, col, core, open, label, alignRight) {
+  const topY = FLOOR_TOP - 32;
+  const hgt = FLOOR_BOT - FLOOR_TOP + 26;
+  const pulse = open ? 0.5 + 0.5 * Math.sin(game.time * 5.8 + px * 0.05) : 0;
+  ctx.save();
+  // Stone pillar frame around the rift
+  ctx.fillStyle = "#191525";
+  ctx.fillRect(px - 13, topY - 4, 26, 6);
+  ctx.fillRect(px - 13, topY, 4, hgt);
+  ctx.fillRect(px + 9, topY, 4, hgt);
+  ctx.fillStyle = "#3c3452";
+  ctx.fillRect(px - 12, topY - 3, 24, 2);
+  ctx.fillRect(px - 12, topY + 2, 2, hgt - 4);
+  ctx.fillRect(px + 10, topY + 2, 2, hgt - 4);
+  // Glowing runic energy curtain
+  ctx.globalAlpha = open ? 0.34 + pulse * 0.24 : 0.16;
+  ctx.fillStyle = col;
+  ctx.fillRect(px - 9, topY + 2, 18, hgt - 3);
+  if (open) {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.28 + pulse * 0.22;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(px, topY + hgt * 0.55, 16, hgt * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    // Deterministic rising energy wisps inside the portal
+    for (let i = 0; i < 6; i++) {
+      const f = (game.time * (0.55 + i * 0.09) + i * 0.19) % 1;
+      const wy = Math.round(topY + hgt - 4 - f * (hgt - 8));
+      const wx = Math.round(px + Math.sin(game.time * 4 + i * 2.1) * 5);
+      ctx.globalAlpha = (1 - f) * 0.85;
+      ctx.fillStyle = i % 2 === 0 ? core : col;
+      ctx.fillRect(wx - 1, wy, 2, 3);
+    }
+  }
+  ctx.globalAlpha = open ? 0.82 : 0.35;
+  ctx.fillStyle = core;
+  ctx.fillRect(px - 3, topY + 6, 6, hgt - 10);
+  // Floating destination sign
+  if (label) {
+    ctx.globalAlpha = 0.94;
+    const lw = Math.max(54, label.length * 7.2 + 12);
+    const lx = alignRight ? px - lw - 12 : px + 12;
+    const ly = topY + 2;
+    ctx.fillStyle = "rgba(10, 8, 20, 0.86)";
+    ctx.fillRect(lx, ly, lw, 13);
+    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = col;
+    ctx.strokeRect(lx + 0.3, ly + 0.3, lw - 0.6, 12.4);
+    ctx.fillStyle = col;
+    ctx.font = uiFont(6.8, true);
+    ctx.textAlign = "center";
+    ctx.fillText(label, lx + lw / 2, ly + 9.2);
+    ctx.textAlign = "left";
+  }
+  ctx.restore();
+}
+
 function renderBackground(room) {
   // Seamless horizontal tiling of the room's 480x270 ASF Hi-bit dungeon plate
   // round(), like the sprites: floor() made props jitter 1px against the floor while panning
@@ -173,42 +232,22 @@ function renderBackground(room) {
   // Right-side glowing room portal when room is cleared (within same area)!
   const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (room.area || 1);
   if (game.roomCleared && nextSameArea) {
-    const px = Math.round(room.width - 20 - game.camX);
-    if (px < W + 30) {
-      const pulse = 0.5 + 0.5 * Math.sin(game.time * 7);
-      ctx.save();
-      ctx.globalAlpha = 0.35 + pulse * 0.25;
-      ctx.fillStyle = "#58d5ff";
-      ctx.fillRect(px - 10, FLOOR_TOP - 28, 22, FLOOR_BOT - FLOOR_TOP + 22);
-      ctx.globalAlpha = 0.85;
-      ctx.fillStyle = "#d8f8ff";
-      ctx.fillRect(px - 4, FLOOR_TOP - 18, 10, FLOOR_BOT - FLOOR_TOP + 6);
-      ctx.restore();
+    const px = Math.round(room.width - 18 - game.camX);
+    if (px < W + 34) {
+      const nextRoom = ROOMS[game.roomIdx + 1];
+      const col = nextRoom?.boss ? "#ff4757" : (room.area === 2 ? "#6ee7ff" : "#58d5ff");
+      const core = nextRoom?.boss ? "#ffd0a0" : "#e6fbff";
+      drawPortalArch(px, col, core, true, `${nextRoom?.name || "下一房间"} →`, true);
     }
   }
   // Left-side Frost Crypt / Camp Rift portal
   if (room.leftPortal && game.roomCleared) {
-    const lx = Math.round(14 - game.camX);
-    if (lx > -30) {
+    const lx = Math.round(16 - game.camX);
+    if (lx > -34) {
       const open = game.progress.visited.includes(room.leftPortal);
-      const pulse = open ? 0.5 + 0.5 * Math.sin(game.time * 6 + 1.2) : 0;
       const col = !open ? "#8a86a0" : room.area === 2 ? "#ff9b42" : "#6ee7ff";
       const core = !open ? "#3c3a4c" : room.area === 2 ? "#fff0c2" : "#e6fbff";
-      ctx.save();
-      ctx.globalAlpha = 0.32 + pulse * 0.24;
-      ctx.fillStyle = col;
-      ctx.fillRect(lx - 10, FLOOR_TOP - 24, 20, FLOOR_BOT - FLOOR_TOP + 18);
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = core;
-      ctx.fillRect(lx - 4, FLOOR_TOP - 14, 8, FLOOR_BOT - FLOOR_TOP + 4);
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = "rgba(10, 8, 20, 0.82)";
-      ctx.fillRect(lx + 10, FLOOR_TOP - 26, 56, 13);
-      ctx.lineWidth = 0.6;
-      ctx.strokeStyle = col; ctx.strokeRect(lx + 10.3, FLOOR_TOP - 25.7, 55.4, 12.4);
-      ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
-      ctx.fillText(open ? room.leftLabel || "← 传送门" : "通关后开启", lx + 14, FLOOR_TOP - 17);
-      ctx.restore();
+      drawPortalArch(lx, col, core, open, open ? (room.leftLabel || "← 传送门") : "通关一区开启", false);
     }
   }
 }
@@ -648,6 +687,26 @@ export function render() {
           || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "axe_windup"
           || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup";
         const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
+        // Phase 2 Enraged aura behind Boss so phase transition is unmistakable
+        if (isBoss && e.enraged && e.hp > 0) {
+          const sx = Math.round(e.x - game.camX), sy = Math.round(e.z - e.h);
+          const frost = e.type === "frost_boss";
+          const pulse = 0.5 + 0.5 * Math.sin(game.time * 10);
+          ctx.save();
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.16 + pulse * 0.10;
+          ctx.fillStyle = frost ? "#48c8ff" : "#ff2e4c";
+          ctx.beginPath(); ctx.ellipse(sx, sy - 42, 46 + pulse * 6, 54 + pulse * 4, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 0.55;
+          for (let k = 0; k < 8; k++) {
+            const p = (game.time * (1.2 + k * 0.14) + k * 0.17) % 1;
+            const ex = Math.round(sx + Math.sin(game.time * 5 + k * 1.9) * 34);
+            const ey = Math.round(sy - 8 - p * 92);
+            ctx.fillStyle = k % 2 === 0 ? (frost ? "#d8f8ff" : "#ffd347") : (frost ? "#4aa3ff" : "#ff4757");
+            ctx.fillRect(ex, ey, 2, 3);
+          }
+          ctx.restore();
+        }
         drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
           flash: e.flash > 0,
           gold: e.superArmor && e.flash <= 0,
@@ -767,6 +826,15 @@ export function render() {
       z: h.z,
       draw: () => {
         renderShadow(h.x, h.z, 19, 6, h.h);
+        const deadT = game.mode === "gameover" ? Math.min(1, Math.max(0, (game.time - game.overlayAt) / 0.48)) : 0;
+        if (deadT > 0) {
+          const sp = IMG[CLASSES[h.classId].sprites]?.hurt || getHeroSprite();
+          drawSprite(sp, h.x - h.facing * deadT * 8, h.z, Math.max(0, h.h * (1 - deadT)), h.facing, {
+            rot: -1.42 * (1 - Math.pow(1 - deadT, 2)),
+            alpha: 1 - deadT * 0.22,
+          });
+          return;
+        }
         const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && !h.state.endsWith("awaken");
         const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
         const spin = ACTIONS[h.state]?.spin;
@@ -867,5 +935,152 @@ export function render() {
   }
 
   if (game.hero && ["play", "pause", "menu"].includes(game.mode)) renderHUD();
+
+  renderAwakeningCutin();
+  renderBossIntroCinematic();
+
+  // Smooth fade-in curtain when entering a room
+  if (game.roomFade > 0 && game.mode === "play") {
+    ctx.fillStyle = `rgba(7, 5, 12, ${(game.roomFade * 0.92).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
   renderOverlay();
+}
+
+function renderAwakeningCutin() {
+  const c = game.cutin;
+  if (!c || c.timer <= 0 || game.mode !== "play") return;
+  const cls = CLASSES[c.classId] || CLASSES.swordsman;
+  const pal = cls.pillarPal || ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"];
+  const p = 1 - c.timer / c.dur;
+  const enter = Math.min(1, p / 0.14);
+  const exit = p > 0.76 ? (p - 0.76) / 0.24 : 0;
+  const easeIn = 1 - Math.pow(1 - enter, 3);
+  const alpha = Math.max(0, Math.min(1, enter * 1.4) * (1 - exit));
+  const slideX = Math.round((1 - easeIn) * -140 + exit * 90);
+  const bandY = 76;
+  const bandH = 62;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  // Dark dramatic backdrop band + class-colored edge trim
+  ctx.fillStyle = "rgba(8, 5, 14, 0.86)";
+  ctx.fillRect(0, bandY, W, bandH);
+  ctx.fillStyle = pal[0];
+  ctx.globalAlpha = alpha * 0.65;
+  ctx.fillRect(0, bandY + 4, W, bandH - 8);
+  // Crisp horizontal speedlines (100% deterministic)
+  ctx.globalAlpha = alpha * 0.55;
+  for (let i = 0; i < 14; i++) {
+    const sy = bandY + 5 + ((i * 19) % (bandH - 10));
+    const speed = 380 + (i % 4) * 140;
+    const len = 48 + (i % 5) * 28;
+    const sx = ((Math.round(game.time * speed) + i * 97) % (W + len)) - len;
+    ctx.fillStyle = i % 3 === 0 ? pal[3] : pal[2];
+    ctx.fillRect(sx, sy, len, i % 3 === 0 ? 2 : 1);
+  }
+  // Top & bottom glowing neon trim
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = pal[2];
+  ctx.fillRect(0, bandY, W, 2);
+  ctx.fillRect(0, bandY + bandH - 2, W, 2);
+  ctx.fillStyle = pal[3];
+  ctx.fillRect(0, bandY + 2, W, 1);
+  ctx.fillRect(0, bandY + bandH - 3, W, 1);
+
+  // Clipped zoomed Hi-bit Hero portrait bust inside the cut-in strip (framed around head & upper torso)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, bandY + 2, W, bandH - 4);
+  ctx.clip();
+  const grp = IMG[cls.sprites];
+  const sp = (c.classId === "ranger" ? grp?.atk1 : grp?.idle0) || grp?.upper || grp?.idle0;
+  if (sp) {
+    const sc = 1.45;
+    const dw = Math.round(sp.w * sc), dh = Math.round(sp.h * sc);
+    const dx = Math.round(92 + slideX * 0.65 - sp.ax * sc);
+    const dy = Math.round(bandY - 4);
+    // Glowing ghost rim behind portrait
+    ctx.globalAlpha = alpha * 0.55;
+    ctx.drawImage(sp.gold, dx - 3, dy, dw, dh);
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sp.img, dx, dy, dw, dh);
+  }
+  ctx.restore();
+
+  // Bold Awakening Skill Calligraphy
+  const tx = Math.round(288 - slideX * 0.45);
+  ctx.textAlign = "center";
+  ctx.fillStyle = pal[2];
+  ctx.font = monoFont(7.2, true);
+  ctx.fillText(`✦ ${c.sub.toUpperCase()} ✦`, tx, bandY + 19);
+
+  ctx.font = uiFont(22, true);
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(10, 4, 14, 0.96)";
+  ctx.strokeText(`${c.title}!!`, tx, bandY + 46);
+  ctx.fillStyle = pal[3];
+  ctx.fillText(`${c.title}!!`, tx, bandY + 46);
+  ctx.textAlign = "left";
+  ctx.restore();
+}
+
+function renderBossIntroCinematic() {
+  const bi = game.bossIntro;
+  if (!bi || bi.timer <= 0 || game.mode !== "play") return;
+  const p = 1 - bi.timer / bi.dur;
+  const barIn = Math.min(1, p / 0.12);
+  const barOut = p > 0.80 ? (p - 0.80) / 0.20 : 0;
+  const barH = Math.round(18 * barIn * (1 - barOut));
+  const cardAlpha = Math.max(0, Math.min(1, (p - 0.06) / 0.14) * (1 - barOut));
+  const isFrost = bi.area === 2;
+  const accent = isFrost ? "#6ee7ff" : "#ff4757";
+  const accentSoft = isFrost ? "#b8f4ff" : "#ffd347";
+
+  ctx.save();
+  // Cinematic letterbox bars
+  if (barH > 0) {
+    ctx.fillStyle = "rgba(6, 4, 10, 0.92)";
+    ctx.fillRect(0, 0, W, barH);
+    ctx.fillRect(0, H - barH, W, barH);
+    ctx.fillStyle = accent;
+    ctx.globalAlpha = 0.6 * (1 - barOut);
+    ctx.fillRect(0, barH, W, 1);
+    ctx.fillRect(0, H - barH - 1, W, 1);
+  }
+  // Dramatic Boss Title Plaque
+  if (cardAlpha > 0) {
+    ctx.globalAlpha = cardAlpha;
+    const cy = 82;
+    const ch = 64;
+    ctx.fillStyle = "rgba(8, 5, 14, 0.84)";
+    ctx.fillRect(0, cy, W, ch);
+    ctx.fillStyle = accent;
+    ctx.fillRect(0, cy, W, 1.5);
+    ctx.fillRect(0, cy + ch - 1.5, W, 1.5);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = accent;
+    ctx.font = monoFont(7.2, true);
+    const tag = game.progress?.abyss ? `WARNING · 深渊领主 · ${bi.sub}` : `WARNING · ${bi.sub}`;
+    ctx.fillText(tag, W / 2, cy + 16);
+
+    ctx.font = uiFont(16.5, true);
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(10, 4, 12, 0.95)";
+    ctx.strokeText(bi.name, W / 2, cy + 37);
+    ctx.fillStyle = accentSoft;
+    ctx.fillText(bi.name, W / 2, cy + 37);
+
+    if (bi.quote) {
+      ctx.fillStyle = "#e2daf0";
+      ctx.font = uiFont(8.2, false);
+      ctx.fillText(bi.quote, W / 2, cy + 54);
+    }
+    ctx.textAlign = "left";
+  }
+  ctx.restore();
 }

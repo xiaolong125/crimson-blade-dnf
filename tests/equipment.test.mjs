@@ -309,12 +309,18 @@ test("召唤物吸引敌人、会到期、重复召唤不叠加", () => {
   game.enemies = [dummy(400)]; step(600); assert.equal(game.allies.length, 0);
 });
 
-test("装备界面：打开即暂停，安全区可换装，战斗区只能看", () => {
+test("装备界面：打开即暂停，安全区可换装，战斗区只能看，默认刷宝模式锁定未解锁装备", () => {
   const h = fresh({ dx: 300 }); down("KeyD"); step(3); const x = h.x;
   down("KeyB"); assert.equal(game.mode, "menu"); step(30); assert.equal(h.x, x);
   down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "rusty_greatsword");
   down("KeyB"); assert.equal(game.mode, "play"); step(5); assert.equal(h.vx, 0);
   world.loadRoom(roomIndex("camp"));
+  // Default lootMode=true locks unowned gear until dropped
+  assert.equal(game.progress.lootMode, true);
+  down("KeyB"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "rusty_greatsword");
+  down("KeyB");
+  // Unlocking items (or switching to practice mode) lets camp equip immediately
+  game.progress.unlocked.push("gale_rapier", "bone_horn");
   down("KeyB"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.weapon, "gale_rapier"); assert.equal(h.slots.weapon, "swd_stabs");
   down("ArrowRight"); down("ArrowDown"); down("Enter"); assert.equal(h.loadout.relic, "bone_horn");
   down("KeyB"); world.startRun(); assert.equal(game.hero.loadout.relic, "bone_horn"); // the build survives

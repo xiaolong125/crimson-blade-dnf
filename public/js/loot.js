@@ -19,13 +19,14 @@ export function allClassItems(classId) {
   return out;
 }
 
-export function classEpicWeapon(classId, owned = null) {
+export function classEpicWeapon(classId, owned = null, area = 1) {
   const epics = allClassItems(classId).filter((x) => x.slot === "weapon" && x.item.rarity === "epic");
+  const ordered = area === 2 && epics.length > 1 ? [epics[1], epics[0], ...epics.slice(2)] : epics;
   if (owned) {
-    const fresh = epics.find((x) => !owned.has(x.id));
+    const fresh = ordered.find((x) => !owned.has(x.id));
     if (fresh) return fresh;
   }
-  return epics[0] || null;
+  return ordered[0] || null;
 }
 
 export function isUnlocked(p, id) {
@@ -45,16 +46,17 @@ function pick(list) {
 }
 
 // source: "mob" | "elite" | "chest" | "boss"
-export function rollLoot(source, classId, p) {
+export function rollLoot(source, classId, p, area = 1) {
   const owned = new Set(p?.unlocked || starterItems(classId));
-  if (source === "boss") return classEpicWeapon(classId, owned);
+  const abyss = !!p?.abyss;
+  if (source === "boss") return classEpicWeapon(classId, owned, area);
 
   if (source === "elite") {
     const pity = p?.lootPity || 0;
-    const hit = pity >= 2 || Math.random() < 0.45;
+    const hit = pity >= 2 || Math.random() < (abyss ? 0.65 : 0.45);
     if (p) p.lootPity = hit ? 0 : pity + 1;
     if (!hit) return null;
-    const pool = allClassItems(classId).filter((x) => (x.slot === "relic" || x.slot === "ring") && x.item.rarity !== "epic");
+    const pool = allClassItems(classId).filter((x) => (x.slot === "relic" || x.slot === "ring") && (abyss || x.item.rarity !== "epic"));
     const fresh = pool.filter((x) => !owned.has(x.id));
     return pick(fresh.length ? fresh : pool);
   }
@@ -65,8 +67,8 @@ export function rollLoot(source, classId, p) {
     return pick(fresh.length ? fresh : pool);
   }
 
-  // Regular mob: 12% drop chance, prefers uncollected non-epic items
-  if (Math.random() >= 0.12) return null;
+  // Regular mob: 12% drop chance (20% in Abyss), prefers uncollected non-epic items
+  if (Math.random() >= (abyss ? 0.20 : 0.12)) return null;
   const pool = allClassItems(classId).filter((x) => x.item.rarity !== "epic");
   const fresh = pool.filter((x) => !owned.has(x.id));
   return pick(fresh.length ? fresh : pool);

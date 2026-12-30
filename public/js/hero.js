@@ -80,11 +80,18 @@ function startHeroState(st) {
   if (st !== "idle") h.comboGrace = 0;
 }
 
+const AWAKEN_SKILLS = new Set(["awaken", "str_awaken", "rng_awaken", "mag_meteor"]);
+
 function startAction(id) {
   const h = game.hero, act = ACTIONS[id];
   startHeroState(id);
   h.superArmor = !!act.armor;
   if (act.invuln) h.invuln = Math.max(h.invuln, act.invuln);
+  if (AWAKEN_SKILLS.has(id)) {
+    const cls = CLASSES[h.classId];
+    game.cutin = { classId: h.classId, title: act.name, sub: `${cls.name} · 觉醒解放`, timer: 0.92, dur: 0.92 };
+    sfx.cutin();
+  }
   if (act.start) runFx(act.start, 0);
 }
 

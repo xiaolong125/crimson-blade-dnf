@@ -3,12 +3,15 @@ import { bgm } from "./bgm.js";
 import { H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { SKILLS } from "./data/skills.js";
-import { LINK_WINDOW, activeSlot, skillCost } from "./equipment.js";
+import { LINK_WINDOW, activeSlot, applyLoadout, skillCost } from "./equipment.js";
 import { CLASS_ORDER, TITLE_LAYOUT } from "./hud.js";
 import { sealed } from "./dm-events.js";
 import { handleDmKey } from "./dungeon-master.js";
+import { isUnlocked } from "./loot.js";
 import { handleMenuKey, openMenu } from "./menu.js";
-import { currentClassId } from "./save.js";
+import { handlePauseKey, togglePause } from "./pause.js";
+import { abyssUnlocked } from "./progress.js";
+import { currentClassId, writeSave } from "./save.js";
 import { canvas } from "./screen.js";
 import { game } from "./state.js";
 import { continueFromOverlay, selectClass } from "./world.js";
@@ -32,24 +35,63 @@ function canvasPointFromClient(clientX, clientY) {
   };
 }
 
+function toggleTitleLootMode() {
+  const p = game.progress, h = game.hero;
+  if (!p) return;
+  p.lootMode = !p.lootMode;
+  if (p.lootMode && h) {
+    const def = CLASSES[h.classId].loadout;
+    for (const slot in p.loadout) {
+      if (p.loadout[slot] && !isUnlocked(p, p.loadout[slot])) p.loadout[slot] = def[slot];
+    }
+    applyLoadout(h);
+  }
+  writeSave();
+  sfx.uiConfirm();
+}
+
+function toggleTitleAbyssMode() {
+  const p = game.progress;
+  if (!p || !abyssUnlocked(p)) { sfx.uiDeny(); return; }
+  p.abyss = !p.abyss;
+  writeSave();
+  sfx.uiConfirm();
+}
+
+function inBox(pt, box) {
+  return pt.x >= box.x && pt.x <= box.x + box.w && pt.y >= box.y && pt.y <= box.y + box.h;
+}
+
 function handleCanvasTap(clientX, clientY) {
   if (game.mode === "title") {
     if (typeof clientX === "number" && typeof clientY === "number") {
       const pt = canvasPointFromClient(clientX, clientY);
+      if (inBox(pt, TITLE_LAYOUT.modeBtn)) { toggleTitleLootMode(); return; }
+      if (inBox(pt, TITLE_LAYOUT.abyssBtn)) { toggleTitleAbyssMode(); return; }
       for (const card of TITLE_LAYOUT.cards) {
-        if (pt.x >= card.x && pt.x <= card.x + card.w && pt.y >= card.y && pt.y <= card.y + card.h) {
+        if (inBox(pt, card)) {
           if (card.id !== currentClassId()) {
             selectClass(card.id);
-            sfx.coin();
+            sfx.uiMove();
             return;
           }
+          sfx.uiConfirm();
           continueFromOverlay();
           return;
         }
       }
     }
+    sfx.uiConfirm();
     continueFromOverlay();
     return;
+  }
+  if (game.mode === "play" && typeof clientX === "number" && typeof clientY === "number") {
+    const pt = canvasPointFromClient(clientX, clientY);
+    if (pt.x >= 420 && pt.x <= 474 && pt.y >= H - 25 && pt.y <= H - 3) {
+      if (pt.y < H - 14) openMenu(false);
+      else togglePause();
+      return;
+    }
   }
   if (isOverlay()) continueFromOverlay();
 }
@@ -124,35 +166,46 @@ window.addEventListener("keydown", (e) => {
     if (!e.repeat || e.code.startsWith("Arrow")) handleMenuKey(e.code);
     return;
   }
+  if (game.mode === "pause") {
+    e.preventDefault();
+    if (!e.repeat) handlePauseKey(e.code);
+    return;
+  }
   if ((e.code === "KeyB" || e.code === "Tab") && game.mode === "play") {
     e.preventDefault();
     if (!e.repeat) openMenu(false);
     return;
   }
   if (e.code === "KeyP" || e.code === "Escape") {
-    if (!e.repeat && (game.mode === "play" || game.mode === "pause")) {
-      game.mode = game.mode === "play" ? "pause" : "play";
+    if (!e.repeat && game.mode === "play") {
+      togglePause();
     }
     return;
   }
   if (game.mode === "title" && !e.repeat) {
     const idx = CLASS_ORDER.indexOf(currentClassId());
+    if (e.code === "Tab") {
+      e.preventDefault();
+      toggleTitleLootMode();
+      return;
+    }
     if (e.code === "ArrowLeft" || e.code === "KeyA") {
       selectClass(CLASS_ORDER[(idx - 1 + CLASS_ORDER.length) % CLASS_ORDER.length]);
-      sfx.coin();
+      sfx.uiMove();
       return;
     }
     if (e.code === "ArrowRight" || e.code === "KeyD") {
       selectClass(CLASS_ORDER[(idx + 1) % CLASS_ORDER.length]);
-      sfx.coin();
+      sfx.uiMove();
       return;
     }
     if (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3" || e.code === "Digit4") {
       const pick = CLASS_ORDER[Number(e.code.slice(-1)) - 1];
-      if (pick) { selectClass(pick); sfx.coin(); }
+      if (pick) { selectClass(pick); sfx.uiMove(); }
       return;
     }
     if (e.code === "Enter" || e.code === "Space" || e.code === "KeyJ") {
+      sfx.uiConfirm();
       continueFromOverlay();
       return;
     }
@@ -403,18 +456,16 @@ export function tickBuffers(dt) {
 
 export function updateMuteBtn() {
   const icon = sfx.muted ? "🔇" : "🔊";
-  const lbl = sfx.muted ? " 静音" : " 音效";
-  const btn = document.getElementById("btn-mute");
-  if (btn) btn.innerHTML = `${icon}<span class="btn-lbl">${lbl}</span>`;
-  const fsBtn = document.getElementById("fs-mute");
-  if (fsBtn) fsBtn.textContent = icon;
+  for (const id of ["btn-mute", "fs-mute"]) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = icon;
+  }
 }
 
 export function updateBgmBtn() {
   const icon = bgm.muted ? "🔕" : "🎵";
-  const lbl = bgm.muted ? " 关乐" : " 音乐";
-  const btn = document.getElementById("btn-bgm");
-  if (btn) btn.innerHTML = `${icon}<span class="btn-lbl">${lbl}</span>`;
-  const fsBtn = document.getElementById("fs-bgm");
-  if (fsBtn) fsBtn.textContent = icon;
+  for (const id of ["btn-bgm", "fs-bgm"]) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = icon;
+  }
 }

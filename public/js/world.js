@@ -12,8 +12,8 @@ import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, updateF
 import { updateHero } from "./hero.js";
 import { updateHints } from "./hints.js";
 import { tickBuffers } from "./input.js";
-import { classEpicWeapon, collectLoot } from "./loot.js";
-import { AREA2_BONFIRE, FIRST_BONFIRE } from "./progress.js";
+import { classEpicWeapon, collectLoot, findLootItem } from "./loot.js";
+import { AREA2_BONFIRE, FIRST_BONFIRE, recordClear } from "./progress.js";
 import { updateProjectiles } from "./projectiles.js";
 import { currentClassId, switchClass, writeSave } from "./save.js";
 import { game } from "./state.js";
@@ -191,12 +191,26 @@ export function loadRoom(idx) {
   game.camX = 0;
   game.camLead = 0;
   game.hitboxFlashes = [];
+  game.roomFade = 1.0;
+  game.cutin = null;
+  game.bossIntro = null;
   const d = game.progress.dropped;
   if (d?.room === r.key) game.pickups.push({ kind: "souls", x: d.x, z: d.z, h: 0, vx: 0, vz: 0, vh: 0, value: d.amount, age: 0 });
   game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
   game.bannerSub = r.sub;
-  game.bannerTimer = 2.4;
-  if (r.boss) sfx.bossRoar();
+  game.bannerTimer = r.boss ? 0 : 2.4;
+  if (r.boss) {
+    game.bossIntro = {
+      name: r.bossName || r.name,
+      sub: r.bossTitle || r.sub,
+      quote: r.bossQuote || "",
+      area: r.area || 1,
+      timer: 2.2,
+      dur: 2.2,
+    };
+    sfx.bossIntro();
+    sfx.bossRoar();
+  }
   onRoomEntered();
   spawnWave(0);
 }
@@ -206,8 +220,14 @@ export function spawnWave(wIdx) {
   const waves = game.activeWaves || r.waves;
   game.waveIdx = wIdx;
   const wave = waves[wIdx] || [];
+  const abyss = !!game.progress?.abyss;
   for (const s of wave) {
     const e = spawnEnemy(s);
+    if (abyss) {
+      e.hp = e.maxHp = Math.round(e.maxHp * 1.35);
+      e.atk = Math.round(e.atk * 1.20);
+      e.abyss = true;
+    }
     game.enemies.push(e);
     if (e.type === "boss" || e.type === "frost_boss") {
       const mul = 1 + bossBonus(game.progress.dm);
@@ -308,6 +328,15 @@ function updateWorldEffects(dt) {
 
   if (game.dimAlpha > 0) game.dimAlpha = Math.max(0, game.dimAlpha - 1.2 * dt);
   if (game.bannerTimer > 0) game.bannerTimer = Math.max(0, game.bannerTimer - dt);
+  if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - 3.4 * dt);
+  if (game.bossIntro) {
+    game.bossIntro.timer = Math.max(0, game.bossIntro.timer - dt);
+    if (game.bossIntro.timer <= 0) game.bossIntro = null;
+  }
+  if (game.cutin) {
+    game.cutin.timer = Math.max(0, game.cutin.timer - dt);
+    if (game.cutin.timer <= 0) game.cutin = null;
+  }
   if (game.epicBuffTimer > 0) game.epicBuffTimer = Math.max(0, game.epicBuffTimer - dt);
   if (game.lastTargetTimer > 0) game.lastTargetTimer = Math.max(0, game.lastTargetTimer - dt);
   if (game.comboTimer > 0) {
@@ -431,15 +460,36 @@ function updateWorldEffects(dt) {
           writeSave();
         }
       } else if (pk.kind === "epic") {
-        const epicName = CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑";
-        const epicItem = classEpicWeapon(h.classId, new Set(game.progress.unlocked || []));
+        const room = ROOMS[game.roomIdx];
+        const area = room?.area || 1;
+        const ownedBefore = new Set(game.progress.unlocked || []);
+        const epicItem = (pk.itemId ? findLootItem(pk.itemId) : null) || classEpicWeapon(h.classId, ownedBefore, area);
+        const epicIsNew = !!(epicItem && !ownedBefore.has(epicItem.id));
         if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
           game.progress.unlocked.push(epicItem.id);
         }
+        const epicName = epicItem ? `[史诗] ${epicItem.item.name}` : (CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑");
         // Clearing Area 1 opens Area 2: the camp's left portal and fast travel
-        if (ROOMS[game.roomIdx]?.key === "throne" && !game.progress.visited.includes(AREA2_BONFIRE)) {
+        let unlockedArea2 = false;
+        if (room?.key === "throne" && !game.progress.visited.includes(AREA2_BONFIRE)) {
           game.progress.visited.push(AREA2_BONFIRE);
+          unlockedArea2 = true;
         }
+        const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
+        const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
+        const rec = recordClear(game.progress, area, rank, game.runTime);
+        game.lastVictory = {
+          area,
+          areaName: area === 2 ? "寒霜古墓" : "暗影地牢",
+          rank,
+          isNewRank: rec.isNewRank,
+          isNewTime: rec.isNewTime,
+          unlockedArea2,
+          unlockedAbyss: rec.unlockedAbyss,
+          epicName,
+          epicIsNew,
+          abyss: !!game.progress.abyss,
+        };
         game.epicCollected = true;
         game.score += 10000;
         sfx.epicBeam();
@@ -447,7 +497,7 @@ function updateWorldEffects(dt) {
         game.mode = "victory";
         game.overlayAt = game.time;
         game.progress.clears += 1;
-        game.progress.bonfire = FIRST_BONFIRE;
+        game.progress.bonfire = area === 2 ? AREA2_BONFIRE : FIRST_BONFIRE;
         writeSave();
         summonDm("victory");
       }
