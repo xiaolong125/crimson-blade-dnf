@@ -36,7 +36,7 @@ test("完美闪避：慢动作、返还体力、下一击必暴击，只奖励�
   for (let i = 0; i < 40; i++) {
     const hero = fresh(); for (let r = 0; r < i; r++) Math.random();
     hero.critNext = 2; tap("KeyJ"); step(6);
-    crits += game.popups.some((p) => p.text.startsWith("CRIT")) ? 1 : 0;
+    crits += game.popups.some((p) => p.text.startsWith("暴击")) ? 1 : 0;
     assert.equal(hero.critNext, 0);
   }
   assert.equal(crits, 40);

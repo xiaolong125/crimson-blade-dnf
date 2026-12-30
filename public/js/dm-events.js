@@ -270,7 +270,7 @@ export function describe(ev, p) {
       const it = findItem(e.item);
       return `${it.name}被夺走\n「${e.name}」带着它躲在${roomName(e.room)}${powerOf(it.skill) ? `，会用${SKILLS[it.skill].name}对付你` : ""}\n打败它可以夺回并强化，你每次休息它都会变强`;
     }
-    case "feed": return `${terms(ev, p).fed} ${ev.kind === "death" ? "掉落的" : ""}魂被喂给了 Boss\nBoss 变强了，击败它可以连本带利拿回 1.5 倍`;
+    case "feed": return `${terms(ev, p).fed} ${ev.kind === "death" ? "掉落的" : ""}魂被喂给了领主\n领主变强了，击败它可以连本带利拿回 1.5 倍`;
     case "gift": return e.gift === "souls" ? `得到 ${e.amount} 魂` : e.gift === "heal" ? "生命和蓝量全部恢复" : "红瓶和蓝瓶各补充 1 瓶";
     default: return "";
   }

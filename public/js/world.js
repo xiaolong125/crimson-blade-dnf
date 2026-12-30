@@ -3,6 +3,7 @@ import { sfx } from "./audio.js";
 import { bonusMul, onDamageDealt, onEnemyKilled } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { ENEMIES, isBoss } from "./data/enemies.js";
 import { ROOMS } from "./data/rooms.js";
 import { bossBonus } from "./dm-events.js";
 import { growFoes, onRoomEntered, spawnFoes, summonDm, updateDm } from "./dungeon-master.js";
@@ -63,98 +64,17 @@ function refill(h) {
 
 let nextEntityId = 1;
 
-export function spawnEnemy(spec) {
-  const id = nextEntityId++;
-  if (spec.type === "goblin") {
-    return {
-      id, type: "goblin", name: "哥布林刀兵",
-      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
-      facing: -1,
-      hp: 88, maxHp: 88, atk: 18, speed: 74,
-      rangeX: 40, rangeZ: 18,
-      state: "idle", stateTime: 0, aiCd: 0.4 + Math.random() * 0.6,
-      flash: 0, shakeT: 0, superArmor: false,
-      bars: 1, didHit: false, deadTimer: 0, status: {},
-    };
-  }
-  if (spec.type === "skeleton") {
-    const elite = !!spec.elite;
-    return {
-      id, type: "skeleton",
-      name: elite ? "【精英】骸骨重斧将" : "骸骨重斧兵",
-      elite,
-      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
-      facing: -1,
-      hp: elite ? 245 : 155, maxHp: elite ? 245 : 155,
-      atk: elite ? 36 : 28, speed: elite ? 56 : 48,
-      rangeX: 48, rangeZ: 22,
-      state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.6,
-      flash: 0, shakeT: 0, superArmor: false,
-      bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
-      stagger: 0, maxStagger: elite ? 120 : 0, staggeredT: 0, staggerDelay: 0,
-    };
-  }
-  if (spec.type === "wraith") {
-    return {
-      id, type: "wraith", name: "霜魂射手",
-      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
-      facing: -1,
-      hp: 118, maxHp: 118, atk: 24, speed: 68,
-      rangeX: 215, rangeZ: 24,
-      state: "idle", stateTime: 0, aiCd: 0.6 + Math.random() * 0.5,
-      flash: 0, shakeT: 0, superArmor: false,
-      bars: 1, didHit: false, deadTimer: 0, status: {},
-    };
-  }
-  if (spec.type === "frost_knight") {
-    const elite = !!spec.elite;
-    return {
-      id, type: "frost_knight",
-      name: elite ? "【精英】永冻枪卫" : "冰铠猎手",
-      elite,
-      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
-      facing: -1,
-      hp: elite ? 310 : 190, maxHp: elite ? 310 : 190,
-      atk: elite ? 42 : 32, speed: elite ? 76 : 66,
-      rangeX: 62, rangeZ: 22,
-      state: "idle", stateTime: 0, aiCd: 0.5 + Math.random() * 0.5,
-      flash: 0, shakeT: 0, superArmor: false,
-      bars: elite ? 2 : 1, didHit: false, deadTimer: 0, status: {},
-      stagger: 0, maxStagger: elite ? 150 : 0, staggeredT: 0, staggerDelay: 0,
-    };
-  }
-  if (spec.type === "frost_boss") {
-    return {
-      id, type: "frost_boss", name: "永冻霜骸领主 · 弗罗斯特",
-      x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
-      facing: -1,
-      hp: 1550, maxHp: 1550, atk: 54, speed: 66,
-      rangeX: 82, rangeZ: 28,
-      state: "idle", stateTime: 0, aiCd: 0.85,
-      flash: 0, shakeT: 0, superArmor: false,
-      bars: 6, didHit: false, deadTimer: 0,
-      enraged: false, summonedAdds: false,
-      attackPattern: 0, rushDir: -1,
-      frostTargets: null,
-      telegraph: null, status: {},
-      stagger: 0, maxStagger: 380, staggeredT: 0, staggerDelay: 0,
-    };
-  }
-  // Boss: Obsidian Minotaur Lord
+export function spawnEnemy({ type, x, z, elite = false }) {
+  const { elite: upgrade, boss, aiCd: [cooldown, spread], ...stats } = ENEMIES[type];
+  if (elite) Object.assign(stats, upgrade);
   return {
-    id, type: "boss", name: "暗影牛头巨兽 · 巴尔萨泽",
-    x: spec.x, z: spec.z, h: 0, vx: 0, vz: 0, vh: 0,
-    facing: -1,
-    hp: 1200, maxHp: 1200, atk: 48, speed: 58,
-    rangeX: 74, rangeZ: 28,
-    state: "idle", stateTime: 0, aiCd: 0.9,
-    flash: 0, shakeT: 0, superArmor: false,
-    bars: 5, didHit: false, deadTimer: 0,
-    enraged: false, summonedAdds: false,
-    attackPattern: 0, rushDir: -1,
-    leapTarget: null,
-    telegraph: null, status: {},
-    stagger: 0, maxStagger: 320, staggeredT: 0, staggerDelay: 0,
+    id: nextEntityId++, type, elite, ...stats,
+    x, z, h: 0, vx: 0, vz: 0, vh: 0, facing: -1,
+    maxHp: stats.hp,
+    state: "idle", stateTime: 0,
+    aiCd: spread ? cooldown + Math.random() * spread : cooldown,
+    flash: 0, shakeT: 0, superArmor: false, didHit: false, deadTimer: 0, status: {},
+    stagger: 0, staggeredT: 0, staggerDelay: 0,
   };
 }
 
@@ -196,7 +116,7 @@ export function loadRoom(idx) {
   game.bossIntro = null;
   const d = game.progress.dropped;
   if (d?.room === r.key) game.pickups.push({ kind: "souls", x: d.x, z: d.z, h: 0, vx: 0, vz: 0, vh: 0, value: d.amount, age: 0 });
-  game.bannerText = r.boss ? "WARNING · 领主降临" : r.name;
+  game.bannerText = r.boss ? "领主降临" : r.name;
   game.bannerSub = r.sub;
   game.bannerTimer = r.boss ? 0 : 2.4;
   if (r.boss) {
@@ -229,12 +149,12 @@ export function spawnWave(wIdx) {
       e.abyss = true;
     }
     game.enemies.push(e);
-    if (e.type === "boss" || e.type === "frost_boss") {
+    if (isBoss(e)) {
       const mul = 1 + bossBonus(game.progress.dm);
       e.hp = e.maxHp = Math.round(e.maxHp * mul);
       e.atk = Math.round(e.atk * (1 + (mul - 1) / 2));
     }
-    burstParticles(e.x, e.z, 18, 12, (e.type === "boss" || e.type === "frost_boss") ? "#ff4757" : "#a074ff", 70);
+    burstParticles(e.x, e.z, 18, 12, isBoss(e) ? "#ff4757" : "#a074ff", 70);
   }
   if (wave.length && wIdx === waves.length - 1) spawnFoes();
 }
@@ -286,7 +206,7 @@ export function startRun() {
   });
   // The clear-screen tally covers a whole attempt, deaths included; only leaving camp starts a new one
   if (p.bonfire === FIRST_BONFIRE) {
-    Object.assign(game, { runTime: 0, score: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0, epicCollected: false });
+    Object.assign(game, { runTime: 0, score: 0, hitsTaken: 0, kills: 0, maxCombo: 0, deaths: 0 });
   }
   game.hero = createHero();
   arriveAtBonfire(p.bonfire);
@@ -322,29 +242,9 @@ export function travelTo(key) {
   writeSave();
 }
 
-function updateWorldEffects(dt) {
+// The awakening's blood-sword pillars
+function updatePillars(dt) {
   const h = game.hero;
-  const r = ROOMS[game.roomIdx];
-
-  if (game.dimAlpha > 0) game.dimAlpha = Math.max(0, game.dimAlpha - 1.2 * dt);
-  if (game.bannerTimer > 0) game.bannerTimer = Math.max(0, game.bannerTimer - dt);
-  if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - 3.4 * dt);
-  if (game.bossIntro) {
-    game.bossIntro.timer = Math.max(0, game.bossIntro.timer - dt);
-    if (game.bossIntro.timer <= 0) game.bossIntro = null;
-  }
-  if (game.cutin) {
-    game.cutin.timer = Math.max(0, game.cutin.timer - dt);
-    if (game.cutin.timer <= 0) game.cutin = null;
-  }
-  if (game.epicBuffTimer > 0) game.epicBuffTimer = Math.max(0, game.epicBuffTimer - dt);
-  if (game.lastTargetTimer > 0) game.lastTargetTimer = Math.max(0, game.lastTargetTimer - dt);
-  if (game.comboTimer > 0) {
-    game.comboTimer -= dt;
-    if (game.comboTimer <= 0) game.combo = 0;
-  }
-
-  // Awakening Blood-Sword Pillars
   for (let i = game.pillars.length - 1; i >= 0; i--) {
     const p = game.pillars[i];
     if (p.delay > 0) { p.delay -= dt; continue; }
@@ -367,9 +267,9 @@ function updateWorldEffects(dt) {
           game.lastTarget = e; game.lastTargetTimer = 4.5;
           game.score += dmg * 3;
           registerCombo(1);
-          if (e.type !== "boss" && e.type !== "frost_boss") { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
+          if (!isBoss(e)) { e.state = "hurt"; e.stateTime = 0; e.vh = -215; e.h = Math.max(e.h, 2); }
           const spark = CLASSES[h.classId].look?.spark || "#ff66ff";
-          addPopup(e.x, e.z - e.h - 56, `CRIT ${dmg}!`, spark, 1.3);
+          addPopup(e.x, e.z - e.h - 56, `暴击 ${dmg}!`, spark, 1.3);
           burstParticles(e.x, e.z, e.h + 28, 8, spark, 135);
           spawnImpact(e.x, e.z, e.h + 30, h.facing, spark, true);
           game.hitStop = Math.max(game.hitStop, 0.045);
@@ -383,21 +283,111 @@ function updateWorldEffects(dt) {
           const dmg = Math.round(h.atk * 4.5);
           pr.flash = 0.12; pr.shakeT = 0.24; pr.wobbleDir = h.facing;
           registerCombo(1);
-          addPopup(pr.x, pr.z - 56, `CRIT ${dmg}!`, CLASSES[h.classId].look?.spark || "#ffd347", 1.2);
+          addPopup(pr.x, pr.z - 56, `暴击 ${dmg}!`, CLASSES[h.classId].look?.spark || "#ffd347", 1.2);
           burstParticles(pr.x, pr.z, 28, 8, "#ffd347", 120);
         }
       }
     }
     if (p.age >= p.dur) game.pillars.splice(i, 1);
   }
+}
 
-  // Props flash/shake
-  for (const p of game.props) {
-    if (p.flash > 0) p.flash = Math.max(0, p.flash - dt);
-    if (p.shakeT > 0) p.shakeT = Math.max(0, p.shakeT - dt);
+// The boss's last drop ends the run
+function collectEpic(pk) {
+  const h = game.hero;
+  const room = ROOMS[game.roomIdx];
+  const area = room?.area || 1;
+  const ownedBefore = new Set(game.progress.unlocked || []);
+  const epicItem = (pk.itemId ? findLootItem(pk.itemId) : null) || classEpicWeapon(h.classId, ownedBefore, area);
+  const epicIsNew = !!(epicItem && !ownedBefore.has(epicItem.id));
+  if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
+    game.progress.unlocked.push(epicItem.id);
   }
+  const epicName = epicItem ? `[史诗] ${epicItem.item.name}` : (CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑");
+  // Clearing Area 1 opens Area 2: the camp's left portal and fast travel
+  let unlockedArea2 = false;
+  if (room?.key === "throne" && !game.progress.visited.includes(AREA2_BONFIRE)) {
+    game.progress.visited.push(AREA2_BONFIRE);
+    unlockedArea2 = true;
+  }
+  const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
+  const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
+  const rec = recordClear(game.progress, area, rank, game.runTime);
+  game.lastVictory = {
+    area,
+    areaName: area === 2 ? "寒霜古墓" : "暗影地牢",
+    rank,
+    isNewRank: rec.isNewRank,
+    isNewTime: rec.isNewTime,
+    unlockedArea2,
+    unlockedAbyss: rec.unlockedAbyss,
+    epicName,
+    epicIsNew,
+    abyss: !!game.progress.abyss,
+  };
+  game.score += 10000;
+  sfx.epicBeam();
+  addPopup(pk.x, pk.z - 40, `获得 ${epicName}!`, "#ffd347", 1.3);
+  game.mode = "victory";
+  game.overlayAt = game.time;
+  game.progress.clears += 1;
+  game.progress.bonfire = area === 2 ? AREA2_BONFIRE : FIRST_BONFIRE;
+  writeSave();
+  summonDm("victory");
+}
 
-  // Pickups bounce & magnet collect
+function collectPickup(pk) {
+  const h = game.hero;
+  if (pk.kind === "soul") { // from crates; "souls" below is what a death left behind
+    game.progress.souls += pk.value;
+    sfx.coin();
+    addPopup(pk.x, pk.z - 22, `+${pk.value} 魂`, "#9fe8ff", 0.85);
+  } else if (pk.kind === "hp") {
+    if (h.hp < h.maxHp * 0.85) {
+      const heal = Math.round(h.maxHp * 0.32);
+      h.hp = Math.min(h.maxHp, h.hp + heal);
+      addPopup(pk.x, pk.z - 24, `+${heal} 生命`, "#ff5e6c", 1.0);
+    } else {
+      if (h.hpPots < game.progress.flasks.hp) h.hpPots += 1;
+      addPopup(pk.x, pk.z - 24, "红瓶补充", "#ff5e6c", 0.95);
+    }
+    sfx.potion();
+  } else if (pk.kind === "mp") {
+    if (h.mp < h.maxMp * 0.75) {
+      const rec = Math.round(h.maxMp * 0.40);
+      h.mp = Math.min(h.maxMp, h.mp + rec);
+      addPopup(pk.x, pk.z - 24, `+${rec} 蓝量`, "#58b8ff", 1.0);
+    } else {
+      if (h.mpPots < game.progress.flasks.mp) h.mpPots += 1;
+      addPopup(pk.x, pk.z - 24, "蓝瓶补充", "#58b8ff", 0.95);
+    }
+    sfx.potion();
+  } else if (pk.kind === "souls") {
+    game.progress.souls += pk.value;
+    game.progress.dropped = null;
+    sfx.epicBeam();
+    burstParticles(pk.x, pk.z, 16, 30, "#8fe4ff", 100, -120);
+    addPopup(pk.x, pk.z - 40, `取回 ${pk.value} 魂`, "#9fe8ff", 1.2);
+    writeSave();
+  } else if (pk.kind === "loot") {
+    const res = collectLoot(game.progress, pk.itemId);
+    if (res) {
+      sfx.potion();
+      burstParticles(pk.x, pk.z, 18, 20, res.rarity.color, 95, -100);
+      if (res.isNew) {
+        addPopup(pk.x, pk.z - 42, `★ 解锁 [${res.rarity.name}] ${res.item.name}`, res.rarity.color, 1.15);
+      } else {
+        addPopup(pk.x, pk.z - 42, `${res.item.name} 重复 +${res.bonusSouls} 魂`, "#9fe8ff", 1.05);
+      }
+      writeSave();
+    }
+  } else if (pk.kind === "epic") {
+    collectEpic(pk);
+  }
+}
+
+function updatePickups(dt) {
+  const h = game.hero, r = ROOMS[game.roomIdx];
   for (let i = game.pickups.length - 1; i >= 0; i--) {
     const pk = game.pickups[i];
     pk.age += dt;
@@ -416,95 +406,51 @@ function updateWorldEffects(dt) {
     }
 
     if (pk.age > 0.28 && Math.abs(h.x - pk.x) <= 26 && Math.abs(h.z - pk.z) <= 22) {
-      if (pk.kind === "soul") { // from crates; "souls" below is what a death left behind
-        game.progress.souls += pk.value;
-        sfx.coin();
-        addPopup(pk.x, pk.z - 22, `+${pk.value} 魂`, "#9fe8ff", 0.85);
-      } else if (pk.kind === "hp") {
-        if (h.hp < h.maxHp * 0.85) {
-          const heal = Math.round(h.maxHp * 0.32);
-          h.hp = Math.min(h.maxHp, h.hp + heal);
-          addPopup(pk.x, pk.z - 24, `+${heal} HP`, "#ff5e6c", 1.0);
-        } else {
-          if (h.hpPots < game.progress.flasks.hp) h.hpPots += 1;
-          addPopup(pk.x, pk.z - 24, "红瓶补充", "#ff5e6c", 0.95);
-        }
-        sfx.potion();
-      } else if (pk.kind === "mp") {
-        if (h.mp < h.maxMp * 0.75) {
-          const rec = Math.round(h.maxMp * 0.40);
-          h.mp = Math.min(h.maxMp, h.mp + rec);
-          addPopup(pk.x, pk.z - 24, `+${rec} MP`, "#58b8ff", 1.0);
-        } else {
-          if (h.mpPots < game.progress.flasks.mp) h.mpPots += 1;
-          addPopup(pk.x, pk.z - 24, "蓝瓶补充", "#58b8ff", 0.95);
-        }
-        sfx.potion();
-      } else if (pk.kind === "souls") {
-        game.progress.souls += pk.value;
-        game.progress.dropped = null;
-        sfx.epicBeam();
-        burstParticles(pk.x, pk.z, 16, 30, "#8fe4ff", 100, -120);
-        addPopup(pk.x, pk.z - 40, `取回 ${pk.value} 魂`, "#9fe8ff", 1.2);
-        writeSave();
-      } else if (pk.kind === "loot") {
-        const res = collectLoot(game.progress, pk.itemId);
-        if (res) {
-          sfx.potion();
-          burstParticles(pk.x, pk.z, 18, 20, res.rarity.color, 95, -100);
-          if (res.isNew) {
-            addPopup(pk.x, pk.z - 42, `★ 解锁 [${res.rarity.name}] ${res.item.name}`, res.rarity.color, 1.15);
-          } else {
-            addPopup(pk.x, pk.z - 42, `${res.item.name} 重复 +${res.bonusSouls} 魂`, "#9fe8ff", 1.05);
-          }
-          writeSave();
-        }
-      } else if (pk.kind === "epic") {
-        const room = ROOMS[game.roomIdx];
-        const area = room?.area || 1;
-        const ownedBefore = new Set(game.progress.unlocked || []);
-        const epicItem = (pk.itemId ? findLootItem(pk.itemId) : null) || classEpicWeapon(h.classId, ownedBefore, area);
-        const epicIsNew = !!(epicItem && !ownedBefore.has(epicItem.id));
-        if (epicItem && Array.isArray(game.progress.unlocked) && !game.progress.unlocked.includes(epicItem.id)) {
-          game.progress.unlocked.push(epicItem.id);
-        }
-        const epicName = epicItem ? `[史诗] ${epicItem.item.name}` : (CLASSES[h.classId]?.epicName || "[史诗] 赤炎魔剑");
-        // Clearing Area 1 opens Area 2: the camp's left portal and fast travel
-        let unlockedArea2 = false;
-        if (room?.key === "throne" && !game.progress.visited.includes(AREA2_BONFIRE)) {
-          game.progress.visited.push(AREA2_BONFIRE);
-          unlockedArea2 = true;
-        }
-        const rankScore = 50 + Math.min(30, game.maxCombo * 1.4) + Math.max(0, 25 - game.hitsTaken * 4 - game.deaths * 10) + (game.runTime < 120 ? 15 : 5);
-        const rank = rankScore >= 95 ? "SSS" : rankScore >= 82 ? "SS" : rankScore >= 68 ? "S" : rankScore >= 50 ? "A" : "B";
-        const rec = recordClear(game.progress, area, rank, game.runTime);
-        game.lastVictory = {
-          area,
-          areaName: area === 2 ? "寒霜古墓" : "暗影地牢",
-          rank,
-          isNewRank: rec.isNewRank,
-          isNewTime: rec.isNewTime,
-          unlockedArea2,
-          unlockedAbyss: rec.unlockedAbyss,
-          epicName,
-          epicIsNew,
-          abyss: !!game.progress.abyss,
-        };
-        game.epicCollected = true;
-        game.score += 10000;
-        sfx.epicBeam();
-        addPopup(pk.x, pk.z - 40, `获得 ${epicName}!`, "#ffd347", 1.3);
-        game.mode = "victory";
-        game.overlayAt = game.time;
-        game.progress.clears += 1;
-        game.progress.bonfire = area === 2 ? AREA2_BONFIRE : FIRST_BONFIRE;
-        writeSave();
-        summonDm("victory");
-      }
+      collectPickup(pk);
       game.pickups.splice(i, 1);
     }
   }
+}
 
+// Smooth tracking with directional look-ahead and a small deadzone
+function updateCamera(dt) {
+  const h = game.hero, r = ROOMS[game.roomIdx];
+  const wantLead = h.facing * (h.sprinting ? 40 : 24);
+  game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.5);
+  const maxCam = Math.max(0, r.width - W);
+  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - W * 0.48));
+  if (Math.abs(targetCam - game.camX) > 4 || targetCam === 0 || targetCam === maxCam) {
+    game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
+  }
+}
+
+function updateWorldEffects(dt) {
+  if (game.dimAlpha > 0) game.dimAlpha = Math.max(0, game.dimAlpha - 1.2 * dt);
+  if (game.bannerTimer > 0) game.bannerTimer = Math.max(0, game.bannerTimer - dt);
+  if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - 3.4 * dt);
+  if (game.bossIntro) {
+    game.bossIntro.timer = Math.max(0, game.bossIntro.timer - dt);
+    if (game.bossIntro.timer <= 0) game.bossIntro = null;
+  }
+  if (game.cutin) {
+    game.cutin.timer = Math.max(0, game.cutin.timer - dt);
+    if (game.cutin.timer <= 0) game.cutin = null;
+  }
+  if (game.epicBuffTimer > 0) game.epicBuffTimer = Math.max(0, game.epicBuffTimer - dt);
+  if (game.lastTargetTimer > 0) game.lastTargetTimer = Math.max(0, game.lastTargetTimer - dt);
+  if (game.comboTimer > 0) {
+    game.comboTimer -= dt;
+    if (game.comboTimer <= 0) game.combo = 0;
+  }
+
+  updatePillars(dt);
+  // Props flash/shake
+  for (const p of game.props) {
+    if (p.flash > 0) p.flash = Math.max(0, p.flash - dt);
+    if (p.shakeT > 0) p.shakeT = Math.max(0, p.shakeT - dt);
+  }
+
+  updatePickups(dt);
   for (let i = game.slashes.length - 1; i >= 0; i--) {
     game.slashes[i].life -= dt;
     if (game.slashes[i].life <= 0) game.slashes.splice(i, 1);
@@ -518,14 +464,7 @@ function updateWorldEffects(dt) {
     if (game.hitboxFlashes[i].life <= 0) game.hitboxFlashes.splice(i, 1);
   }
 
-  // Smooth camera tracking with directional look-ahead and small deadzone
-  const wantLead = h.facing * (h.sprinting ? 40 : 24);
-  game.camLead += (wantLead - game.camLead) * Math.min(1, dt * 4.5);
-  const maxCam = Math.max(0, r.width - W);
-  const targetCam = Math.max(0, Math.min(maxCam, h.x + game.camLead - W * 0.48));
-  if (Math.abs(targetCam - game.camX) > 4 || targetCam === 0 || targetCam === maxCam) {
-    game.camX += (targetCam - game.camX) * Math.min(1, dt * 8.5);
-  }
+  updateCamera(dt);
 }
 
 export function tick(dt) {

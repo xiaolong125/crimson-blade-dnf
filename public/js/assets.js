@@ -23,7 +23,7 @@ function makePlaceholderCanvas(w, h) {
 }
 
 function registerSprite(grp, name, meta, source) {
-  IMG[grp][name] = {
+  (IMG[grp] ??= {})[name] = {
     img: source,
     w: meta.w, h: meta.h,
     ax: meta.ax ?? meta.w / 2,
@@ -104,66 +104,90 @@ export const SLASH_KINDS = {
   enemy:       { r: 34, w: 9,  sq: 0.70, a0: -2.0, a1: 1.0,  ox: 6,  oy: 22, pal: PAL_ENEMY },
 };
 
-export const SLASH_FRAMES = {};
+const slashes = {};
 
-function bakeSlashFrames() {
-  const c0 = SLASH_SIZE / 2;
-  for (const [kind, k] of Object.entries(SLASH_KINDS)) {
-    SLASH_FRAMES[kind] = [];
-    for (let f = 0; f < SLASH_FRAME_COUNT; f++) {
-      const p = (f + 1) / SLASH_FRAME_COUNT;
-      const head = Math.min(1, 0.35 + p * 1.1);
-      const tail = k.ring ? 0 : Math.pow(Math.max(0, (p - 0.25) / 0.85), 1.2);
-      const c = document.createElement("canvas");
-      c.width = c.height = SLASH_SIZE;
-      const x = c.getContext("2d");
-      const im = x.createImageData(SLASH_SIZE, SLASH_SIZE);
-      for (let py = 0; py < SLASH_SIZE; py++) {
-        for (let px = 0; px < SLASH_SIZE; px++) {
-          const dx = px + 0.5 - c0, dy = (py + 0.5 - c0) / k.sq;
-          const u = (Math.atan2(dy, dx) - k.a0) / (k.a1 - k.a0);
-          const v = (u - tail) / (head - tail); // 0 = fading tail, 1 = blade tip
-          if (v <= 0 || v >= 1) continue;
-          const width = k.w * Math.pow(v, 0.7) * Math.min(1, (1 - v) / 0.12) * (1 - tail * 0.5);
-          const d = (k.r - Math.hypot(dx, dy)) / Math.max(width, 0.001);
-          if (d < 0 || d > 1) continue;
-          // Dithered dissolve keeps the tail crisp instead of alpha-blurred
-          const noise = ((px * 37 + py * 91 + ((px * py) % 17) * 13) % 64) / 64;
-          if (noise > v * 2.6 * (1 - tail * 0.6)) continue;
-          const col = k.pal[d < 0.16 ? 0 : d < 0.42 ? 1 : d < 0.74 ? 2 : 3];
-          const o = (py * SLASH_SIZE + px) * 4;
-          im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
-        }
+// Baking one kind takes a few milliseconds, so it happens on first use or in loadInBackground, never all at once
+export const slashFrames = (kind) => slashes[kind] ??= bakeSlash(SLASH_KINDS[kind]);
+
+function bakeSlash(k) {
+  const c0 = SLASH_SIZE / 2, frames = [];
+  for (let f = 0; f < SLASH_FRAME_COUNT; f++) {
+    const p = (f + 1) / SLASH_FRAME_COUNT;
+    const head = Math.min(1, 0.35 + p * 1.1);
+    const tail = k.ring ? 0 : Math.pow(Math.max(0, (p - 0.25) / 0.85), 1.2);
+    const c = document.createElement("canvas");
+    c.width = c.height = SLASH_SIZE;
+    const x = c.getContext("2d");
+    const im = x.createImageData(SLASH_SIZE, SLASH_SIZE);
+    for (let py = 0; py < SLASH_SIZE; py++) {
+      for (let px = 0; px < SLASH_SIZE; px++) {
+        const dx = px + 0.5 - c0, dy = (py + 0.5 - c0) / k.sq;
+        const u = (Math.atan2(dy, dx) - k.a0) / (k.a1 - k.a0);
+        const v = (u - tail) / (head - tail); // 0 = fading tail, 1 = blade tip
+        if (v <= 0 || v >= 1) continue;
+        const width = k.w * Math.pow(v, 0.7) * Math.min(1, (1 - v) / 0.12) * (1 - tail * 0.5);
+        const d = (k.r - Math.hypot(dx, dy)) / Math.max(width, 0.001);
+        if (d < 0 || d > 1) continue;
+        // Dithered dissolve keeps the tail crisp instead of alpha-blurred
+        const noise = ((px * 37 + py * 91 + ((px * py) % 17) * 13) % 64) / 64;
+        if (noise > v * 2.6 * (1 - tail * 0.6)) continue;
+        const col = k.pal[d < 0.16 ? 0 : d < 0.42 ? 1 : d < 0.74 ? 2 : 3];
+        const o = (py * SLASH_SIZE + px) * 4;
+        im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = 255;
       }
-      x.putImageData(im, 0, 0);
-      SLASH_FRAMES[kind].push(c);
     }
+    x.putImageData(im, 0, 0);
+    frames.push(c);
   }
+  return frames;
 }
 
-// onProgress(loaded, total) is called after every image
-export function loadAllAssets(onProgress) {
-  bakeSlashFrames();
-  const entries = [];
-  for (const [grp, frames] of Object.entries(SPRITES)) {
-    IMG[grp] = {};
-    for (const [name, meta] of Object.entries(frames)) entries.push([grp, name, meta]);
-  }
-  let loaded = 0;
+// Sprites are named "group/name"; a whole group goes by its name alone
+const loading = new Map(), ready = new Set();
+const RETRY_MS = 800;
+const namesIn = (key) => key.includes("/") ? [key] : Object.keys(SPRITES[key]).map((name) => `${key}/${name}`);
 
-  const jobs = entries.map(([grp, name, meta]) => new Promise((res) => {
+function loadSprite(id) {
+  const [grp, name] = id.split("/"), meta = SPRITES[grp][name];
+  return new Promise((res) => {
     const im = new Image();
+    let retried = false;
     const done = (source) => {
       registerSprite(grp, name, meta, source);
-      onProgress(++loaded, entries.length);
+      ready.add(id);
       res();
     };
     im.onload = () => done(im);
     im.onerror = () => {
-      console.warn(`Sprite failed to load, using placeholder: assets/${grp}/${name}.png`);
+      // Right after a deployment a new file can be missing for a moment
+      if (!retried) { retried = true; setTimeout(() => { im.src = `assets/${id}.png?retry`; }, RETRY_MS); return; }
+      console.warn(`Sprite failed to load, using placeholder: assets/${id}.png`);
       done(makePlaceholderCanvas(meta.w, meta.h));
     };
-    im.src = `assets/${grp}/${name}.png`;
+    im.src = `assets/${id}.png`;
+  });
+}
+
+// Asking again for something that is loaded or on its way costs nothing
+export function loadSprites(keys) {
+  return Promise.all(keys.flatMap(namesIn).map((id) => {
+    if (!loading.has(id)) loading.set(id, loadSprite(id));
+    return loading.get(id);
   }));
-  return Promise.all(jobs);
+}
+
+export function spriteProgress(keys) {
+  const ids = new Set(keys.flatMap(namesIn));
+  let done = 0;
+  for (const id of ids) if (ready.has(id)) done++;
+  return { done, total: ids.size };
+}
+
+// One group after the other, so that what is needed first is not competing with the rest
+export async function loadInBackground(keys) {
+  for (const key of keys) await loadSprites([key]);
+  for (const kind of Object.keys(SLASH_KINDS)) {
+    slashFrames(kind);
+    await new Promise((res) => setTimeout(res, 20));
+  }
 }

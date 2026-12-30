@@ -1,6 +1,7 @@
 // Every attack and skill is data; hero.js only knows how to play a timeline.
 //
-//   sprite     name | { first, until, then } by time | { rise, fall } by vertical speed | { cycle, every }
+//   sprite     { phases: [[until, name], ...] } or { first, until, then } by time | { rise, fall } by vertical speed | { cycle, every }
+//              the ranger must show a sprite with `muzzles` (classes.js) at every shot, and `dash` when firing both ways
 //   start      effects run on entry          events  [{ at, fx }] effects run once at a time
 //   land       { fx, hit } when a leap touches down
 //   hits       melee windows; when windows overlap the last matching one wins
@@ -19,19 +20,19 @@ const FIRE = ["#fff0a0", "#ff7a24", "#ff5a34", "#ffd878"], DRAGON = ["#ffffff", 
 
 export const ATTACKS = {
   atk1: {
-    sprite: { phases: [[0.04, "prep1"], [0.15, "atk1"], [1, "rec1"]] }, lunge: 52, drag: 0.02,
+    sprite: { phases: [[0.04, "windup"], [0.15, "atk1"], [1, "slam"]] }, lunge: 52, drag: 0.02,
     start: [["sfx", "swing", 1.0], ["slash", "atk1"]],
     hits: [{ from: 0.04, to: 0.15, reach: 58, zTol: 26, mult: 1.0, kbX: 48, juggleLift: 150, hitStop: 0.05, mpGain: 5 }],
     cancelAt: 0.12, chain: true, recoverAt: 0.18, end: 0.24,
   },
   atk2: {
-    sprite: { phases: [[0.05, "prep2"], [0.16, "atk2"], [1, "rec2"]] }, lunge: 66, drag: 0.02,
+    sprite: { phases: [[0.05, "slam"], [0.16, "atk2"], [1, "upper"]] }, lunge: 66, drag: 0.02,
     start: [["sfx", "swing", 1.12], ["slash", "atk2"]],
     hits: [{ from: 0.05, to: 0.16, reach: 62, zTol: 28, mult: 1.18, kbX: 56, juggleLift: 165, hitStop: 0.06, mpGain: 5 }],
     cancelAt: 0.14, chain: true, recoverAt: 0.20, end: 0.27,
   },
   atk3: {
-    sprite: { phases: [[0.12, "windup"], [0.24, "slam"], [1, "rec1"]] }, lunge: 88, drag: 0.03,
+    sprite: { phases: [[0.12, "windup"], [1, "slam"]] }, lunge: 88, drag: 0.03,
     start: [["sfx", "swing", 0.82]],
     events: [{ at: 0.12, fx: [
       ["sfx", "slam"], ["slash", "cleave"], ["shock", 40, 46],
@@ -43,25 +44,25 @@ export const ATTACKS = {
 
   // ---- 雷鸣拳皇 4段极速连拳
   str_atk1: {
-    sprite: { phases: [[0.03, "prep1"], [0.12, "atk1"], [1, "rec1"]] }, lunge: 62, drag: 0.02,
+    sprite: { phases: [[0.03, "idle1"], [0.12, "atk1"], [1, "atk2"]] }, lunge: 62, drag: 0.02,
     start: [["sfx", "punch", 1.1], ["slash", "jab", 0.14]],
     hits: [{ from: 0.03, to: 0.12, reach: 48, zTol: 28, mult: 0.88, kbX: 36, juggleLift: 165, hitStop: 0.038, mpGain: 5 }],
     cancelAt: 0.08, chain: true, recoverAt: 0.13, end: 0.18,
   },
   str_atk2: {
-    sprite: { phases: [[0.035, "prep1"], [0.13, "atk2"], [1, "rec1"]] }, lunge: 72, drag: 0.02,
+    sprite: { phases: [[0.035, "idle1"], [0.13, "atk2"], [1, "idle0"]] }, lunge: 72, drag: 0.02,
     start: [["sfx", "punch", 1.24], ["slash", "hook", 0.16]],
     hits: [{ from: 0.04, to: 0.13, reach: 50, zTol: 28, mult: 0.98, kbX: 40, juggleLift: 175, hitStop: 0.042, mpGain: 5 }],
     cancelAt: 0.09, chain: true, recoverAt: 0.15, end: 0.20,
   },
   str_atk3: {
-    sprite: { phases: [[0.04, "prep2"], [0.15, "windup"], [1, "rec1"]] }, lunge: 80, drag: 0.02,
+    sprite: { phases: [[0.04, "jump"], [0.15, "windup"], [1, "jump"]] }, lunge: 80, drag: 0.02,
     start: [["sfx", "punch", 0.95], ["slash", "thunderKick"]],
     hits: [{ from: 0.04, to: 0.15, reach: 58, zTol: 28, mult: 1.15, kbX: 52, juggleLift: 180, hitStop: 0.048, mpGain: 6 }],
     cancelAt: 0.11, chain: true, recoverAt: 0.17, end: 0.23,
   },
   str_atk4: {
-    sprite: { phases: [[0.04, "prep1"], [0.18, "slam"], [1, "rec2"]] }, lunge: 102, drag: 0.03,
+    sprite: { phases: [[0.04, "atk2"], [0.18, "slam"], [1, "atk1"]] }, lunge: 102, drag: 0.03,
     start: [["sfx", "slam"], ["slash", "straight", 0.24], ["shock", 36, 48], ["burst", 36, 24, 16, "#5cc8ff", 140, 220]],
     hits: [{ from: 0.04, to: 0.18, reach: 64, zTol: 30, mult: 1.56, kbX: 165, launch: 185, heavy: true, hitStop: 0.09, shake: 5.5, mpGain: 8 }],
     cancelAt: 0.16, recoverAt: 0.22, end: 0.30,
@@ -137,7 +138,7 @@ export const ATTACKS = {
 export const SKILLS = {
   upper: {
     name: "升月斩", short: "升月", icon: "月", desc: "向上挥斩，把敌人挑到空中", cd: 1.8, mp: 8, color: "#ff9b42",
-    sprite: "upper", drag: 0.04,
+    sprite: { phases: [[0.04, "slam"], [0.20, "upper"], [1, "atk2"]] }, drag: 0.04,
     start: [["push", 95], ["sfx", "launch"], ["slash", "upper"]],
     hits: [{ from: 0.04, to: 0.18, reach: 58, zTol: 28, mult: 1.25, kbX: 52, launch: 245, heavy: false, hitStop: 0.065, shake: 4 }],
     jumpCancelAt: 0.18, // follow the launched target into an air juggle
@@ -158,7 +159,7 @@ export const SKILLS = {
   },
   dash3: {
     name: "疾风突进", short: "突进", icon: "疾", desc: "向前突进连斩三次，可中途转向", cd: 5.5, mp: 20, color: "#58b8ff",
-    sprite: "dash", armor: true, ghosts: true, drag: 0.02,
+    sprite: { phases: [[0.11, "dash"], [0.15, "atk1"], [0.26, "dash"], [0.30, "windup"], [1, "slam"]] }, armor: true, ghosts: true, drag: 0.02,
     dash: { until: 0.44, speed: 255, steerZ: 45, trail: { chance: 0.6, fx: ["burst", -10, 24, 2, "#ff4757", 55, 80] } },
     start: [["sfx", "swing", 1.25], ["slash", "dash"], ["popup", 62, "疾风突进!", "#66d9ff", 1.05]],
     events: [
@@ -196,7 +197,7 @@ export const SKILLS = {
   // ---- 雷鸣拳皇 专属技能
   str_upper: {
     name: "升龙勾拳", short: "升龙", icon: "升", desc: "爆发腾空勾拳，超高挑空接浮空连打", cd: 1.5, mp: 7, color: "#ffd347",
-    sprite: "upper", drag: 0.04,
+    sprite: { phases: [[0.04, "atk2"], [0.22, "upper"], [1, "jump"]] }, drag: 0.04,
     start: [["push", 90], ["leap", 155], ["sfx", "launch"], ["slash", "dragon", 0.36], ["burst", 8, 4, 10, "#ffd347", 90, -160]],
     hits: [{ from: 0.04, to: 0.18, reach: 56, zTol: 28, mult: 1.25, kbX: 48, launch: 265, hitStop: 0.065, shake: 4 }],
     jumpCancelAt: 0.16, cancelAt: 0.19, end: 0.30,
@@ -250,14 +251,14 @@ export const SKILLS = {
   // ---- 绯影枪侠 专属技能
   rng_lift: {
     name: "挑空弹", short: "挑空", icon: "挑", desc: "开出一发穿透弹，把整条线上的敌人打上天，可跳起追射", cd: 2.0, mp: 8, color: "#ff9b42",
-    sprite: "atk1", drag: 0.03,
+    sprite: { phases: [[0.05, "slam"], [0.20, "atk1"], [1, "idle1"]] }, drag: 0.03,
     start: [["push", -50], ["sfx", "launch"]],
     events: [{ at: 0.05, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.2, kbX: 40, launch: 245, hitStop: 0.05 }]] }],
     jumpCancelAt: 0.18, cancelAt: 0.20, end: 0.30,
   },
   rng_pierce: {
     name: "穿甲连射", short: "穿甲", icon: "穿", desc: "跪姿连发三枚高伤贯穿穿甲弹，击穿整条直线", cd: 4.2, mp: 16, color: "#ffd347",
-    sprite: "slam", armor: true, drag: 0.04,
+    sprite: { phases: [[0.06, "idle1"], [0.38, "slam"], [1, "idle0"]] }, armor: true, drag: 0.04,
     start: [["push", -32], ["popup", 62, "穿甲连射!", "#ffd347", 1.1]],
     events: [
       { at: 0.06, fx: [["sfx", "gunshot", true], ["shake", 3], ["projectile", "pierceBullet", { mult: 1.05, kbX: 90, heavy: true, hitStop: 0.04 }]] },
@@ -268,7 +269,7 @@ export const SKILLS = {
   },
   rng_wild: {
     name: "移动乱射", short: "乱射", icon: "乱", desc: "霸体高速滑步同时向前后双侧倾泻弹雨", cd: 5.2, mp: 20, color: "#ff5e8a",
-    sprite: "dash", spin: 0.1, armor: true, ghosts: true, drag: 0.02,
+    sprite: { phases: [[0.04, "jump"], [0.54, "dash"], [1, "idle1"]] }, spin: 0.1, armor: true, ghosts: true, drag: 0.02,
     dash: { until: 0.54, speed: 178, steerZ: 60, trail: { chance: 0.5, fx: ["burst", 0, 26, 2, "#ff5e8a", 60, 80] } },
     start: [["popup", 62, "移动乱射!", "#ff80aa", 1.05]],
     events: [0.04, 0.14, 0.24, 0.34, 0.44].map((at) => ({
@@ -298,7 +299,7 @@ export const SKILLS = {
   },
   rng_awaken: {
     name: "绯红死亡左轮", short: "死轮", icon: "暴", desc: "无敌，双枪向前后两侧连开六轮，之后 5 秒移速射速提升", cd: 12.0, mp: 35, color: "#d66bff",
-    sprite: "dash", spin: 0.1, armor: true, invuln: 0.92, drag: 0,
+    sprite: { phases: [[0.12, "windup"], [0.76, "dash"], [1, "idle0"]] }, spin: 0.1, armor: true, invuln: 0.92, drag: 0,
     start: [["stop"], ["dim", 0.65], ["sfx", "awaken"], ["shake", 6], ["slash", "drum", 0.84], ["popup", 68, "绯红死亡左轮!!", "#ff80ff", 1.3]],
     events: [...[0.14, 0.24, 0.34, 0.44, 0.54, 0.64].map((at, idx) => ({
       at,
@@ -315,7 +316,7 @@ export const SKILLS = {
   // ---- 星辉魔女. Few of these have armor: being interrupted while casting is the price of the range.
   mag_ice_spike: {
     name: "冰刺突起", short: "冰刺", icon: "冰", desc: "冰刺从前方最近的敌人脚下刺出，挑空并减速 2 秒，可跳起追击", cd: 2.0, mp: 10, color: "#7fdcff",
-    sprite: "upper", drag: 0.04,
+    sprite: { phases: [[0.07, "windup"], [0.22, "upper"], [1, "atk2"]] }, drag: 0.04,
     start: [["sfx", "cast", 1.35], ["slash", "sigilIce", 0.4]],
     events: [{ at: 0.07, fx: [["sfx", "breakProp"], ["shake", 3], ["bombard", 220, 0, { mult: 1.3, rx: 34, kbX: 15, launch: 245, hitStop: 0.055, pal: FROST, fx: ["iceSpikes", 0.5], status: { slow: 2 } }]] }],
     jumpCancelAt: 0.20, cancelAt: 0.22, end: 0.32,
@@ -428,14 +429,14 @@ export const SKILLS = {
   // ---- relic skills, 星辉魔女: tools for staying alive at arm's length
   mag_orbit: {
     name: "星环护体", short: "星环", icon: "环", cd: 9, mp: 18, color: "#c4f4ff", desc: "五颗星环绕身边 4 秒，反复击退靠近的敌人，期间照常行动",
-    sprite: "upper", drag: 0,
+    sprite: { phases: [[0.10, "slam"], [0.22, "upper"], [1, "atk1"]] }, drag: 0,
     start: [["sfx", "cast", 1.1], ["slash", "sigilStar", 0.4], ["popup", 62, "星环护体!", "#c4f4ff", 1.0]],
     events: [{ at: 0.10, fx: [["sfx", "launch"], ["projectile", "starOrbit", { mult: 0.4, radial: true, kbX: 120, hitStop: 0.015, shake: 1.5 }]] }],
     cancelAt: 0.20, end: 0.30,
   },
   mag_bones: {
     name: "骸骨术士", short: "骨术", icon: "骨", cd: 14, mp: 25, color: "#58d5ff", desc: "召来骷髅术士助战 8 秒，在远处放冰弹减速敌人，并替你吸引敌人",
-    sprite: "upper", drag: 0,
+    sprite: { phases: [[0.06, "windup"], [0.20, "upper"], [1, "slam"]] }, drag: 0,
     start: [["sfx", "awaken"], ["slash", "sigilIce", 0.45], ["popup", 62, "骸骨术士!", "#9ae6ff", 1.0]],
     events: [{ at: 0.22, fx: [["summon", "soulBolt"], ["shock", 34, 40]] }],
     end: 0.42,
@@ -467,7 +468,7 @@ export const SKILLS = {
   },
   mag_ward: {
     name: "星辉护盾", short: "护盾", icon: "盾", cd: 15, mp: 16, color: "#ffcf40", desc: "3 秒内不会被打断，受到伤害 -40%，移动时也能回蓝",
-    sprite: "windup", drag: 0,
+    sprite: { phases: [[0.06, "atk2"], [0.20, "windup"], [1, "upper"]] }, drag: 0,
     start: [["sfx", "awaken"], ["buff", "stone", 3], ["buff", "ward", 3], ["slash", "sigilStar", 0.5], ["popup", 62, "星辉护盾!", "#ffd347", 1.0]],
     end: 0.28,
   },
@@ -490,7 +491,7 @@ export const SKILLS = {
   },
   summon_bones: {
     name: "骸骨召唤", short: "召唤", icon: "骨", cd: 14, mp: 25, color: "#58d5ff", desc: "召来骷髅助战 8 秒，并替你吸引敌人",
-    sprite: "upper", drag: 0,
+    sprite: { phases: [[0.06, "windup"], [0.20, "upper"], [1, "slam"]] }, drag: 0,
     start: [["sfx", "awaken"], ["popup", 62, "骸骨召唤!", "#9ae6ff", 1.0]],
     events: [{ at: 0.22, fx: [["summon"], ["shock", 34, 40]] }],
     end: 0.42,
@@ -506,7 +507,7 @@ export const SKILLS = {
   },
   blood_oath: {
     name: "血誓", short: "血誓", icon: "血", cd: 16, mp: 20, color: "#ff4757", desc: "6 秒内，造成伤害的 12% 转为生命",
-    sprite: "upper", drag: 0,
+    sprite: { phases: [[0.08, "slam"], [0.26, "upper"], [1, "idle0"]] }, drag: 0,
     start: [["sfx", "awaken"], ["buff", "lifesteal", 6], ["popup", 62, "血誓!", "#ff5e6c", 1.0], ["burst", 0, 30, 24, "#ff2e4c", 110, -80]],
     end: 0.32,
   },
@@ -523,7 +524,7 @@ export const SKILLS = {
   },
   stone_skin: {
     name: "石像化", short: "石像", icon: "石", cd: 15, mp: 18, color: "#ffcf40", desc: "3 秒内不会被打断，受到伤害 -40%",
-    sprite: "windup", drag: 0,
+    sprite: { phases: [[0.05, "windup"], [0.20, "slam"], [1, "idle0"]] }, drag: 0,
     start: [["sfx", "slam"], ["buff", "stone", 3], ["shock", 0, 50], ["popup", 62, "石像化!", "#ffd347", 1.0]],
     end: 0.28,
   },
@@ -539,7 +540,7 @@ export const SKILLS = {
   },
   str_roar: {
     name: "雷鸣战吼", short: "战吼", icon: "吼", cd: 14, mp: 25, color: "#ffd347", desc: "吼声推开周围敌人，6 秒内移速和攻速提升",
-    sprite: "upper", armor: true, drag: 0,
+    sprite: { phases: [[0.12, "atk2"], [0.32, "upper"], [1, "idle0"]] }, armor: true, drag: 0,
     start: [["sfx", "awaken"], ["slash", "aura", 0.4], ["popup", 62, "雷鸣战吼!", "#ffd347", 1.1]],
     events: [{ at: 0.12, fx: [["buff", "haste", 6], ["shock", 0, 90], ["shake", 6]] }],
     hits: [{ from: 0.12, to: 0.24, radial: true, reach: 86, back: 86, zTol: 42, mult: 0.7, kbX: 230, heavy: true, hitStop: 0.06 }],
@@ -581,7 +582,7 @@ export const SKILLS = {
   },
   str_guard: {
     name: "金刚震", short: "金刚", icon: "刚", cd: 15, mp: 18, color: "#ffcf40", desc: "震退身边敌人，可破霸体；2.5 秒内不会被打断，受到伤害 -40%",
-    sprite: "windup", armor: true, drag: 0,
+    sprite: { phases: [[0.04, "jump"], [0.20, "windup"], [1, "idle1"]] }, armor: true, drag: 0,
     start: [["buff", "stone", 2.5], ["sfx", "slam"], ["shake", 5], ["shock", 0, 66], ["popup", 62, "金刚震!", "#ffd347", 1.0]],
     hits: [{ from: 0.04, to: 0.16, radial: true, reach: 62, back: 62, zTol: 36, mult: 1.2, kbX: 170, heavy: true, breakArmor: true, hitStop: 0.07 }],
     end: 0.30,
@@ -590,7 +591,7 @@ export const SKILLS = {
   // ---- relic skills, ranger: all of them work from a distance and none moves towards an enemy
   rng_scatter: {
     name: "散射弹幕", short: "散射", icon: "散", cd: 5, mp: 18, color: "#ffd347", desc: "扇形散射五发子弹，覆盖前方各条路线，离得越近中得越多",
-    sprite: "atk1", drag: 0.03,
+    sprite: { phases: [[0.10, "idle1"], [0.26, "atk1"], [1, "idle0"]] }, drag: 0.03,
     start: [["popup", 62, "散射弹幕!", "#ffd347", 1.0]],
     events: [{ at: 0.10, fx: [
       ["sfx", "gunshot", true], ["shake", 5], ["push", -120],
@@ -600,14 +601,14 @@ export const SKILLS = {
   },
   rng_bones: {
     name: "骸骨枪手", short: "骨枪", icon: "骨", cd: 14, mp: 25, color: "#58d5ff", desc: "召来骷髅枪手助战 8 秒，隔着距离开枪，并替你吸引敌人",
-    sprite: "atk1", drag: 0,
+    sprite: { phases: [[0.20, "windup"], [0.36, "atk1"], [1, "idle1"]] }, drag: 0,
     start: [["sfx", "awaken"], ["popup", 62, "骸骨枪手!", "#9ae6ff", 1.0]],
     events: [{ at: 0.22, fx: [["summon", "boneBullet"], ["shock", 34, 40]] }],
     end: 0.42,
   },
   rng_thorns: {
     name: "荆棘榴弹", short: "棘弹", icon: "棘", cd: 7, mp: 20, color: "#8fe08a", desc: "在前方最近的敌人脚下炸开荆棘，挑空并减速 3 秒",
-    sprite: "slam", drag: 0,
+    sprite: { phases: [[0.34, "slam"], [1, "idle1"]] }, drag: 0,
     start: [["sfx", "gunshot", true], ["popup", 62, "荆棘榴弹!", "#a8efa3", 1.0]],
     events: [0, -46, 46].map((offset, i) => (
       { at: 0.16 + i * 0.08, fx: [["sfx", "breakProp"], ["bombard", 260, offset, { mult: 2.0, kbX: 20, launch: 165, hitStop: 0.03, pal: THORN, status: { slow: 3 } }]] }
@@ -616,7 +617,7 @@ export const SKILLS = {
   },
   rng_drain: {
     name: "饮血狙击", short: "饮血", icon: "血", cd: 14, mp: 20, color: "#ff4757", desc: "一发高伤穿透弹，可破霸体；4 秒内伤害的 12% 转为生命",
-    sprite: "slam", armor: true, drag: 0,
+    sprite: { phases: [[0.08, "idle1"], [0.36, "slam"], [1, "idle0"]] }, armor: true, drag: 0,
     start: [["sfx", "launch"], ["buff", "lifesteal", 4], ["popup", 62, "饮血狙击!", "#ff5e6c", 1.0], ["burst", 0, 30, 18, "#ff2e4c", 110, -80]],
     events: [{ at: 0.20, fx: [
       ["sfx", "gunshot", true], ["shake", 7], ["push", -90],
@@ -637,7 +638,7 @@ export const SKILLS = {
   },
   rng_petrify: {
     name: "石化弹", short: "石化", icon: "石", cd: 9, mp: 18, color: "#ffcf40", desc: "沉重的穿透弹，可破霸体，把整条线上的敌人击退并减速 5 秒",
-    sprite: "slam", armor: true, drag: 0,
+    sprite: { phases: [[0.07, "idle1"], [0.29, "slam"], [1, "idle0"]] }, armor: true, drag: 0,
     start: [["sfx", "launch"], ["popup", 62, "石化弹!", "#ffd347", 1.0]],
     events: [{ at: 0.14, fx: [
       ["sfx", "gunshot", true], ["shake", 5], ["push", -70],
@@ -649,7 +650,7 @@ export const SKILLS = {
   // ---- class skills (H)
   swd_rush: {
     name: "血影冲斩", short: "冲斩", icon: "冲", cd: 5, mp: 14, color: "#ff5e6c", desc: "高速冲过敌人身边一刀斩过，可接其他技能",
-    sprite: "dash", armor: true, ghosts: true, drag: 0.01,
+    sprite: { phases: [[0.16, "dash"], [0.26, "atk1"], [1, "slam"]] }, armor: true, ghosts: true, drag: 0.01,
     dash: { until: 0.20, speed: 420, steerZ: 60, trail: { chance: 0.7, fx: ["burst", -10, 24, 2, "#ff4757", 55, 80] } },
     start: [["sfx", "swing", 1.3], ["slash", "dash", 0.24], ["popup", 62, "血影冲斩!", "#ff5e6c", 1.05]],
     hits: [{ from: 0, to: 0.24, reach: 58, back: 24, zTol: 30, mult: 2.0, kbX: 40, heavy: true, hitStop: 0.08 }],
@@ -748,7 +749,7 @@ export const SKILLS = {
   // ---- striker
   str_ram: {
     name: "撼山撞", short: "山撞", icon: "撞", cd: 6, mp: 16, color: "#ffcf40", desc: "霸体肩撞冲出，把敌人撞飞很远，可破霸体",
-    sprite: "dash", armor: true, ghosts: true, drag: 0.01,
+    sprite: { phases: [[0.24, "dash"], [0.33, "slam"], [1, "idle0"]] }, armor: true, ghosts: true, drag: 0.01,
     dash: { until: 0.20, speed: 340, steerZ: 40, trail: { chance: 0.6, fx: ["burst", -10, 20, 2, "#ffd347", 60, 80] } },
     start: [["sfx", "punch", 0.8], ["slash", "straight", 0.26], ["popup", 62, "撼山撞!", "#ffd347", 1.05]],
     hits: [{ from: 0.02, to: 0.24, reach: 54, back: 18, zTol: 32, mult: 3.3, kbX: 260, heavy: true, breakArmor: true, hitStop: 0.11, shake: 8 }],
@@ -819,7 +820,7 @@ export const SKILLS = {
   },
   rng_ring: {
     name: "环形弹幕", short: "环弹", icon: "环", cd: 6, mp: 18, color: "#ff5e8a", desc: "原地转身，向前后两侧各扇形散射三发",
-    sprite: "dash", spin: 0.08, armor: true, drag: 0,
+    sprite: { phases: [[0.08, "jump"], [0.27, "dash"], [1, "idle1"]] }, spin: 0.08, armor: true, drag: 0,
     start: [["slash", "gunDance", 0.3], ["popup", 62, "环形弹幕!", "#ff80aa", 1.05]],
     events: [{ at: 0.10, fx: [["sfx", "gunshot", true], ["shake", 5], ...[0, -0.16, 0.16].flatMap((slope) => [
       ["projectile", "bullet", { mult: 0.8, slope, kbX: 110, heavy: true, hitStop: 0.03 }],
@@ -829,14 +830,14 @@ export const SKILLS = {
   },
   rng_molotov: {
     name: "燃烧弹", short: "燃烧", icon: "燃", cd: 7, mp: 20, color: "#ff7a24", desc: "在前方最近的敌人脚下引爆火焰，灼烧范围内敌人 5 秒",
-    sprite: "slam", drag: 0,
+    sprite: { phases: [[0.14, "windup"], [0.34, "slam"], [1, "idle1"]] }, drag: 0,
     start: [["sfx", "launch"], ["popup", 62, "燃烧弹!", "#ffb35c", 1.05]],
     events: [{ at: 0.18, fx: [["sfx", "slam"], ["shake", 6], ["bombard", 280, 0, { mult: 2.7, rx: 56, kbX: 60, launch: 140, heavy: true, hitStop: 0.07, pal: FIRE, blast: true, status: { burn: 5 } }]] }],
     end: 0.42,
   },
   rng_shotgun: {
     name: "震退轰击", short: "震退", icon: "轰", cd: 5, mp: 17, color: "#ffcf5a", desc: "近距离喷出七发弹丸，离得越近中得越多，并轰退敌人",
-    sprite: "atk1", armor: true, drag: 0.03,
+    sprite: { phases: [[0.08, "idle1"], [0.24, "atk1"], [1, "windup"]] }, armor: true, drag: 0.03,
     start: [["popup", 62, "震退轰击!", "#ffd347", 1.1]],
     events: [{ at: 0.08, fx: [["sfx", "gunshot", true], ["shake", 8], ["push", -150],
       ...[0, -0.08, 0.08, -0.16, 0.16, -0.30, 0.30].map((slope) => ["projectile", "pellet", { mult: 0.5, slope, kbX: 240, heavy: true, hitStop: 0.03 }])] }],
@@ -844,14 +845,14 @@ export const SKILLS = {
   },
   rng_slug: {
     name: "独头重弹", short: "重弹", icon: "独", cd: 6.5, mp: 18, color: "#ffcf40", desc: "一发贯穿整条线的重弹，可破霸体",
-    sprite: "slam", armor: true, drag: 0,
+    sprite: { phases: [[0.08, "idle1"], [0.34, "slam"], [1, "idle0"]] }, armor: true, drag: 0,
     start: [["sfx", "launch"], ["popup", 62, "独头重弹!", "#ffd347", 1.05]],
     events: [{ at: 0.18, fx: [["sfx", "gunshot", true], ["shake", 7], ["push", -110], ["projectile", "stoneBullet", { mult: 2.7, kbX: 180, launch: 120, heavy: true, breakArmor: true, hitStop: 0.10 }]] }],
     end: 0.42,
   },
   rng_mortar: {
     name: "榴弹齐射", short: "榴弹", icon: "榴", cd: 6.5, mp: 22, color: "#ff8c2e", desc: "三发榴弹依次落在前方最近的敌人周围，范围爆炸",
-    sprite: "slam", armor: true, drag: 0,
+    sprite: { phases: [[0.46, "slam"], [1, "idle1"]] }, armor: true, drag: 0,
     start: [["sfx", "gunshot", true], ["popup", 62, "榴弹齐射!", "#ffb35c", 1.1]],
     events: [0, 40, -40].map((offset, i) => ({ at: 0.16 + i * 0.12, fx: [["sfx", "slam"], ["shake", 6],
       ["bombard", 300, offset, { mult: 1.25, rx: 46, kbX: 30, launch: 130, heavy: true, hitStop: 0.04, pal: FIRE, blast: true }]] })),
@@ -859,7 +860,7 @@ export const SKILLS = {
   },
   rng_cannon: {
     name: "重炮轰击", short: "重炮", icon: "炮", cd: 7, mp: 22, color: "#ffb62e", desc: "一发重炮，命中后爆炸，波及周围敌人，可破霸体",
-    sprite: "slam", armor: true, drag: 0,
+    sprite: { phases: [[0.10, "idle1"], [0.37, "slam"], [1, "windup"]] }, armor: true, drag: 0,
     start: [["sfx", "launch"], ["popup", 62, "重炮轰击!", "#ffd347", 1.15]],
     events: [{ at: 0.22, fx: [["sfx", "gunshot", true], ["sfx", "slam"], ["shake", 9], ["push", -170], ["projectile", "shell", { mult: 3.0, kbX: 170, launch: 170, heavy: true, breakArmor: true, hitStop: 0.12 }]] }],
     end: 0.48,

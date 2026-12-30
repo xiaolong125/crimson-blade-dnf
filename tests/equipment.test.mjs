@@ -294,7 +294,7 @@ test("影袭闪到背后，连到墙边也面向敌人", () => {
 
 test("影袭必定算背击；敌人稍后会转过身来", () => {
   const h = fresh(); wear(h, { relic: "shadow_cloak" }); const e = dummy(150);
-  let backs = 0; tap("KeyI"); step(20, () => { backs += game.popups.some((p) => p.text === "BACK!") ? 1 : 0; });
+  let backs = 0; tap("KeyI"); step(20, () => { backs += game.popups.some((p) => p.text === "背击!") ? 1 : 0; });
   assert.ok(backs > 0); assert.ok(h.x > e.x);
   step(90); assert.equal(e.facing, 1);
 });

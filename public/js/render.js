@@ -1,13 +1,15 @@
 import { isArcane, isUnderfoot, renderArcane, renderBlinkMote, renderBroomTrail, renderFrozen, renderMeteor, renderStaffGlow, renderWard } from "./arcane.js";
-import { IMG, SLASH_FRAMES, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE } from "./assets.js";
+import { IMG, SLASH_FRAME_COUNT, SLASH_KINDS, SLASH_SIZE, slashFrames } from "./assets.js";
 import { isBlade, renderBlade, renderBladeIdle, renderBladeTrail } from "./blade.js";
 import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
+import { isBoss } from "./data/enemies.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
+import { FOE_LOOKS, SPRITES } from "./data/sprites.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
-import { beginFrame, ctx, monoFont, uiFont } from "./screen.js";
+import { TEXT, beginFrame, ctx, uiFont } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
 import { renderAir, renderBonfire, renderWallMotion } from "./scenery.js";
 import { game } from "./state.js";
@@ -42,11 +44,12 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   ctx.restore();
 }
 
-// How each class carries itself. `walk` frames at `fps`; a sprint always opens into full strides.
+const RUN_FRAMES = 8;
+// How each class carries itself. `walk` and `sprint`: run sprites per second, 8 make a cycle.
 // pose() adjusts { rot, lift, squash, glow, shift, turned, hidden } on top of the sprite.
 const GAITS = {
   blade: {
-    walk: ["run0", "run1", "run2", "run3"], fps: 10, trail: renderBladeTrail, idle: renderBladeIdle,
+    walk: 20, sprint: 28, trail: renderBladeTrail, idle: renderBladeIdle,
     pose(h, pose, { dodge }) {
       if (h.state === "dodge" && h.dodge.rolling) {
         pose.rot = Math.min(1, h.stateTime / dodge.dur) * Math.PI * 2;
@@ -57,21 +60,20 @@ const GAITS = {
     },
   },
   boxer: {
-    walk: ["idle0", "run1", "idle0", "run3"], fps: 9, dodge: "run0", trail: renderSprintArcs,
-    pose(h, pose, { dodge, airRun }) {
+    walk: 18, sprint: 28, flips: true, dodge: "run0", trail: renderSprintArcs,
+    pose(h, pose, { dodge }) {
       if (h.state === "dodge") {
         // Thunder step: slides low and long, and turns to lightning exactly while it cannot be hit
         pose.rot = h.dodge.rolling ? 0.2 : -0.2;
         pose.squash = 0.16 * (1 - h.stateTime / dodge.dur);
-      } else if (h.state === "idle") pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
+      } else if (h.state === "idle" && h.landT <= 0) pose.lift = Math.abs(Math.sin(game.time * 7)) * 2.4; // light on the toes
       else if (h.state === "run" && h.sprinting) pose.rot = 0.17;
-      else if (h.state === "run") pose.lift = Math.abs(Math.sin(h.animTimer * 9 * Math.PI / 2)) * 4;
       // A sprinting jump goes into a front flip, finished well before landing
-      else if (h.state === "jump" && h.airSpeed === airRun && !h.airSwings) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
+      else if (h.state === "jump" && sprintJump(h)) pose.rot = Math.max(0, Math.min(1, (h.stateTime - 0.1) / 0.38)) * Math.PI * 2;
     },
   },
   gunslinger: {
-    walk: ["idle0", "run1", "idle1", "run3"], fps: 7, trail: renderCoatTails, idle: renderGunTwirl,
+    walk: 14, sprint: 28, flips: true, trail: renderCoatTails, idle: renderGunTwirl,
     pose(h, pose, { dodge, airRun }) {
       const flash = game.slashes.findLast((s) => s.kind === "muzzle" && s.owner === h);
       if (flash) pose.shift = -flash.dir * 4 * flash.life / flash.maxLife; // recoil
@@ -90,7 +92,7 @@ const GAITS = {
     },
   },
   witch: {
-    walk: ["run0", "run1", "run2", "run3"], fps: 10, dodge: "dash", flies: true, trail: renderBroomTrail, idle: renderStaffGlow,
+    walk: 9, sprint: 13, dodge: "dash", flies: true, trail: renderBroomTrail, idle: renderStaffGlow,
     pose(h, pose, { dodge }) {
       if (h.state === "dodge") {
         const t = h.stateTime / dodge.dur;
@@ -104,9 +106,12 @@ const GAITS = {
     },
   },
 };
+const sprintJump = (h) => h.airSpeed >= CLASSES[h.classId].airRun && !h.airSwings; // >=: haste adds to the speed
 // A sprinting jump stays on the broom until the first shot
-const gliding = (h) => h.state === "jump" && h.airSpeed >= CLASSES[h.classId].airRun && !h.airSwings;
+const gliding = (h) => h.state === "jump" && sprintJump(h);
 const gaitOf = (h) => GAITS[CLASSES[h.classId].look?.gait];
+
+const airSwing = (h) => h.state === "air_atk" ? CLASSES[h.classId].air.swings[h.airSwings - 1] : null;
 
 // Looks only, hitboxes never read it
 export function heroPose(h) {
@@ -119,6 +124,11 @@ export function heroPose(h) {
     pose.rot = Math.min(1, h.stateTime / cls.dodge.dur) * Math.PI * 2;
     pose.lift = -Math.sin(pose.rot / 2) * 14; // the tucked body turns lower than standing height
   }
+  const lean = airSwing(h)?.lean;
+  if (lean) {
+    const left = 1 - Math.min(1, h.stateTime / cls.air.dur);
+    pose.rot = lean[1] + (lean[0] - lean[1]) * left * left; // fast into the blow, then settles
+  }
   return pose;
 }
 
@@ -129,28 +139,66 @@ export function onSprite(h, [ahead, up]) {
   return [x * Math.cos(rot) - y * Math.sin(rot), mid - x * Math.sin(rot) - y * Math.cos(rot) + lift];
 }
 
+const runFrame = (h, gait) => "run" + Math.floor(h.animTimer * (h.sprinting || gait.flies && h.state !== "run" ? gait.sprint : gait.walk)) % RUN_FRAMES;
+
+// Whether a direction is still held shows one tick after touchdown: until then a moving hero must not crouch, or running on would flicker
+function landFrame(h, gait) {
+  if (!h.vx && !h.vz) return "jump5";
+  return gait.flies && sprintJump(h) ? runFrame(h, gait) : "jump4";
+}
+
+// Follows the vertical speed, so jumps cut short by an air attack or a hit still match the movement
+function jumpFrame(h, gait) {
+  // Somersaults and spins turn the compact old pose: the others are not centred on their middle
+  if (gait.flips && sprintJump(h) && h.stateTime < 0.48) return "jump";
+  if (h.h <= 0) return landFrame(h, gait); // touchdown clears the speed one tick before the state changes
+  if (h.stateTime < 0.04 && !h.airSwings) return "jump0";
+  return h.vh < -130 ? "jump1" : h.vh < -20 ? "jump2" : h.vh < 90 ? "jump3" : "jump4";
+}
+
 // Name of the sprite the hero shows right now
 export function heroFrame(h) {
-  const { air } = CLASSES[h.classId], gait = gaitOf(h);
+  const gait = gaitOf(h);
   if (h.state === "hurt") return "hurt";
   if (h.state === "dodge" && gait?.dodge && (h.dodge.rolling || gait.flies)) return gait.dodge;
-  if (gait?.flies && gliding(h)) return "run1";
-  if (h.state === "jump" || h.state === "dodge") return "jump";
-  if (h.state === "air_atk") return air.sprites?.[h.airSwings - 1] || "atk2";
-  const act = ACTIONS[h.state];
-  if (act) {
-    const s = act.sprite;
+  if (gait?.flies && gliding(h)) return runFrame(h, gait);
+  if (h.state === "jump") return jumpFrame(h, gait);
+  if (h.state === "dodge") return "jump";
+  const s = airSwing(h) || ACTIONS[h.state]?.sprite;
+  if (s) {
     if (typeof s === "string") return s;
     if (s.phases) return (s.phases.find(([until]) => h.stateTime < until) || s.phases[s.phases.length - 1])[1];
     if (s.cycle) return s.cycle[Math.floor(h.stateTime / s.every) % s.cycle.length];
     if (s.rise) return h.vh < 0 ? s.rise : s.fall;
     return h.stateTime < s.until ? s.first : s.then;
   }
-  if (h.state === "run") {
-    if (gait && !h.sprinting) return gait.walk[Math.floor(h.animTimer * gait.fps) % 4];
-    return "run" + Math.floor(h.animTimer * (h.sprinting ? 14 : 10)) % 4;
-  }
+  if (h.state === "run") return runFrame(h, gait);
+  if (h.landT > 0) return landFrame(h, gait);
   return Math.floor(game.time * 2.1) % 2 === 0 ? "idle0" : "idle1";
+}
+
+// Sprite group of an enemy. Taking turns instead of rolling keeps neighbours different and leaves the fight's random numbers alone
+const looks = new WeakMap(), nextLook = {};
+export function foeLook(e) {
+  const all = FOE_LOOKS[e.type];
+  if (!all || e.foe) return e.type; // a named foe comes back, so it has to stay recognisable
+  if (!looks.has(e)) {
+    const n = nextLook[e.type] ?? 0;
+    looks.set(e, all[n]);
+    nextLook[e.type] = (n + 1) % all.length;
+  }
+  return looks.get(e);
+}
+
+// Name of the sprite a common enemy shows right now
+export function foeFrame(e) {
+  const grp = SPRITES[foeLook(e)], quick = e.type === "goblin";
+  if (e.state === "hurt" || e.state === "dead") return "hurt";
+  if (["windup", "cast", "axe_windup", "shot_windup", "lance_windup"].includes(e.state)) return grp.windup ? "windup" : "atk";
+  if (e.state === "attack" || e.state === "lance_dash") return "atk";
+  if (e.state !== "chase") return "idle";
+  if (grp.walk0) return "walk" + Math.floor(game.time * (quick ? 10 : 7)) % 4;
+  return Math.floor(game.time * (quick ? 8 : 6.5)) % 2 ? "walk" : "idle";
 }
 export const getHeroSprite = () => IMG[CLASSES[game.hero.classId].sprites][heroFrame(game.hero)];
 
@@ -205,7 +253,7 @@ function drawPortalArch(px, col, core, open, label, alignRight) {
     ctx.strokeStyle = col;
     ctx.strokeRect(lx + 0.3, ly + 0.3, lw - 0.6, 12.4);
     ctx.fillStyle = col;
-    ctx.font = uiFont(6.8, true);
+    ctx.font = uiFont(TEXT.tiny, true);
     ctx.textAlign = "center";
     ctx.fillText(label, lx + lw / 2, ly + 9.2);
     ctx.textAlign = "left";
@@ -270,7 +318,7 @@ function renderSlash(sl) {
   if (isStrike(sl.kind)) return renderStrike(sl);
   const k = SLASH_KINDS[sl.kind], o = sl.owner;
   const t = 1 - sl.life / sl.maxLife;
-  const frame = SLASH_FRAMES[sl.kind][Math.min(SLASH_FRAME_COUNT - 1, Math.floor(t * SLASH_FRAME_COUNT))];
+  const frame = slashFrames(sl.kind)[Math.min(SLASH_FRAME_COUNT - 1, Math.floor(t * SLASH_FRAME_COUNT))];
   ctx.save();
   ctx.translate(Math.round(o.x + sl.facing * k.ox - game.camX), Math.round(o.z - o.h - k.oy));
   if (sl.facing < 0) ctx.scale(-1, 1);
@@ -419,7 +467,7 @@ function renderTrainingDummy(p) {
   ctx.fillStyle = "rgba(12, 8, 20, 0.76)";
   ctx.fillRect(sx - 22, sy - 64, 44, 10);
   ctx.fillStyle = "#ffd347";
-  ctx.font = uiFont(6.8, true);
+  ctx.font = uiFont(TEXT.tiny, true);
   ctx.textAlign = "center";
   ctx.fillText("训练木桩", sx, sy - 56.5);
   ctx.textAlign = "left";
@@ -441,8 +489,8 @@ function renderHitboxes() {
   for (const e of game.enemies) {
     if (e.hp <= 0) continue;
     const ex = Math.round(e.x - game.camX);
-    const rw = e.type === "boss" || e.type === "frost_boss" ? 34 : 16;
-    const rh = e.type === "boss" || e.type === "frost_boss" ? 86 : 52;
+    const rw = isBoss(e) ? 34 : 16;
+    const rh = isBoss(e) ? 86 : 52;
     ctx.strokeRect(ex - rw + 0.5, Math.round(e.z - e.h - rh) + 0.5, rw * 2 - 1, rh - 1);
     ctx.beginPath(); ctx.ellipse(ex, Math.round(e.z), rw, 10, 0, 0, Math.PI * 2); ctx.stroke();
   }
@@ -528,6 +576,329 @@ function renderPillars() {
   }
 }
 
+function drawProp(p) {
+  if (p.kind === "dummy") {
+    renderShadow(p.x, p.z, 12, 5, 0);
+    renderTrainingDummy(p);
+    return;
+  }
+  renderShadow(p.x, p.z, 13, 5, 0);
+  const jx = p.shakeT > 0 ? Math.sin(game.time * 70) * 2 : 0;
+  drawSprite(IMG.props[p.kind], p.x, p.z, 0, 1, { flash: p.flash > 0, jitterX: jx });
+}
+
+function drawLoot(pk, sx, sy) {
+  // DNF-style rarity vertical loot beam (silver / sky-blue / gold)
+  const col = pk.rarity === "epic" ? "#ffd347" : pk.rarity === "rare" ? "#4cc3ff" : "#dcd6eb";
+  const core = pk.rarity === "epic" ? "#fff4ad" : pk.rarity === "rare" ? "#d6f5ff" : "#ffffff";
+  const pulse = 0.65 + 0.35 * Math.sin(game.time * 7 + pk.x);
+  const beamW = pk.rarity === "epic" ? 28 : pk.rarity === "rare" ? 20 : 14;
+  ctx.save();
+  ctx.globalAlpha = 0.24 * pulse;
+  ctx.fillStyle = col;
+  ctx.fillRect(sx - beamW / 2, 0, beamW, pk.z + 2);
+  ctx.globalAlpha = 0.52 * pulse;
+  ctx.fillStyle = core;
+  ctx.fillRect(sx - Math.max(2, beamW / 5), 0, Math.max(4, beamW / 2.5), pk.z + 1);
+  ctx.globalAlpha = 0.85;
+  ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(sx, pk.z, 13 + Math.sin(game.time * 6) * 2, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  // Glowing orb / chest icon
+  ctx.fillStyle = col; ctx.fillRect(sx - 4, sy - 9, 8, 8);
+  ctx.fillStyle = core; ctx.fillRect(sx - 2, sy - 7, 4, 4);
+  if (pk.label) {
+    const lw = Math.max(66, pk.label.length * 7 + 10);
+    ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
+    ctx.fillRect(sx - lw / 2, sy - 27, lw, 12);
+    ctx.lineWidth = 0.6;
+    ctx.strokeStyle = col; ctx.strokeRect(sx - lw / 2 + 0.3, sy - 26.7, lw - 0.6, 11.4);
+    ctx.fillStyle = col; ctx.font = uiFont(TEXT.tiny, true);
+    ctx.textAlign = "center";
+    ctx.fillText(pk.label, sx, sy - 18.8);
+    ctx.textAlign = "left";
+  }
+}
+
+function drawEpic(pk, sx, sy, bob) {
+  // Golden loot beam
+  const pulse = 0.65 + 0.35 * Math.sin(game.time * 8);
+  ctx.save();
+  ctx.globalAlpha = 0.28 * pulse;
+  ctx.fillStyle = "#ffbe2e";
+  ctx.fillRect(sx - 18, 0, 36, pk.z + 4);
+  ctx.globalAlpha = 0.55 * pulse;
+  ctx.fillStyle = "#fff199";
+  ctx.fillRect(sx - 7, 0, 14, pk.z + 2);
+  ctx.globalAlpha = 0.85;
+  ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(sx, pk.z, 18 + Math.sin(game.time * 6) * 3, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.restore();
+  drawSprite(IMG.props.epic, pk.x, pk.z, bob + 4, 1);
+  // Floating Epic Nameplate
+  ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
+  ctx.fillRect(sx - 38, sy - 46, 76, 13);
+  ctx.lineWidth = 0.7;
+  ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.6, sy - 45.6, 75.2, 12.2);
+  ctx.fillStyle = "#ffd347"; ctx.font = uiFont(TEXT.small, true);
+  ctx.textAlign = "center";
+  ctx.fillText(pk.label, sx, sy - 37);
+  ctx.textAlign = "left";
+}
+
+function drawPickup(pk) {
+  const bob = pk.h <= 0 ? Math.sin(game.time * 5 + pk.x) * 2 + 2 : pk.h;
+  renderShadow(pk.x, pk.z, pk.kind === "epic" ? 12 : 6, 3, bob);
+  const sx = Math.round(pk.x - game.camX);
+  const sy = Math.round(pk.z - bob);
+
+  if (pk.kind === "souls") {
+    renderSoulPile(sx, Math.round(pk.z));
+  } else if (pk.kind === "loot") {
+    drawLoot(pk, sx, sy);
+  } else if (pk.kind === "epic") {
+    drawEpic(pk, sx, sy, bob);
+  } else if (pk.kind === "soul") {
+    ctx.fillStyle = "#1f5a8a"; ctx.fillRect(sx - 3, sy - 6, 6, 6);
+    ctx.fillStyle = "#8fe4ff"; ctx.fillRect(sx - 2, sy - 5, 4, 4);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 1, sy - 4, 2, 2);
+  } else {
+    drawSprite(IMG.props[pk.kind], pk.x, pk.z, bob, 1);
+  }
+}
+
+function drawDizzyStars(e, sp) {
+  const sx = Math.round(e.x - game.camX);
+  const sy = Math.round(e.z - e.h - sp.h * 0.88);
+  for (let k = 0; k < 3; k++) {
+    const a = game.time * 7 + (k * Math.PI * 2) / 3;
+    const px = Math.round(sx + Math.cos(a) * 16);
+    const py = Math.round(sy + Math.sin(a) * 5);
+    ctx.fillStyle = "#ffd347";
+    ctx.fillRect(px - 2, py, 5, 1);
+    ctx.fillRect(px, py - 2, 1, 5);
+  }
+}
+
+function drawFoeName(e, sp) {
+  const fx = Math.round(e.x - game.camX), fy = Math.round(e.z - e.h - sp.h - 10);
+  ctx.textAlign = "center"; ctx.font = uiFont(TEXT.small, true);
+  ctx.lineWidth = 1.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.9)";
+  ctx.strokeText(e.name, fx, fy);
+  ctx.fillStyle = "#ff8590";
+  ctx.fillText(e.name, fx, fy);
+  ctx.textAlign = "left";
+}
+
+// Small overhead HP bar with a pip for each status (burn / slow / freeze / root / armor / staggered)
+function drawEnemyBar(e, sp) {
+  const sx = Math.round(e.x - game.camX);
+  const sy = Math.round(e.z - e.h - sp.h - 6);
+  ctx.fillStyle = "#160e1c"; ctx.fillRect(sx - 16, sy, 32, 4);
+  ctx.fillStyle = e.elite ? "#ffaa2b" : "#e53946";
+  ctx.fillRect(sx - 15, sy + 1, Math.round(30 * (e.hp / e.maxHp)), 2);
+  const tags = [];
+  if (e.status.freeze > 0) tags.push(["冻", "#8cf0ff"]);
+  if (e.status.root > 0) tags.push(["缚", "#8fe08a"]);
+  if (e.status.burn > 0) tags.push(["炎", "#ff7836"]);
+  if (e.status.slow > 0) tags.push(["寒", "#58d5ff"]);
+  if (e.staggeredT > 0) tags.push(["破", "#ffd347"]);
+  else if (e.superArmor || e.stoneT > 0) tags.push(["霸", "#ffcf40"]);
+  if (tags.length) {
+    ctx.font = uiFont(TEXT.tiny, true);
+    ctx.textAlign = "center";
+    tags.forEach(([ch, col], ti) => {
+      const bx = sx - 16 + ti * 11, by = sy - 9;
+      ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
+      ctx.fillRect(bx, by, 10, 8);
+      ctx.fillStyle = col;
+      ctx.fillText(ch, bx + 5, by + 6.5);
+    });
+    ctx.textAlign = "left";
+  }
+}
+
+const WINDING = new Set(["windup", "cast", "roar", "rush_windup", "magma_windup", "leap_windup", "axe_windup", "shot_windup", "lance_windup", "frost_cast", "frost_wave_windup"]);
+const BOSS_SPRITES = {
+  roar: "roar", magma_windup: "roar", leap_windup: "roar", frost_cast: "roar", frost_wave_windup: "roar",
+  smash: "smash", leap_air: "smash", rush: "rush", rush_windup: "rush",
+};
+const enemySprite = (e) => isBoss(e) ? IMG[e.type][BOSS_SPRITES[e.state] ?? "idle"] : IMG[foeLook(e)][foeFrame(e)];
+
+function drawEnemy(e) {
+  const boss = isBoss(e);
+  const rx = boss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
+  renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
+  const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
+  const bob = (e.state === "chase" && e.h <= 0 && !SPRITES[foeLook(e)].walk0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
+  const sp = enemySprite(e);
+  // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
+  const rot = e.state === "staggered" ? 0.14
+    : boss ? 0
+    : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
+    : e.state === "hurt" ? -0.65 * Math.min(1, e.h / 36) : 0;
+  const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
+  // Phase 2 Enraged aura behind Boss so phase transition is unmistakable
+  if (boss && e.enraged && e.hp > 0) {
+    const sx = Math.round(e.x - game.camX), sy = Math.round(e.z - e.h);
+    const frost = e.type === "frost_boss";
+    const pulse = 0.5 + 0.5 * Math.sin(game.time * 10);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.16 + pulse * 0.10;
+    ctx.fillStyle = frost ? "#48c8ff" : "#ff2e4c";
+    ctx.beginPath(); ctx.ellipse(sx, sy - 42, 46 + pulse * 6, 54 + pulse * 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.55;
+    for (let k = 0; k < 8; k++) {
+      const p = (game.time * (1.2 + k * 0.14) + k * 0.17) % 1;
+      const ex = Math.round(sx + Math.sin(game.time * 5 + k * 1.9) * 34);
+      const ey = Math.round(sy - 8 - p * 92);
+      ctx.fillStyle = k % 2 === 0 ? (frost ? "#d8f8ff" : "#ffd347") : (frost ? "#4aa3ff" : "#ff4757");
+      ctx.fillRect(ex, ey, 2, 3);
+    }
+    ctx.restore();
+  }
+  drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
+    flash: e.flash > 0,
+    gold: e.superArmor && e.flash <= 0,
+    jitterX: jx,
+    alpha,
+    rot,
+    squash: e.state === "staggered" ? 0.12 : 0,
+    cold: e.status.slow > 0 ? 0.35 : 0,
+    tint: WINDING.has(e.state) ? Math.min(0.28, e.stateTime * 0.8) : 0,
+  });
+  if (e.status.freeze > 0 && e.state !== "dead") renderFrozen(Math.round(e.x - game.camX), Math.round(e.z - e.h), sp.w, sp.h);
+  if (e.state === "staggered" && e.hp > 0) drawDizzyStars(e, sp);
+  if (e.foe && e.hp > 0) drawFoeName(e, sp);
+  if (!boss && e.hp > 0 && (e.hp < e.maxHp || e.status.burn > 0 || e.status.slow > 0 || e.status.freeze > 0 || e.status.root > 0 || e.staggeredT > 0)) drawEnemyBar(e, sp);
+}
+
+function drawAlly(a) {
+  renderShadow(a.x, a.z, 17, 6, 0);
+  const bob = a.state === "chase" ? Math.abs(Math.sin(game.time * 9)) * 2.5 : 0;
+  // Blinks for its last second as a warning
+  const fading = a.life < 1 && Math.floor(game.time * 12) % 2 === 0;
+  drawSprite(a.state === "attack" ? IMG.skeleton.atk : IMG.skeleton.idle, a.x, a.z, bob, a.facing,
+    { flash: a.flash > 0, cold: 0.5, alpha: fading ? 0.35 : 0.9 });
+}
+
+function drawEnemyProjectile(ep) {
+  const sx = Math.round(ep.x - game.camX), sy = Math.round(ep.z - ep.h);
+  renderShadow(ep.x, ep.z, ep.kind === "enemyMagma" ? 16 : 9, 4, ep.h);
+  ctx.save();
+  ctx.translate(sx, sy);
+  if (ep.kind === "enemyAxe") {
+    ctx.rotate(ep.age * 20 * ep.dir);
+    ctx.fillStyle = "#4c3626"; ctx.fillRect(-10, -2, 20, 4);
+    ctx.fillStyle = "#c8d2e2"; ctx.fillRect(3, -10, 7, 20);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(8, -8, 2, 16);
+    ctx.fillStyle = "#a45cff"; ctx.fillRect(4, -2, 3, 4);
+  } else if (ep.kind === "enemyIceArrow") {
+    if (ep.dir < 0) ctx.scale(-1, 1);
+    ctx.fillStyle = "#2b6cb0"; ctx.fillRect(-14, -3, 24, 6);
+    ctx.fillStyle = "#7ee8ff"; ctx.fillRect(-10, -2, 22, 4);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(4, -4, 8, 8);
+    ctx.fillRect(10, -2, 5, 4);
+  } else {
+    // Blazing Magma Wave crest
+    if (ep.dir < 0) ctx.scale(-1, 1);
+    ctx.fillStyle = "#5c1410"; ctx.fillRect(-18, -10, 36, 18);
+    ctx.fillStyle = "#ff4724"; ctx.fillRect(-14, -14, 28, 20);
+    ctx.fillStyle = "#ffaa2b"; ctx.fillRect(-8, -11, 18, 13);
+    ctx.fillStyle = "#fff5b8"; ctx.fillRect(-2, -7, 10, 6);
+  }
+  ctx.restore();
+}
+
+function drawHero(h) {
+  renderShadow(h.x, h.z, 19, 6, h.h);
+  const deadT = game.mode === "gameover" ? Math.min(1, Math.max(0, (game.time - game.overlayAt) / 0.48)) : 0;
+  if (deadT > 0) {
+    const sp = IMG[CLASSES[h.classId].sprites]?.hurt || getHeroSprite();
+    drawSprite(sp, h.x - h.facing * deadT * 8, h.z, Math.max(0, h.h * (1 - deadT)), h.facing, {
+      rot: -1.42 * (1 - Math.pow(1 - deadT, 2)),
+      alpha: 1 - deadT * 0.22,
+    });
+    return;
+  }
+  const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && !h.state.endsWith("awaken");
+  const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
+  const spin = ACTIONS[h.state]?.spin;
+  const pose = heroPose(h), gait = gaitOf(h);
+  const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
+  if (h.buffs.haste > 0) renderHaste(h);
+  if (gait && ((h.state === "run" && (h.sprinting || gait.flies)) || (gait.flies && gliding(h)))) gait.trail(h);
+  if (pose.hidden) return renderBlinkMote(h);
+  drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
+    rot: pose.rot,
+    cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,
+    flash: h.flash > 0,
+    gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
+    alpha: blink ? 0.55 : 1,
+    squash: h.landT > 0 && h.state !== "idle" ? h.landT * 1.4 : pose.squash || swingPop,
+  });
+  if (h.state === "idle" && h.landT <= 0) gait?.idle?.(h);
+  if (h.buffs.ward > 0) renderWard(h);
+}
+
+// Batched by colour to minimise fillStyle switches
+function renderParticles() {
+  if (!game.particles.length) return;
+  const byColor = new Map();
+  for (const pt of game.particles) {
+    let arr = byColor.get(pt.color);
+    if (!arr) { arr = []; byColor.set(pt.color, arr); }
+    arr.push(pt);
+  }
+  ctx.save();
+  for (const [col, list] of byColor) {
+    ctx.fillStyle = col;
+    for (const pt of list) {
+      const sx = Math.round(pt.x - game.camX);
+      const sy = Math.round(pt.z - pt.h);
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillRect(sx, sy, pt.size, pt.size);
+      if (pt.streak) {
+        for (let i = 1; i <= 5; i++) {
+          const w = i < 3 ? 2 : 1;
+          ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
+        }
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function renderMotes() {
+  ctx.fillStyle = "#ffe5ad";
+  for (const m of game.motes) {
+    ctx.globalAlpha = m.a * 0.45;
+    ctx.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function renderPopups() {
+  for (const pp of game.popups) {
+    const sx = Math.round(pp.x - game.camX);
+    const sy = Math.round(pp.y);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.6);
+    ctx.textAlign = "center";
+    const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
+    const sz = Math.round(9.5 * pp.scale * punch);
+    ctx.font = uiFont(sz, true);
+    ctx.lineWidth = Math.max(1.2, sz * 0.16);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(14, 6, 18, 0.92)";
+    ctx.strokeText(pp.text, sx, sy);
+    ctx.fillStyle = pp.color;
+    ctx.fillText(pp.text, sx, sy);
+    ctx.restore();
+  }
+}
+
 export function render() {
   beginFrame();
   const room = ROOMS[game.roomIdx];
@@ -556,306 +927,22 @@ export function render() {
   // Build Y-sorted (2.5D Z-depth sorted) render list
   const drawables = [];
 
-  for (const p of game.props) {
-    if (!p.alive) continue;
-    drawables.push({
-      z: p.z,
-      draw: () => {
-        if (p.kind === "dummy") {
-          renderShadow(p.x, p.z, 12, 5, 0);
-          renderTrainingDummy(p);
-          return;
-        }
-        renderShadow(p.x, p.z, 13, 5, 0);
-        const jx = p.shakeT > 0 ? Math.sin(game.time * 70) * 2 : 0;
-        drawSprite(IMG.props[p.kind], p.x, p.z, 0, 1, { flash: p.flash > 0, jitterX: jx });
-      },
-    });
-  }
+  for (const p of game.props) if (p.alive) drawables.push({ z: p.z, draw: () => drawProp(p) });
 
   if (room.bonfire) drawables.push({ z: room.bonfire.z, draw: () => renderBonfire(room.bonfire.x, room.bonfire.z, game.camX, game.time) });
 
-  for (const pk of game.pickups) {
-    drawables.push({
-      z: pk.z,
-      draw: () => {
-        const bob = pk.h <= 0 ? Math.sin(game.time * 5 + pk.x) * 2 + 2 : pk.h;
-        renderShadow(pk.x, pk.z, pk.kind === "epic" ? 12 : 6, 3, bob);
-        const sx = Math.round(pk.x - game.camX);
-        const sy = Math.round(pk.z - bob);
+  for (const pk of game.pickups) drawables.push({ z: pk.z, draw: () => drawPickup(pk) });
 
-        if (pk.kind === "souls") {
-          renderSoulPile(sx, Math.round(pk.z));
-        } else if (pk.kind === "loot") {
-          // DNF-style rarity vertical loot beam (silver / sky-blue / gold)
-          const col = pk.rarity === "epic" ? "#ffd347" : pk.rarity === "rare" ? "#4cc3ff" : "#dcd6eb";
-          const core = pk.rarity === "epic" ? "#fff4ad" : pk.rarity === "rare" ? "#d6f5ff" : "#ffffff";
-          const pulse = 0.65 + 0.35 * Math.sin(game.time * 7 + pk.x);
-          const beamW = pk.rarity === "epic" ? 28 : pk.rarity === "rare" ? 20 : 14;
-          ctx.save();
-          ctx.globalAlpha = 0.24 * pulse;
-          ctx.fillStyle = col;
-          ctx.fillRect(sx - beamW / 2, 0, beamW, pk.z + 2);
-          ctx.globalAlpha = 0.52 * pulse;
-          ctx.fillStyle = core;
-          ctx.fillRect(sx - Math.max(2, beamW / 5), 0, Math.max(4, beamW / 2.5), pk.z + 1);
-          ctx.globalAlpha = 0.85;
-          ctx.strokeStyle = col; ctx.lineWidth = 1.5;
-          ctx.beginPath(); ctx.ellipse(sx, pk.z, 13 + Math.sin(game.time * 6) * 2, 4.5, 0, 0, Math.PI * 2); ctx.stroke();
-          ctx.restore();
-          // Glowing orb / chest icon
-          ctx.fillStyle = col; ctx.fillRect(sx - 4, sy - 9, 8, 8);
-          ctx.fillStyle = core; ctx.fillRect(sx - 2, sy - 7, 4, 4);
-          if (pk.label) {
-            const lw = Math.max(66, pk.label.length * 7 + 10);
-            ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
-            ctx.fillRect(sx - lw / 2, sy - 27, lw, 12);
-            ctx.lineWidth = 0.6;
-            ctx.strokeStyle = col; ctx.strokeRect(sx - lw / 2 + 0.3, sy - 26.7, lw - 0.6, 11.4);
-            ctx.fillStyle = col; ctx.font = uiFont(6.8, true);
-            ctx.textAlign = "center";
-            ctx.fillText(pk.label, sx, sy - 18.8);
-            ctx.textAlign = "left";
-          }
-        } else if (pk.kind === "epic") {
-          // Golden loot beam
-          const pulse = 0.65 + 0.35 * Math.sin(game.time * 8);
-          ctx.save();
-          ctx.globalAlpha = 0.28 * pulse;
-          ctx.fillStyle = "#ffbe2e";
-          ctx.fillRect(sx - 18, 0, 36, pk.z + 4);
-          ctx.globalAlpha = 0.55 * pulse;
-          ctx.fillStyle = "#fff199";
-          ctx.fillRect(sx - 7, 0, 14, pk.z + 2);
-          ctx.globalAlpha = 0.85;
-          ctx.strokeStyle = "#ffd347"; ctx.lineWidth = 1.6;
-          ctx.beginPath(); ctx.ellipse(sx, pk.z, 18 + Math.sin(game.time * 6) * 3, 6, 0, 0, Math.PI * 2); ctx.stroke();
-          ctx.restore();
-          drawSprite(IMG.props.epic, pk.x, pk.z, bob + 4, 1);
-          // Floating Epic Nameplate
-          ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
-          ctx.fillRect(sx - 38, sy - 46, 76, 13);
-          ctx.lineWidth = 0.7;
-          ctx.strokeStyle = "#ffd347"; ctx.strokeRect(sx - 37.6, sy - 45.6, 75.2, 12.2);
-          ctx.fillStyle = "#ffd347"; ctx.font = uiFont(7.4, true);
-          ctx.textAlign = "center";
-          ctx.fillText(pk.label, sx, sy - 37);
-          ctx.textAlign = "left";
-        } else if (pk.kind === "soul") {
-          ctx.fillStyle = "#1f5a8a"; ctx.fillRect(sx - 3, sy - 6, 6, 6);
-          ctx.fillStyle = "#8fe4ff"; ctx.fillRect(sx - 2, sy - 5, 4, 4);
-          ctx.fillStyle = "#ffffff"; ctx.fillRect(sx - 1, sy - 4, 2, 2);
-        } else {
-          drawSprite(IMG.props[pk.kind], pk.x, pk.z, bob, 1);
-        }
-      },
-    });
-  }
+  for (const e of game.enemies) drawables.push({ z: e.z, draw: () => drawEnemy(e) });
 
-  for (const e of game.enemies) {
-    drawables.push({
-      z: e.z,
-      draw: () => {
-        const isBoss = e.type === "boss" || e.type === "frost_boss";
-        const rx = isBoss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
-        renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
-        const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
-        const bob = (e.state === "chase" && e.h <= 0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
-        const stride = e.state === "chase" && Math.floor(game.time * (e.type === "goblin" ? 8 : 6.5)) % 2 === 1;
-        let sp;
-        if (isBoss) {
-          const grp = IMG[e.type];
-          sp = (e.state === "roar" || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup") ? grp.roar
-            : (e.state === "smash" || e.state === "leap_air") ? grp.smash
-            : (e.state === "rush" || e.state === "rush_windup") ? grp.rush
-            : grp.idle;
-        } else {
-          const grp = IMG[e.type] || IMG.goblin;
-          const attacking = e.state === "windup" || e.state === "attack" || e.state === "cast"
-            || e.state === "axe_windup" || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "lance_dash";
-          if ((e.state === "hurt" || e.state === "dead") && grp.hurt) sp = grp.hurt;
-          else if (attacking) sp = grp.atk;
-          else if (stride && grp.walk) sp = grp.walk;
-          else sp = grp.idle;
-        }
-        // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
-        const rot = e.state === "staggered" ? 0.14
-          : isBoss ? 0
-          : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
-          : e.state === "hurt" ? -0.65 * Math.min(1, e.h / 36) : 0;
-        const winding = e.state === "windup" || e.state === "cast" || e.state === "roar" || e.state === "rush_windup"
-          || e.state === "magma_windup" || e.state === "leap_windup" || e.state === "axe_windup"
-          || e.state === "shot_windup" || e.state === "lance_windup" || e.state === "frost_cast" || e.state === "frost_wave_windup";
-        const alpha = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
-        // Phase 2 Enraged aura behind Boss so phase transition is unmistakable
-        if (isBoss && e.enraged && e.hp > 0) {
-          const sx = Math.round(e.x - game.camX), sy = Math.round(e.z - e.h);
-          const frost = e.type === "frost_boss";
-          const pulse = 0.5 + 0.5 * Math.sin(game.time * 10);
-          ctx.save();
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = 0.16 + pulse * 0.10;
-          ctx.fillStyle = frost ? "#48c8ff" : "#ff2e4c";
-          ctx.beginPath(); ctx.ellipse(sx, sy - 42, 46 + pulse * 6, 54 + pulse * 4, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.globalAlpha = 0.55;
-          for (let k = 0; k < 8; k++) {
-            const p = (game.time * (1.2 + k * 0.14) + k * 0.17) % 1;
-            const ex = Math.round(sx + Math.sin(game.time * 5 + k * 1.9) * 34);
-            const ey = Math.round(sy - 8 - p * 92);
-            ctx.fillStyle = k % 2 === 0 ? (frost ? "#d8f8ff" : "#ffd347") : (frost ? "#4aa3ff" : "#ff4757");
-            ctx.fillRect(ex, ey, 2, 3);
-          }
-          ctx.restore();
-        }
-        drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
-          flash: e.flash > 0,
-          gold: e.superArmor && e.flash <= 0,
-          jitterX: jx,
-          alpha,
-          rot,
-          squash: e.state === "staggered" ? 0.12 : 0,
-          cold: e.status.slow > 0 ? 0.35 : 0,
-          tint: winding ? Math.min(0.28, e.stateTime * 0.8) : 0,
-        });
-        if (e.status.freeze > 0 && e.state !== "dead") renderFrozen(Math.round(e.x - game.camX), Math.round(e.z - e.h), sp.w, sp.h);
-        if (e.state === "staggered" && e.hp > 0) {
-          const sx = Math.round(e.x - game.camX);
-          const sy = Math.round(e.z - e.h - sp.h * 0.88);
-          for (let k = 0; k < 3; k++) {
-            const a = game.time * 7 + (k * Math.PI * 2) / 3;
-            const px = Math.round(sx + Math.cos(a) * 16);
-            const py = Math.round(sy + Math.sin(a) * 5);
-            ctx.fillStyle = "#ffd347";
-            ctx.fillRect(px - 2, py, 5, 1);
-            ctx.fillRect(px, py - 2, 1, 5);
-          }
-        }
-        if (e.foe && e.hp > 0) {
-          const fx = Math.round(e.x - game.camX), fy = Math.round(e.z - e.h - sp.h - 10);
-          ctx.textAlign = "center"; ctx.font = uiFont(7.6, true);
-          ctx.lineWidth = 1.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(14, 6, 18, 0.9)";
-          ctx.strokeText(e.name, fx, fy);
-          ctx.fillStyle = "#ff8590";
-          ctx.fillText(e.name, fx, fy);
-          ctx.textAlign = "left";
-        }
-        // Small overhead HP bar + crisp status pips (burn / slow / freeze / root / armor / staggered) for non-boss mobs
-        if (!isBoss && e.hp > 0 && (e.hp < e.maxHp || e.status.burn > 0 || e.status.slow > 0 || e.status.freeze > 0 || e.status.root > 0 || e.staggeredT > 0)) {
-          const sx = Math.round(e.x - game.camX);
-          const sy = Math.round(e.z - e.h - sp.h - 6);
-          ctx.fillStyle = "#160e1c"; ctx.fillRect(sx - 16, sy, 32, 4);
-          ctx.fillStyle = e.elite ? "#ffaa2b" : "#e53946";
-          ctx.fillRect(sx - 15, sy + 1, Math.round(30 * (e.hp / e.maxHp)), 2);
-          const tags = [];
-          if (e.status.freeze > 0) tags.push(["冻", "#8cf0ff"]);
-          if (e.status.root > 0) tags.push(["缚", "#8fe08a"]);
-          if (e.status.burn > 0) tags.push(["炎", "#ff7836"]);
-          if (e.status.slow > 0) tags.push(["寒", "#58d5ff"]);
-          if (e.staggeredT > 0) tags.push(["破", "#ffd347"]);
-          else if (e.superArmor || e.stoneT > 0) tags.push(["霸", "#ffcf40"]);
-          if (tags.length) {
-            ctx.font = uiFont(6.4, true);
-            ctx.textAlign = "center";
-            tags.forEach(([ch, col], ti) => {
-              const bx = sx - 16 + ti * 11, by = sy - 9;
-              ctx.fillStyle = "rgba(12, 8, 20, 0.88)";
-              ctx.fillRect(bx, by, 10, 8);
-              ctx.fillStyle = col;
-              ctx.fillText(ch, bx + 5, by + 6.5);
-            });
-            ctx.textAlign = "left";
-          }
-        }
-      },
-    });
-  }
-
-  for (const a of game.allies) {
-    drawables.push({
-      z: a.z,
-      draw: () => {
-        renderShadow(a.x, a.z, 17, 6, 0);
-        const bob = a.state === "chase" ? Math.abs(Math.sin(game.time * 9)) * 2.5 : 0;
-        // Blinks for its last second as a warning
-        const fading = a.life < 1 && Math.floor(game.time * 12) % 2 === 0;
-        drawSprite(a.state === "attack" ? IMG.skeleton.atk : IMG.skeleton.idle, a.x, a.z, bob, a.facing,
-          { flash: a.flash > 0, cold: 0.5, alpha: fading ? 0.35 : 0.9 });
-      },
-    });
-  }
+  for (const a of game.allies) drawables.push({ z: a.z, draw: () => drawAlly(a) });
   for (const p of game.projectiles) {
     drawables.push({ z: p.z, draw: () => renderProjectile(p) });
     if (p.front) drawables.push({ z: p.z + 0.5, draw: () => renderProjectile(p, true) }); // the half that passes in front of the hero
   }
-  for (const ep of game.enemyProjectiles) {
-    drawables.push({
-      z: ep.z,
-      draw: () => {
-        const sx = Math.round(ep.x - game.camX), sy = Math.round(ep.z - ep.h);
-        renderShadow(ep.x, ep.z, ep.kind === "enemyMagma" ? 16 : 9, 4, ep.h);
-        ctx.save();
-        ctx.translate(sx, sy);
-        if (ep.kind === "enemyAxe") {
-          ctx.rotate(ep.age * 20 * ep.dir);
-          ctx.fillStyle = "#4c3626"; ctx.fillRect(-10, -2, 20, 4);
-          ctx.fillStyle = "#c8d2e2"; ctx.fillRect(3, -10, 7, 20);
-          ctx.fillStyle = "#ffffff"; ctx.fillRect(8, -8, 2, 16);
-          ctx.fillStyle = "#a45cff"; ctx.fillRect(4, -2, 3, 4);
-        } else if (ep.kind === "enemyIceArrow") {
-          if (ep.dir < 0) ctx.scale(-1, 1);
-          ctx.fillStyle = "#2b6cb0"; ctx.fillRect(-14, -3, 24, 6);
-          ctx.fillStyle = "#7ee8ff"; ctx.fillRect(-10, -2, 22, 4);
-          ctx.fillStyle = "#ffffff"; ctx.fillRect(4, -4, 8, 8);
-          ctx.fillRect(10, -2, 5, 4);
-        } else {
-          // Blazing Magma Wave crest
-          if (ep.dir < 0) ctx.scale(-1, 1);
-          ctx.fillStyle = "#5c1410"; ctx.fillRect(-18, -10, 36, 18);
-          ctx.fillStyle = "#ff4724"; ctx.fillRect(-14, -14, 28, 20);
-          ctx.fillStyle = "#ffaa2b"; ctx.fillRect(-8, -11, 18, 13);
-          ctx.fillStyle = "#fff5b8"; ctx.fillRect(-2, -7, 10, 6);
-        }
-        ctx.restore();
-      },
-    });
-  }
+  for (const ep of game.enemyProjectiles) drawables.push({ z: ep.z, draw: () => drawEnemyProjectile(ep) });
 
-  if (game.hero) {
-    const h = game.hero;
-    drawables.push({
-      z: h.z,
-      draw: () => {
-        renderShadow(h.x, h.z, 19, 6, h.h);
-        const deadT = game.mode === "gameover" ? Math.min(1, Math.max(0, (game.time - game.overlayAt) / 0.48)) : 0;
-        if (deadT > 0) {
-          const sp = IMG[CLASSES[h.classId].sprites]?.hurt || getHeroSprite();
-          drawSprite(sp, h.x - h.facing * deadT * 8, h.z, Math.max(0, h.h * (1 - deadT)), h.facing, {
-            rot: -1.42 * (1 - Math.pow(1 - deadT, 2)),
-            alpha: 1 - deadT * 0.22,
-          });
-          return;
-        }
-        const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && !h.state.endsWith("awaken");
-        const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
-        const spin = ACTIONS[h.state]?.spin;
-        const pose = heroPose(h), gait = gaitOf(h);
-        const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
-        if (h.buffs.haste > 0) renderHaste(h);
-        if (gait && ((h.state === "run" && (h.sprinting || gait.flies)) || (gait.flies && gliding(h)))) gait.trail(h);
-        if (pose.hidden) return renderBlinkMote(h);
-        drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
-          rot: pose.rot,
-          cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,
-          flash: h.flash > 0,
-          gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
-          alpha: blink ? 0.55 : 1,
-          squash: h.landT > 0 ? h.landT * 1.4 : pose.squash || swingPop,
-        });
-        if (h.state === "idle") gait?.idle?.(h);
-        if (h.buffs.ward > 0) renderWard(h);
-      },
-    });
-  }
+  if (game.hero) drawables.push({ z: game.hero.z, draw: () => drawHero(game.hero) });
 
   drawables.sort((a, b) => a.z - b.z);
   for (const d of drawables) d.draw();
@@ -865,62 +952,12 @@ export function render() {
   for (const sl of game.slashes) if (!isBehind(sl.kind) && !isUnderfoot(sl.kind)) renderSlash(sl);
   renderPillars();
 
-  // Particles (color-batched to minimize fillStyle state switches)
-  if (game.particles.length) {
-    const byColor = new Map();
-    for (const pt of game.particles) {
-      let arr = byColor.get(pt.color);
-      if (!arr) { arr = []; byColor.set(pt.color, arr); }
-      arr.push(pt);
-    }
-    ctx.save();
-    for (const [col, list] of byColor) {
-      ctx.fillStyle = col;
-      for (const pt of list) {
-        const sx = Math.round(pt.x - game.camX);
-        const sy = Math.round(pt.z - pt.h);
-        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-        ctx.fillRect(sx, sy, pt.size, pt.size);
-        if (pt.streak) {
-          for (let i = 1; i <= 5; i++) {
-            const w = i < 3 ? 2 : 1;
-            ctx.fillRect(Math.round(sx - pt.vx * 0.008 * i), Math.round(sy - pt.vh * 0.008 * i), w, w);
-          }
-        }
-      }
-    }
-    ctx.restore();
-  }
+  renderParticles();
   for (const im of game.impacts) renderImpact(im);
   renderHitboxes();
 
-  // Ambient dust motes
-  ctx.fillStyle = "#ffe5ad";
-  for (const m of game.motes) {
-    ctx.globalAlpha = m.a * 0.45;
-    ctx.fillRect(Math.round(m.x), Math.round(m.y), 1, 1);
-  }
-  ctx.globalAlpha = 1;
-
-  // Damage & event popups
-  for (const pp of game.popups) {
-    const sx = Math.round(pp.x - game.camX);
-    const sy = Math.round(pp.y);
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, (pp.life / pp.maxLife) * 1.6);
-    ctx.textAlign = "center";
-    const punch = 1 + 0.7 * Math.max(0, 1 - (pp.maxLife - pp.life) / 0.1);
-    const sz = Math.round(9.5 * pp.scale * punch);
-    ctx.font = monoFont(sz, true);
-    ctx.lineWidth = Math.max(1.2, sz * 0.16);
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(14, 6, 18, 0.92)";
-    ctx.strokeText(pp.text, sx, sy);
-    ctx.fillStyle = pp.color;
-    ctx.fillText(pp.text, sx, sy);
-    ctx.restore();
-  }
-
+  renderMotes();
+  renderPopups();
   ctx.restore();
 
   if (game.hurtVig > 0) {
@@ -1013,16 +1050,16 @@ function renderAwakeningCutin() {
   const tx = Math.round(288 - slideX * 0.45);
   ctx.textAlign = "center";
   ctx.fillStyle = pal[2];
-  ctx.font = monoFont(7.2, true);
-  ctx.fillText(`✦ ${c.sub.toUpperCase()} ✦`, tx, bandY + 19);
+  ctx.font = uiFont(TEXT.small, true);
+  ctx.fillText(`✦ ${c.sub} ✦`, tx, bandY + 19);
 
-  ctx.font = uiFont(22, true);
+  ctx.font = uiFont(TEXT.title, true);
   ctx.lineWidth = 3;
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(10, 4, 14, 0.96)";
-  ctx.strokeText(`${c.title}!!`, tx, bandY + 46);
+  ctx.strokeText(`${c.title}!!`, tx, bandY + 44);
   ctx.fillStyle = pal[3];
-  ctx.fillText(`${c.title}!!`, tx, bandY + 46);
+  ctx.fillText(`${c.title}!!`, tx, bandY + 44);
   ctx.textAlign = "left";
   ctx.restore();
 }
@@ -1063,11 +1100,10 @@ function renderBossIntroCinematic() {
 
     ctx.textAlign = "center";
     ctx.fillStyle = accent;
-    ctx.font = monoFont(7.2, true);
-    const tag = game.progress?.abyss ? `WARNING · 深渊领主 · ${bi.sub}` : `WARNING · ${bi.sub}`;
-    ctx.fillText(tag, W / 2, cy + 16);
+    ctx.font = uiFont(TEXT.small, true);
+    ctx.fillText(game.progress?.abyss ? "深渊领主降临" : "领主降临", W / 2, cy + 16);
 
-    ctx.font = uiFont(16.5, true);
+    ctx.font = uiFont(TEXT.title, true);
     ctx.lineWidth = 2.2;
     ctx.lineJoin = "round";
     ctx.strokeStyle = "rgba(10, 4, 12, 0.95)";
@@ -1077,7 +1113,7 @@ function renderBossIntroCinematic() {
 
     if (bi.quote) {
       ctx.fillStyle = "#e2daf0";
-      ctx.font = uiFont(8.2, false);
+      ctx.font = uiFont(TEXT.body);
       ctx.fillText(bi.quote, W / 2, cy + 54);
     }
     ctx.textAlign = "left";

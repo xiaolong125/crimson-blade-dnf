@@ -111,7 +111,7 @@ function equipRows() {
     if (thief) return { cls: "off", act: () => { sfx.uiDeny(); return "打败盗贼才能拿回来"; }, html: `<div class="item-row">${iconHtml(id, item.rarity, true)}<div class="item-body"><b>${item.name}</b><i>被夺走了</i><span>在${roomName(thief.room)}找到盗贼，可以夺回并强化</span></div></div>` };
     if (!isUnlocked(game.progress, id)) {
       const r = RARITY[item.rarity];
-      return { cls: "off", act: () => { sfx.uiDeny(); return "刷宝冒险模式下需打怪、开宝箱或击败 Boss 掉落解锁"; }, html: `<div class="item-row">${iconHtml(id, item.rarity, true)}<div class="item-body"><b>🔒 ${item.name}</b><i style="color:${r.color}">${r.name} · 未获得</i><span>打怪、精英、宝箱或击败 Boss 爆装解锁（可在战绩/暂停切换练习模式）</span></div></div>` };
+      return { cls: "off", act: () => { sfx.uiDeny(); return "刷宝冒险模式下需打怪、开宝箱或击败领主掉落解锁"; }, html: `<div class="item-row">${iconHtml(id, item.rarity, true)}<div class="item-body"><b>🔒 ${item.name}</b><i style="color:${r.color}">${r.name} · 未获得</i><span>打怪、精英、宝箱或击败领主爆装解锁（可在战绩或暂停切换练习模式）</span></div></div>` };
     }
     const r = RARITY[item.rarity], { key, key2 } = EQUIP_SLOTS[slot];
     const skillLine = (k, sk) => (sk ? `<span class="skill"><kbd>${k}</kbd> ${sk.name}：${sk.desc}</span>` : "");
@@ -166,17 +166,17 @@ function recordsRows() {
   return [
     {
       cls: r1 ? "worn" : "off",
-      html: `<b>第一区域 · 暗影地牢</b><i>${r1 ? `最高评价 ${r1.bestRank} · 最快 ${r1.bestTime.toFixed(1)}s` : "尚未通关"}</i><span>累计通关 ${r1?.clears || 0} 次 · 领主：暗影牛头巨兽</span>`,
-      act: () => { sfx.uiMove(); return r1 ? `暗影地牢最佳战绩：${r1.bestRank}（${r1.bestTime.toFixed(1)} 秒）` : "击败深渊领主殿 Boss 即可解锁第二区域"; },
+      html: `<b>第一区域 · 暗影地牢</b><i>${r1 ? `最高评价 ${r1.bestRank} · 最快 ${r1.bestTime.toFixed(1)} 秒` : "尚未通关"}</i><span>累计通关 ${r1?.clears || 0} 次 · 领主：暗影牛头巨兽</span>`,
+      act: () => { sfx.uiMove(); return r1 ? `暗影地牢最佳战绩：${r1.bestRank}（${r1.bestTime.toFixed(1)} 秒）` : "击败深渊领主殿领主即可解锁第二区域"; },
     },
     {
       cls: r2 ? "worn" : "off",
-      html: `<b>第二区域 · 寒霜古墓</b><i>${r2 ? `最高评价 ${r2.bestRank} · 最快 ${r2.bestTime.toFixed(1)}s` : "尚未征服"}</i><span>累计征服 ${r2?.clears || 0} 次 · 领主：永冻霜骸领主</span>`,
+      html: `<b>第二区域 · 寒霜古墓</b><i>${r2 ? `最高评价 ${r2.bestRank} · 最快 ${r2.bestTime.toFixed(1)} 秒` : "尚未征服"}</i><span>累计征服 ${r2?.clears || 0} 次 · 领主：永冻霜骸领主</span>`,
       act: () => { sfx.uiMove(); return r2 ? `寒霜古墓最佳战绩：${r2.bestRank}（${r2.bestTime.toFixed(1)} 秒）` : "通关第一区域后，从营地左侧传送门进入寒霜古墓"; },
     },
     {
       cls: canAbyss ? (p.abyss ? "worn" : "") : "off",
-      html: `<b>🔥 深渊试炼 (NG+)：${canAbyss ? (p.abyss ? "已开启" : "已关闭") : "🔒 未解锁"}</b><i>${canAbyss ? "点击切换" : "征服二区解锁"}</i><span>开启后敌人生命 +35%、攻击 +20%；击杀魂 +50%，稀有/史诗爆率大幅提升</span>`,
+      html: `<b>🔥 深渊试炼（二周目）：${canAbyss ? (p.abyss ? "已开启" : "已关闭") : "🔒 未解锁"}</b><i>${canAbyss ? "点击切换" : "征服二区解锁"}</i><span>开启后敌人生命 +35%、攻击 +20%；击杀魂 +50%，稀有与史诗爆率大幅提升</span>`,
       act: () => {
         if (!canAbyss) { sfx.uiDeny(); return "征服第二区域「寒霜古墓」后自动解锁深渊试炼"; }
         p.abyss = !p.abyss;
@@ -186,7 +186,7 @@ function recordsRows() {
     },
     {
       cls: p.lootMode ? "worn" : "",
-      html: `<b>装备模式：${p.lootMode ? "⚔ 刷宝冒险模式" : "🎯 全装练习模式"}</b><i>图鉴 ${col.count}/${col.total}</i><span>刷宝模式通过打怪、宝箱、Boss 爆装解锁；练习模式直接开放全装备试招</span>`,
+      html: `<b>装备模式：${p.lootMode ? "⚔ 刷宝冒险模式" : "🎯 全装练习模式"}</b><i>图鉴 ${col.count}/${col.total}</i><span>刷宝模式通过打怪、宝箱、领主爆装解锁；练习模式直接开放全装备试招</span>`,
       act: () => {
         p.lootMode = !p.lootMode;
         if (p.lootMode) {
@@ -197,7 +197,7 @@ function recordsRows() {
           applyLoadout(h);
         }
         sfx.uiConfirm();
-        return p.lootMode ? "已切换为「刷宝冒险模式」：通过打怪/宝箱/Boss 爆装解锁！" : "已切换为「全装练习模式」：全部装备自由搭配";
+        return p.lootMode ? "已切换为「刷宝冒险模式」：通过打怪、宝箱、领主爆装解锁！" : "已切换为「全装练习模式」：全部装备自由搭配";
       },
     },
   ];
@@ -221,9 +221,9 @@ function saveRows() {
         applyLoadout(h);
       }
       sfx.uiConfirm();
-      return p.lootMode ? "已切换为「刷宝冒险模式」：通过打怪/宝箱/Boss 爆装解锁！" : "已切换为「全装练习模式」：全部装备自由搭配";
+      return p.lootMode ? "已切换为「刷宝冒险模式」：通过打怪、宝箱、领主爆装解锁！" : "已切换为「全装练习模式」：全部装备自由搭配";
     } },
-    { html: "<b>导出存档</b><span>下载一个 JSON 备份文件</span>", act: () => {
+    { html: "<b>导出存档</b><span>下载一个存档备份文件</span>", act: () => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([exportSave()], { type: "application/json" }));
       a.download = "crimson-blade-save.json";
@@ -354,7 +354,7 @@ function draw() {
     return `<button data-slot="${s}" class="${s === view.slot ? "on" : ""}"><small>${EQUIP_SLOTS[s].name}</small>${worn ? worn.name : "空"}</button>`;
   }).join("")}</nav>`;
   panel.innerHTML = `<div class="box">
-    <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭 (B)</button></header>
+    <header><div class="tabs">${tabs}</div><button class="btn" data-close>关闭（B）</button></header>
     ${slots}
     <div class="list">${rows.map((r, i) => `<button class="item ${r.cls || ""}${i === view.index ? " cursor" : ""}" data-i="${i}">${r.html}</button>`).join("")}</div>
     <footer>${view.note || game.saveNotice ? `<strong></strong>` : ""}${page.footer()}<small>${pageIds().length > 1 ? "Tab 换页　" : ""}方向键选择　Enter 确认　B 关闭</small></footer>

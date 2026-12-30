@@ -1,10 +1,10 @@
 // `key` is what save files refer to, so it must stay stable even if rooms are added or reordered.
-// Safe rooms have no enemies and hold a bonfire; `label` is the minimap letter.
+// Safe rooms have no enemies and hold a bonfire; `label` is the minimap letter, `title` the number of a fight.
 // `plate` names the background in SPRITES.scene; without it the room uses the default dungeon plate.
 // `weather` is an effect from WEATHER in scenery.js that fills the air: snow or embers.
 export const ROOMS = [
   {
-    key: "camp", label: "营", title: "营地", safe: true, area: 1,
+    key: "camp", label: "营", safe: true, area: 1,
     leftPortal: "frost_camp", leftLabel: "← 寒霜古墓",
     name: "余烬营地",
     sub: "在篝火旁按 F 休息、升级和更换装备",
@@ -18,9 +18,9 @@ export const ROOMS = [
     waves: [],
   },
   {
-    key: "corridor", label: "1", title: "STAGE 1-1",
+    key: "corridor", label: "1", title: "1-1",
     name: "幽暗石廊",
-    sub: "STAGE 1-1 · SHADOW CORRIDOR",
+    sub: "第一区域 · 暗影地牢",
     width: 760,
     tint: null,
     torchColor: ["#ff7a24", "#ffc84a", "#fff4b8"],
@@ -45,9 +45,9 @@ export const ROOMS = [
     ],
   },
   {
-    key: "sanctum", label: "2", title: "STAGE 1-2",
+    key: "sanctum", label: "2", title: "1-2",
     name: "祭坛前厅",
-    sub: "STAGE 1-2 · SANCTUM ANTECHAMBER",
+    sub: "第一区域 · 暗影地牢",
     width: 760,
     tint: "rgba(18, 34, 86, 0.24)",
     torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
@@ -72,7 +72,7 @@ export const ROOMS = [
     ],
   },
   {
-    key: "altar", label: "祭", title: "祭坛", safe: true,
+    key: "altar", label: "祭", safe: true,
     name: "无光祭坛",
     sub: "前方是领主的殿堂",
     width: 480,
@@ -85,11 +85,10 @@ export const ROOMS = [
     waves: [],
   },
   {
-    key: "throne", label: "B", title: "STAGE 1-3", boss: true,
+    key: "throne", label: "王", title: "1-3", boss: true,
     name: "深渊领主殿",
-    sub: "STAGE 1-3 · OBSIDIAN THRONE",
+    sub: "第一区域 · 暗影地牢",
     bossName: "暗影牛头巨兽 · 巴尔萨泽",
-    bossTitle: "OBSIDIAN MINOTAUR OVERLORD",
     bossQuote: "「踏入黑曜王座者，唯有鲜血与骸骨留存。」",
     width: 560,
     tint: "rgba(92, 12, 22, 0.22)", weather: "embers",
@@ -109,7 +108,7 @@ export const ROOMS = [
   // AREA 2: 寒霜古墓 (FROST CRYPT)
   // ========================
   {
-    key: "frost_camp", label: "霜", title: "前哨", safe: true, area: 2, plate: "frost_plate", weather: "snow",
+    key: "frost_camp", label: "霜", safe: true, area: 2, plate: "frost_plate", weather: "snow",
     leftPortal: "camp", leftLabel: "← 余烬营地",
     name: "极寒前哨",
     sub: "第二区域 · 寒霜古墓（左回营地 · 右入冰封长廊）",
@@ -123,9 +122,9 @@ export const ROOMS = [
     waves: [],
   },
   {
-    key: "frost_hall", label: "1", title: "STAGE 2-1", area: 2, plate: "frost_plate", weather: "snow",
+    key: "frost_hall", label: "1", title: "2-1", area: 2, plate: "frost_plate", weather: "snow",
     name: "冰封长廊",
-    sub: "STAGE 2-1 · FROZEN GALLERY",
+    sub: "第二区域 · 寒霜古墓",
     width: 780,
     tint: "rgba(10, 30, 68, 0.12)",
     torchColor: ["#3694ff", "#7ee0ff", "#e8fbff"],
@@ -177,9 +176,9 @@ export const ROOMS = [
     ],
   },
   {
-    key: "frost_vault", label: "2", title: "STAGE 2-2", area: 2, plate: "crypt",
+    key: "frost_vault", label: "2", title: "2-2", area: 2, plate: "crypt",
     name: "霜骨密室",
-    sub: "STAGE 2-2 · GLACIAL VAULT",
+    sub: "第二区域 · 寒霜古墓",
     width: 780,
     tint: "rgba(18, 22, 72, 0.18)",
     torchColor: ["#58b8ff", "#a4e8ff", "#ffffff"],
@@ -234,7 +233,7 @@ export const ROOMS = [
     ],
   },
   {
-    key: "frost_altar", label: "祭", title: "寒祭", safe: true, area: 2, plate: "crypt", weather: "snow",
+    key: "frost_altar", label: "祭", safe: true, area: 2, plate: "crypt", weather: "snow",
     name: "寒渊祭坛",
     sub: "前方是永冻霜骸领主的冰封王座",
     width: 480,
@@ -245,11 +244,10 @@ export const ROOMS = [
     waves: [],
   },
   {
-    key: "frost_throne", label: "B", title: "STAGE 2-3", boss: true, area: 2, plate: "frost_plate", weather: "snow",
+    key: "frost_throne", label: "王", title: "2-3", boss: true, area: 2, plate: "frost_plate", weather: "snow",
     name: "霜龙王座",
-    sub: "STAGE 2-3 · THRONE OF PERMAFROST",
+    sub: "第二区域 · 寒霜古墓",
     bossName: "永冻霜骸领主 · 弗罗斯特",
-    bossTitle: "ETERNAL FROST LICH OVERLORD",
     bossQuote: "「万物终将在永冻王座前归于无声的沉寂。」",
     width: 580,
     tint: "rgba(12, 24, 68, 0.20)",
@@ -265,3 +263,7 @@ export const ROOMS = [
     ],
   },
 ];
+
+export const areaOf = (room) => room.area ?? 1;
+// Rooms of an area are consecutive; the last one is its boss
+export const hasNextInArea = (idx) => idx < ROOMS.length - 1 && areaOf(ROOMS[idx + 1]) === areaOf(ROOMS[idx]);

@@ -1,5 +1,5 @@
 import { renderArcaneOrb, staffHeight } from "./arcane.js";
-import { SLASH_FRAMES, SLASH_SIZE } from "./assets.js";
+import { SLASH_SIZE, slashFrames } from "./assets.js";
 import { sfx } from "./audio.js";
 import { applyZoneHit } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
@@ -150,7 +150,7 @@ export function renderProjectile(p, front = false) {
     const up = p.fromUp ? k.up + (p.fromUp - k.up) * Math.max(0, 1 - p.age / 0.22) : k.up;
     return renderArcaneOrb(p, Math.round(p.x - game.camX), Math.round(p.z - up), front);
   }
-  const frames = SLASH_FRAMES[k.frames];
+  const frames = slashFrames(k.frames);
   const frame = frames[1 + Math.floor(p.age * 20) % 2]; // two fullest frames alternate as a flicker
   ctx.save();
   ctx.translate(Math.round(p.x - p.dir * 26 - game.camX), Math.round(p.z - k.up));

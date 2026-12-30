@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buffer, down, env, fresh, game, render, roomIndex, step, tap, up, world } from "./harness.mjs";
+import { CLASSES } from "../public/js/data/classes.js";
 import { ROOMS } from "../public/js/data/rooms.js";
-import { SPRITES } from "../public/js/data/sprites.js";
+import { ACTIONS } from "../public/js/data/skills.js";
+import { FOE_LOOKS, SPRITES } from "../public/js/data/sprites.js";
 import { MAX_PARTICLES, burstParticles } from "../public/js/fx.js";
 import { sanitizeProgress } from "../public/js/progress.js";
-import { heroFrame } from "../public/js/render.js";
+import { foeFrame, foeLook, heroFrame, heroPose } from "../public/js/render.js";
 import { importSave, loadSave } from "../public/js/save.js";
 
 test("输入缓冲：普攻保持 0.14s，技能/觉醒放宽至 0.26~0.30s", () => {
@@ -86,21 +88,146 @@ test("营地训练木桩可反复练招、不死亡，且 ?hitbox=1 调试绘制
   assert.ok(game.hero.mp > 40, "打木桩应触发普攻回蓝");
 });
 
-test("动作补帧：怪物走路/受击帧齐全，剑士与拳皇普攻经历 起手→判定→收招 三阶段", () => {
-  for (const grp of ["goblin", "skeleton", "wraith", "frost_knight"]) {
+test("动作补帧：怪物和主角只用自己的贴图，剑士与拳皇普攻经历 起手→判定→收招 三阶段", () => {
+  for (const grp of ["wraith", "frost_knight"]) {
     assert.ok(SPRITES[grp].walk && SPRITES[grp].hurt, `${grp} 缺少 walk/hurt 帧`);
   }
-  const h = fresh({ classId: "swordsman", dx: 200 });
-  const frames = new Set();
-  tap("KeyJ");
-  step(18, () => { frames.add(heroFrame(h)); render(); });
-  assert.ok(frames.has("prep1") && frames.has("atk1") && frames.has("rec1"), `swordsman atk1 frames: ${[...frames]}`);
+  // Exact lists: walk/hurt and prep/rec sheets once showed somebody else entirely. Look at a new sprite in the game before adding it here
+  for (const grp of ["goblin", "skeleton"]) assert.deepEqual(Object.keys(SPRITES[grp]).sort(), ["atk", "hurt", "idle", "walk0", "walk1", "walk2", "walk3"], grp);
+  for (const [type, looks] of Object.entries(FOE_LOOKS)) for (const grp of looks.filter((l) => l !== type)) {
+    assert.deepEqual(Object.keys(SPRITES[grp]).sort(), ["atk", "hurt", "idle", "walk0", "walk1", "walk2", "walk3", "windup"], grp);
+  }
+  const numbered = (name, n) => Array.from({ length: n }, (_, i) => name + i);
+  const own = ["idle0", "idle1", ...numbered("run", 8), "jump", ...numbered("jump", 6), "hurt", "atk1", "atk2", "windup", "slam", "upper", "dash"].sort();
+  for (const classId of ["swordsman", "striker", "ranger", "mage"]) assert.deepEqual(Object.keys(SPRITES[classId]).sort(), own, classId);
+  for (const classId of ["swordsman", "striker"]) {
+    const h = fresh({ classId, dx: 200 }), { combo } = CLASSES[classId], seen = {};
+    down("KeyJ");
+    step(90, () => {
+      if (combo.includes(h.state)) (seen[h.state] ??= new Set()).add(heroFrame(h));
+      render();
+    });
+    up("KeyJ");
+    for (const id of combo) {
+      const frames = [...seen[id] ?? []];
+      assert.ok(frames.length >= 2 && frames.every((f) => SPRITES[classId][f]), `${classId} ${id}: ${frames}`);
+    }
+    const first = fresh({ classId, dx: 200 }), frames = new Set();
+    tap("KeyJ"); step(14, () => frames.add(heroFrame(first)));
+    assert.ok(frames.size >= 3 && frames.has("atk1"), `${classId} 第一段: ${[...frames]}`);
+  }
+});
 
-  const h2 = fresh({ classId: "striker", dx: 200 });
-  const sFrames = new Set();
-  tap("KeyJ");
-  step(14, () => { sFrames.add(heroFrame(h2)); render(); });
-  assert.ok(sFrames.has("prep1") && sFrames.has("atk1") && sFrames.has("rec1"), `striker atk1 frames: ${[...sFrames]}`);
+test("跑步：四个职业走路和冲刺都循环 8 张贴图，地面职业的冲刺步频相同", () => {
+  const all = Array.from({ length: 8 }, (_, i) => `run${i}`);
+  for (const classId of ["swordsman", "striker", "ranger", "mage"]) for (const sprinting of [false, true]) {
+    const at = (animTimer) => heroFrame({ classId, state: "run", sprinting, animTimer }), seq = [];
+    for (let t = 0; t < 1.2; t += 1 / 240) if (at(t) !== seq.at(-1)) seq.push(at(t));
+    assert.deepEqual(seq.slice(0, 9), [...all, "run0"], `${classId} ${sprinting}`);
+    if (sprinting && classId !== "mage") assert.equal(at(4 / 14 * 1.01), "run0", classId);
+  }
+});
+
+test("跳跃：起跳、上升、收腿、最高点、下落、落地依次出现；空中出招后按升降接回", () => {
+  for (const classId of ["swordsman", "striker", "ranger", "mage"]) {
+    const h = fresh({ classId, dx: 300 }), seq = [];
+    const note = () => { const f = heroFrame(h); if (f !== seq.at(-1)) seq.push(f); render(); };
+    tap("Space"); step(50, note);
+    assert.deepEqual(seq.filter((f) => f.startsWith("jump")), ["jump0", "jump1", "jump2", "jump3", "jump4", "jump5"], `${classId}: ${seq}`);
+    assert.equal(h.state, "idle"); assert.ok(heroFrame(h).startsWith("idle"), "落定后回到站立");
+    tap("Space"); step(3); tap("KeyJ"); step(2); assert.equal(h.state, "air_atk");
+    while (h.state === "air_atk") step(1);
+    assert.ok(["jump1", "jump2", "jump3", "jump4"].includes(heroFrame(h)), `${classId} ${heroFrame(h)}`);
+  }
+});
+
+test("按住方向落地直接接跑步，不闪下蹲；松手落地才下蹲", () => {
+  for (const classId of ["swordsman", "striker", "ranger", "mage"]) for (const sprint of [false, true]) for (const keep of [true, false]) {
+    const h = fresh({ classId, dx: 900 }), seen = []; h.x = 120;
+    down("KeyD"); if (sprint) down("ShiftLeft");
+    step(3); tap("Space"); step(20);
+    if (!keep) { up("KeyD"); up("ShiftLeft"); }
+    step(28, () => { if (h.h <= 0) seen.push(heroFrame(h)); });
+    up("KeyD"); up("ShiftLeft");
+    const label = `${classId} 冲刺${sprint} 按住${keep}: ${seen}`;
+    assert.equal(seen.includes("jump5"), !keep, label);
+    if (sprint && classId === "mage" && keep) assert.ok(seen.every((f) => f.startsWith("run")), label); // never leaves the broom
+  }
+});
+
+test("加速状态下冲刺跳，拳皇照样前空翻", () => {
+  const h = fresh({ classId: "striker", dx: 900 }), rots = new Set(); h.x = 120; h.buffs.haste = 6;
+  down("KeyD"); down("ShiftLeft"); step(3); tap("Space");
+  step(28, () => rots.add(heroPose(h).rot)); up("KeyD"); up("ShiftLeft");
+  assert.ok(rots.size > 10, `转动 ${rots.size} 个角度`);
+});
+
+test("哥布林和骷髅兵追击时迈步，四张走路图都会用到", () => {
+  for (const type of ["goblin", "skeleton"]) {
+    fresh({ dx: 200 });
+    const e = world.spawnEnemy({ type, x: game.hero.x + 220, z: game.hero.z }), seen = new Set();
+    game.enemies = [e];
+    step(60, () => { if (e.state === "chase") seen.add(foeFrame(e)); render(); });
+    assert.deepEqual([...seen].sort(), ["walk0", "walk1", "walk2", "walk3"], type);
+    e.state = "hurt"; assert.equal(foeFrame(e), "hurt", type);
+  }
+});
+
+test("同种怪物轮流换外形：相邻不重样、中途不变脸，仇敌保持原样，数值不受影响", () => {
+  for (const [type, looks] of Object.entries(FOE_LOOKS)) {
+    fresh({ dx: 200 });
+    const pack = looks.map((_, i) => world.spawnEnemy({ type, x: game.hero.x + 200 + i * 30, z: game.hero.z }));
+    game.enemies = pack;
+    const before = env.randCount, seen = pack.map(foeLook);
+    assert.deepEqual([...seen].sort(), [...looks].sort(), type);
+    for (const e of pack) for (const state of ["idle", "chase", "windup", "shot_windup", "lance_windup", "lance_dash", "attack", "hurt", "dead"]) {
+      e.state = state;
+      assert.ok(SPRITES[foeLook(e)][foeFrame(e)], `${foeLook(e)} 缺少 ${state} 的贴图`);
+    }
+    assert.deepEqual(pack.map(foeLook), seen, `${type} 中途换了外形`);
+    assert.equal(env.randCount, before, "选外形不能消耗随机数");
+    assert.equal(new Set(pack.map((e) => [e.hp, e.atk, e.speed, e.rangeX, e.rangeZ].join())).size, 1, type);
+    assert.equal(foeLook(Object.assign(world.spawnEnemy({ type, x: 0, z: 200 }), { foe: {} })), type);
+  }
+});
+
+test("空中攻击：四个职业每一段都有动作变化，三段互不相同，画面不消耗随机数", () => {
+  for (const classId of ["swordsman", "striker", "ranger", "mage"]) {
+    const h = fresh({ classId, dx: 300 }), swings = {};
+    tap("Space"); step(3); down("KeyJ");
+    step(60, () => {
+      if (h.state === "air_atk") {
+        const seen = swings[h.airSwings] ??= { frames: [], rots: new Set() }, frame = heroFrame(h);
+        assert.ok(SPRITES[classId][frame], `${classId} 缺少 ${frame}`);
+        if (seen.frames.at(-1) !== frame) seen.frames.push(frame);
+        seen.rots.add(heroPose(h).rot);
+      }
+      const before = env.randCount; render(); assert.equal(env.randCount, before, classId);
+    });
+    up("KeyJ");
+    const all = Object.values(swings), names = all.map((s) => s.frames.join(">"));
+    assert.equal(all.length, 3, `${classId} 段数`);
+    assert.equal(new Set(names).size, 3, `${classId} 三段相同：${names}`);
+    for (const s of all) assert.ok(s.frames.length > 1 || s.rots.size > 1, `${classId} 整段静止：${s.frames}`);
+  }
+});
+
+test("每个普攻和技能都会换姿势，贴图齐全；枪侠开枪那一帧必须有枪口坐标", () => {
+  const owners = { str: "striker", rng: "ranger", mag: "mage" }, { muzzles } = CLASSES.ranger.look;
+  for (const [id, act] of Object.entries(ACTIONS)) {
+    const classId = owners[id.split("_")[0]] || "swordsman";
+    const at = (stateTime, vh = 0) => heroFrame({ classId, state: id, stateTime, vh });
+    const frames = new Set([at(0, -1), at(0, 1)]);
+    for (let t = 0; t < act.end; t += 1 / 60) frames.add(at(t));
+    assert.ok(frames.size > 1, `${id} 从头到尾只有 ${[...frames]}`);
+    for (const f of frames) assert.ok(SPRITES[classId][f], `${classId} ${id} 缺少 ${f}`);
+    if (classId !== "ranger") continue;
+    for (const e of [{ at: 0, fx: act.start }, ...(act.events || [])]) for (const [fx] of e.fx) {
+      // Without a barrel on the sprite the bullet would leave from a made-up point
+      if (fx === "projectile") assert.ok(muzzles[at(e.at)], `${id} ${e.at}s ${at(e.at)}`);
+      if (fx === "backProjectile" && act.spin) assert.ok(muzzles[at(e.at)], `${id} ${e.at}s ${at(e.at)}`);
+    }
+  }
 });
 
 test("第二区域通关第一区域后才开放：之前左传送门走不进去，旧存档按通关记录补开", () => {

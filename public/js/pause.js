@@ -106,12 +106,12 @@ function draw() {
   if (ui.tab === "main") {
     body = `
       <div class="pause-summary">
-        <span><b>${cls.name}</b> LV.${level(p)}</span>
+        <span><b>${cls.name}</b> 等级 ${level(p)}</span>
         <span>魂 <em>${p.souls}</em></span>
         <span>图鉴 <em>${col.count}/${col.total}</em></span>
       </div>
       <div class="pause-grid">
-        <button class="btn primary" data-act="resume">继续战斗 <kbd>ESC</kbd></button>
+        <button class="btn primary" data-act="resume">继续战斗 <kbd>Esc</kbd></button>
         <button class="btn" data-act="equip">装备与图鉴 <kbd>B</kbd></button>
         <button class="btn ${ui.confirmCamp ? "danger" : ""}" data-act="camp">${ui.confirmCamp ? "再次点击确认：返回上次篝火" : "返回上次篝火（保留魂）"}</button>
         <button class="btn" data-act="select">切换职业 / 返回标题</button>
@@ -151,10 +151,10 @@ function draw() {
         </div>
       </div>
       <div class="key-sheet">
-        <div><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 移动（双击/<kbd>Shift</kbd> 冲刺）</div>
-        <div><kbd>J</kbd>/<kbd>X</kbd> 普攻（长按连击） · <kbd>Space</kbd>/<kbd>C</kbd> 跳跃</div>
+        <div><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> 移动（双击或按住冲刺）</div>
+        <div><kbd>J</kbd>/<kbd>X</kbd> 普攻（长按连击） · <kbd>空格</kbd>/<kbd>C</kbd> 跳跃</div>
         <div><kbd>L</kbd>/<kbd>V</kbd> 闪避（完美闪避必暴击） · <kbd>1</kbd>/<kbd>2</kbd> 红蓝瓶</div>
-        <div><kbd>K</kbd> 职业技 · <kbd>U</kbd> 武器战技（K/U 再按变招）</div>
+        <div><kbd>K</kbd> 职业技 · <kbd>U</kbd> 武器战技（K、U 再按变招）</div>
         <div><kbd>I</kbd> 遗物技 · <kbd>O</kbd> 觉醒技 · <kbd>F</kbd> 篝火 · <kbd>B</kbd> 装备</div>
       </div>
     `;
@@ -166,10 +166,10 @@ function draw() {
         <button data-tab="main" class="${ui.tab === "main" ? "on" : ""}">暂停菜单</button>
         <button data-tab="settings" class="${ui.tab === "settings" ? "on" : ""}">设置与按键</button>
       </div>
-      <button class="btn" data-act="resume">继续 (ESC)</button>
+      <button class="btn" data-act="resume">继续（Esc）</button>
     </header>
     ${body}
-    <footer>${ui.note ? `<strong>${ui.note}</strong>` : ""}<small>Tab 切换页签 · ESC 继续战斗</small></footer>
+    <footer>${ui.note ? `<strong>${ui.note}</strong>` : ""}<small>Tab 切换页签 · Esc 继续战斗</small></footer>
   </div>`;
 }
 

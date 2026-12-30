@@ -16,9 +16,13 @@ const { render } = await import("../public/js/render.js");
 const { closeMenu } = await import("../public/js/menu.js");
 const { resetCurrent, switchClass } = await import("../public/js/save.js");
 const { ROOMS } = await import("../public/js/data/rooms.js");
+const { loadSprites } = await import("../public/js/assets.js");
+const { SPRITES } = await import("../public/js/data/sprites.js");
 const { dm } = await import("../public/js/dungeon-master.js");
 export const roomIndex = (key) => ROOMS.findIndex((r) => r.key === key);
 while (game.mode === "loading") await new Promise((r) => setTimeout(r, 5));
+// The page loads the rest while the title is already up; tests jump straight to any room
+await loadSprites(Object.keys(SPRITES));
 
 export { buffer, env, game, held, render, world };
 export const down = (code) => env.fire("keydown", { code });

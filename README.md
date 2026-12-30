@@ -278,6 +278,9 @@ public/
   js/
     loading.js      加载画面，比其他代码先运行，不要让它引用大模块
     main.js         启动与主循环（固定 60Hz）
+    preload.js      哪些贴图先下、进哪个房间要等哪些图
+    assets.js       下载贴图、生成刀光
+    fullscreen.js   手机横屏全屏
     world.js        房间、波次、篝火、拾取
     hero.js         主角状态机、体力、闪避、技能效果
     projectiles.js  子弹、剑气等投射物
@@ -286,6 +289,8 @@ public/
     allies.js       召唤物
     combat.js       命中、伤害、死亡
     enemies.js      敌人与 Boss 行为
+    render.js       画场景、角色、怪物和特效
+    hud.js          血条、技能栏、标题和结算画面
     equipment.js    装备与属性计算
     hints.js        新角色的按键提示
     progress.js     升级、武器强化、掉魂规则、存档内容校验
@@ -294,7 +299,7 @@ public/
     dm-events.js    地下城主的手段、校验和预设事件
     dungeon-master.js  地下城主的触发、面板和仇敌
     powers.js       敌人使用的技能
-    data/           职业、技能、装备、房间、贴图数据
+    data/           职业、技能、装备、敌人、房间、贴图数据
 server/             本地服务与 AI 接口（密钥只在这里使用）
 tests/              Node 自带测试，无额外依赖；bot.mjs 是自动跑图的机器人，simulate.mjs 是平衡报告
 tools/art/          美术处理脚本
@@ -302,6 +307,13 @@ docs/               设计计划与样稿
 ```
 
 调整内容时，优先改 `data/`：数值、装备和房间都是数据，大部分技能也只是一条时间轴，只有特殊行为才需要写代码。
+
+### 加载顺序
+
+- **进菜单**：只等标题画面要用的图（`preload.js` 的 `TITLE_SPRITES`），其余在后台下载，顺序是当前职业、各房间的怪物和背景、其他职业。
+- **进房间**：要用的图还没到时，游戏会停住并显示加载画面，到齐再继续。玩家不会看到缺图。
+- **新增 JS 文件**：要在 `index.html` 里加一行 `modulepreload`，否则浏览器要多跑几趟才能发现它。漏了测试会报错。
+- **新增贴图**：登记到 `data/sprites.js` 就会自动进后台下载。如果标题画面或某个房间会画到新种类的图，要在 `preload.js` 里补上，测试会检查。
 
 ## 常见修改
 
@@ -313,9 +325,16 @@ docs/               设计计划与样稿
 | --- | --- |
 | 技能的伤害、冷却、蓝耗 | `data/skills.js` 里的 `mult`、`cd`、`mp` |
 | 普攻的伤害；子弹打中第一个敌人就消失，不穿透 | 同下一行的两处，改 `mult`；子弹参数加 `singleHit: true` |
+| 空中攻击每一段的姿势 | `data/classes.js` 的 `air.swings`：`phases` 是按秒切换的贴图，`lean` 是身体从哪个角度摆到哪个角度（弧度，正数前倾）。只影响画面；枪侠每段的第一张图必须在 `look.muzzles` 里有枪口坐标 |
+| 地面普攻和技能的姿势 | `data/skills.js` 的 `sprite`：`phases` 同样是按秒切换的贴图，名字见 `data/sprites.js`。每招至少两个姿势，测试会检查。枪侠开枪那一刻的贴图必须在 `look.muzzles` 里有枪口坐标，前后同时开枪用 `dash`。补新图时要和这个职业的 `idle0` 是同一个角色，放进游戏连续看一遍再提交 |
+| 走路、冲刺换图的快慢 | `render.js` 的 `GAITS`：`walk` 和 `sprint` 是每秒换几张，`run0` 到 `run7` 共 8 张一轮。只影响画面，移动速度在 `data/classes.js` |
+| 跳跃各阶段何时换图 | `render.js` 的 `jumpFrame`：按上升、下落的速度换 `jump0` 到 `jump5`。不带数字的 `jump` 用于翻滚、空翻和部分招式，不要删 |
+| 有四张走路图的怪物换图的快慢 | `render.js` 的 `foeFrame` |
+| 小怪有哪几套外形 | `data/sprites.js` 的 `FOE_LOOKS`：同种怪按出场顺序轮换，只影响画面。有名字的仇敌固定用第一套，方便认出来 |
 | 普攻回多少蓝 | `data/skills.js` 的 `ATTACKS` 和 `data/classes.js` 的 `air` 里的 `mpGain` |
 | 职业的生命、攻击、速度、初始装备 | `data/classes.js` |
 | 武器、遗物、护甲、戒指 | `data/items.js` |
+| 敌人的生命、攻击、速度、攻击距离、血条层数，精英比普通强多少 | `data/enemies.js`；怎么出招在 `enemies.js` |
 | 哪个技能接在哪个后面 | `data/classes.js` 的 `CHAINS`；武器的先后对调 `data/items.js` 的 `skill` 和 `skill2` |
 | 变招的时限 | `equipment.js` 的 `LINK_WINDOW` |
 | 第一招从何时起能接第二招 | `data/skills.js` 的 `linkAt`（秒），没写就用 `cancelAt`，不能早于最后一段伤害 |
@@ -330,6 +349,18 @@ docs/               设计计划与样稿
 | 按键提示的文字、顺序和出现时机 | `hints.js` 的 `HINTS`（`id` 会写进存档，不要改名） |
 
 `tests/balance.test.mjs` 会实际打木桩测伤害：每个战技和每套变招连放，每秒伤害都不能超过普攻的 2 倍；单个战技还要高于普攻。远程普攻要弱于近战，魔女普攻还要弱于枪侠，而且打一排敌人不能靠穿透翻倍，否则不放技能也能平推。测试没过时先调数值，不要直接放宽测试。
+
+### 改文字
+
+画面上的文字用同一套写法，`tests/text.test.mjs` 会检查语言、字体和字号：
+
+- **只用中文**，例外是按键名（`WASD`、`Enter`、`Esc`、`Tab`、单个字母）和 `S`、`SS` 这类评级。
+- **同一个东西只用一个叫法**：生命、蓝量、体力、魂、等级、领主、暴击、破招、背击、连击。
+- **标点**：句子和面板用全角标点；飘字短，用半角 `!`，觉醒和领主大招用 `!!`。
+- **按键**：写成 `J 普攻`，字母和中文之间空一格，不加方括号；技能栏和药瓶上的 `[1]` 除外。
+- **字号**：画布文字用 `screen.js` 的 `uiFont(TEXT.body)`，只有六档：`tiny`、`small`、`body`、`large`、`title`、`huge`。字体和网页部分（`index.html`）相同，要改就两处一起改。
+- **地下城主**：面板单独用像素字体“缝合像素”（Fusion Pixel 12px，OFL 许可），文件和许可在 `assets/font/`，样式在 `index.html` 的 `#dm`。字号只用 12、18、24，其他大小会发虚。
+- **关卡名**：`data/rooms.js` 的 `title` 是战斗房间的编号，如 `1-1`；`sub` 是横幅第二行；`label` 是小地图上的一个字。
 
 ### 看整体平衡
 
@@ -369,6 +400,35 @@ docs/               设计计划与样稿
 1. 在 `data/items.js` 的 `WEAPONS` 里加一条，写明 `classId`、`skill` 和 `skill2`。装备页和强化页会自动出现。
 2. 在 `dm-events.js` 的 `SAME_POWER` 里给它的 `skill`（第一下那招）指定一个敌人版技能，否则盗贼抢走后不会用。
 3. 测试要求每个职业正好 5 把武器，加完要同步改 `tests/equipment.test.mjs` 里的数量和本文件的武器表。
+
+### 给角色补动作图
+
+`tools/art/poses.py` 把角色现有的贴图发给出图模型当参考，一次生成一张大图，里面排好 6 或 8 个姿势，再切成游戏尺寸。
+
+1. **出图**：每运行一次扣一次费，失败不会自动重试。名字是“角色-动作”，动作有 `run`（跑步 8 张）、`jump`（跳跃 6 张）和 `mob`（怪物走路 4 张加受击）。
+
+   ```bash
+   uv run --env-file .env tools/art/poses.py gen striker-run /tmp/striker-run.png
+   ```
+
+2. **切图**：打印出来的几行直接贴进 `data/sprites.js`。看 `compare.png`，上排是旧图，下排是新图，调 `--scale` 直到头一样大。
+
+   ```bash
+   uv run tools/art/poses.py cut striker-run /tmp/striker-run.png /tmp/out --scale 0.188
+   ```
+
+3. **核对**：确认每张都是同一个角色，再把图放进 `public/assets/<角色>/`，进游戏连续看一遍。`tests/polish-area2.test.mjs` 里有每个角色的贴图清单，加了新名字要同步改。
+4. **魔女**：新图要在 `data/classes.js` 的 `look.staff` 里填月牙的位置，施法的光才会对准杖头。
+
+新角色或新动作：在脚本的 `WHO`、`HOLD` 里加外貌和持武器的描述。
+
+### 给小怪加一套外形
+
+同一个脚本，动作写 `foe`，一张图里有待机、走路 4 张、起手、攻击、受击共 8 个姿势，每次出图扣一次费。
+
+1. 在 `poses.py` 的 `SKINS` 里写明它属于哪种怪、长什么样。武器的种类和长短要和原来一致，因为攻击范围不变。
+2. 运行 `gen goblin_ash-foe` 出图，再运行 `cut goblin_ash-foe` 切图，调 `--scale` 直到和原来的怪一样高。
+3. 图放进 `public/assets/<外形名>/`，打印的几行贴进 `data/sprites.js`，再把外形名加到 `FOE_LOOKS`。
 
 ### 加一个新场景
 

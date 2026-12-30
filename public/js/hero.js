@@ -4,7 +4,7 @@ import { sfx } from "./audio.js";
 import { applyHeroHitbox, applyZoneHit, impactFeedback, strikeEnemy } from "./combat.js";
 import { FLOOR_BOT, FLOOR_TOP } from "./config.js";
 import { CHAINS, CLASSES } from "./data/classes.js";
-import { ROOMS } from "./data/rooms.js";
+import { ROOMS, hasNextInArea } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { ruled, sealed } from "./dm-events.js";
 import { note } from "./dungeon-master.js";
@@ -115,7 +115,7 @@ function consumeSkill(slot, ix) {
   buffer[slot] = 0;
   if (h.cds[id] > 0) { addPopup(h.x, h.z - 58, "冷却中", "#b8aecf", 0.85); return false; }
   const cost = skillCost(h, id);
-  if (h.mp < cost) { addPopup(h.x, h.z - 58, "MP 不足", "#58b8ff", 0.9); return false; }
+  if (h.mp < cost) { addPopup(h.x, h.z - 58, "蓝量不足", "#58b8ff", 0.9); return false; }
   h.mp -= cost;
   h.cds[id] = skillCooldown(h, cast);
   if (CHAINS[slot]) h.links[slot] = cast === slot ? LINK_WINDOW : 0;
@@ -344,6 +344,68 @@ function updateAction(h, act, dt, ix, iz, wantAttack) {
   if (recovered || (t >= act.end && (!act.land || h.landed))) startHeroState("idle");
 }
 
+function drinkPotions(h) {
+  if ((sealed(game, "flask") || (ruled(game.progress, "no_flask") && !game.roomCleared)) && (buffer.use_hp > 0 || buffer.use_mp > 0)) {
+    buffer.use_hp = buffer.use_mp = 0;
+    addPopup(h.x, h.z - 58, "瓶子被封住", "#ff5e6c", 0.95);
+  }
+  if (consumeBuffer("use_hp")) {
+    if (h.hpPots > 0 && h.hp < h.maxHp) {
+      h.hpPots -= 1;
+      note("flask");
+      const heal = Math.round(h.maxHp * 0.45);
+      h.hp = Math.min(h.maxHp, h.hp + heal);
+      sfx.potion();
+      addPopup(h.x, h.z - 58, `+${heal} 生命`, "#ff5e6c", 1.1);
+      burstParticles(h.x, h.z, 24, 14, "#ff5e6c", 75, 120);
+    }
+  }
+  if (consumeBuffer("use_mp")) {
+    if (h.mpPots > 0 && h.mp < h.maxMp) {
+      h.mpPots -= 1;
+      note("flask");
+      const rec = Math.round(h.maxMp * 0.55);
+      h.mp = Math.min(h.maxMp, h.mp + rec);
+      sfx.potion();
+      addPopup(h.x, h.z - 58, `+${rec} 蓝量`, "#58b8ff", 1.1);
+      burstParticles(h.x, h.z, 24, 14, "#58b8ff", 75, 120);
+    }
+  }
+}
+
+// Direction from keyboard or touch stick, each axis from -1 to 1
+function moveInput() {
+  let ix = 0, iz = 0;
+  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+  if (keys.KeyD || keys.ArrowRight) ix += 1;
+  if (keys.KeyW || keys.ArrowUp) iz -= 1;
+  if (keys.KeyS || keys.ArrowDown) iz += 1;
+  if (touchStick.active) {
+    if (touchStick.ix !== 0) ix = touchStick.ix;
+    if (touchStick.iz !== 0) iz = touchStick.iz;
+  }
+  return [ix, iz];
+}
+
+// Right portal: next room of the area. Left rift portal: Area 1 <-> Area 2
+function usePortals(h, ix) {
+  const r = ROOMS[game.roomIdx];
+  if (game.roomCleared && hasNextInArea(game.roomIdx) && h.x >= r.width - 44) {
+    sfx.portal();
+    loadRoom(game.roomIdx + 1);
+    writeSave();
+  } else if (game.progress.visited.includes(r.leftPortal) && game.roomCleared && h.x <= 30 && ix < 0) {
+    const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
+    if (dest >= 0) {
+      sfx.portal();
+      loadRoom(dest);
+      game.hero.x = 136;
+      game.hero.facing = 1;
+      writeSave();
+    }
+  }
+}
+
 export function updateHero(dt) {
   const h = game.hero;
   const r = ROOMS[game.roomIdx];
@@ -365,43 +427,9 @@ export function updateHero(dt) {
   for (const k in h.cds) h.cds[k] = Math.max(0, h.cds[k] - dt);
   for (const k in h.links) h.links[k] = Math.max(0, h.links[k] - dt);
 
-  // Quick potions
-  if ((sealed(game, "flask") || (ruled(game.progress, "no_flask") && !game.roomCleared)) && (buffer.use_hp > 0 || buffer.use_mp > 0)) {
-    buffer.use_hp = buffer.use_mp = 0;
-    addPopup(h.x, h.z - 58, "瓶子被封住", "#ff5e6c", 0.95);
-  }
-  if (consumeBuffer("use_hp")) {
-    if (h.hpPots > 0 && h.hp < h.maxHp) {
-      h.hpPots -= 1;
-      note("flask");
-      const heal = Math.round(h.maxHp * 0.45);
-      h.hp = Math.min(h.maxHp, h.hp + heal);
-      sfx.potion();
-      addPopup(h.x, h.z - 58, `+${heal} HP`, "#ff5e6c", 1.1);
-      burstParticles(h.x, h.z, 24, 14, "#ff5e6c", 75, 120);
-    }
-  }
-  if (consumeBuffer("use_mp")) {
-    if (h.mpPots > 0 && h.mp < h.maxMp) {
-      h.mpPots -= 1;
-      note("flask");
-      const rec = Math.round(h.maxMp * 0.55);
-      h.mp = Math.min(h.maxMp, h.mp + rec);
-      sfx.potion();
-      addPopup(h.x, h.z - 58, `+${rec} MP`, "#58b8ff", 1.1);
-      burstParticles(h.x, h.z, 24, 14, "#58b8ff", 75, 120);
-    }
-  }
+  drinkPotions(h);
 
-  let ix = 0, iz = 0;
-  if (keys.KeyA || keys.ArrowLeft) ix -= 1;
-  if (keys.KeyD || keys.ArrowRight) ix += 1;
-  if (keys.KeyW || keys.ArrowUp) iz -= 1;
-  if (keys.KeyS || keys.ArrowDown) iz += 1;
-  if (touchStick.active) {
-    if (touchStick.ix !== 0) ix = touchStick.ix;
-    if (touchStick.iz !== 0) iz = touchStick.iz;
-  }
+  const [ix, iz] = moveInput();
   held.attackTime = (held.attack || keys.KeyJ || keys.KeyX) ? held.attackTime + dt : 0;
   // Holding attack auto-chains. Read live rather than refilling the buffer, so
   // releasing the button never leaks one extra swing.
@@ -513,20 +541,5 @@ export function updateHero(dt) {
   h.x = Math.max(24, Math.min(r.width - 24, h.x));
   h.z = Math.max(FLOOR_TOP, Math.min(FLOOR_BOT, h.z));
 
-  // Room transition via right portal (same area) or left rift portal (Area 1 <-> Area 2)
-  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (r.area || 1);
-  if (game.roomCleared && nextSameArea && h.x >= r.width - 44) {
-    sfx.portal();
-    loadRoom(game.roomIdx + 1);
-    writeSave();
-  } else if (game.progress.visited.includes(r.leftPortal) && game.roomCleared && h.x <= 30 && ix < 0) {
-    const dest = ROOMS.findIndex((rm) => rm.key === r.leftPortal);
-    if (dest >= 0) {
-      sfx.portal();
-      loadRoom(dest);
-      game.hero.x = 136;
-      game.hero.facing = 1;
-      writeSave();
-    }
-  }
+  usePortals(h, ix);
 }
