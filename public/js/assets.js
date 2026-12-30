@@ -23,16 +23,124 @@ function makePlaceholderCanvas(w, h) {
 }
 
 function registerSprite(grp, name, meta, source) {
+  const weapon = (grp === "swordsman" || grp === "ranger") ? extractWeaponMask(grp, source, meta) : null;
   (IMG[grp] ??= {})[name] = {
     img: source,
     w: meta.w, h: meta.h,
     ax: meta.ax ?? meta.w / 2,
     ay: meta.ay ?? meta.h - 1,
+    turns: meta.turns || 0,
+    side: meta.side || 0,
     flash: makeTintedCanvas(source, "#ffffff"),
     gold: makeOutlineCanvas(source, "#ffcf40"),
     redTint: makeTintedCanvas(source, "#ff3b4a"),
     coldTint: makeTintedCanvas(source, "#58d5ff"),
     violetTint: makeTintedCanvas(source, "#d66bff"),
+    bladeMask: weapon?.mask || null,
+    bladeBox: weapon?.box || null,
+    bladePts: weapon?.pts || null,
+    bladeCache: weapon ? new Map() : null,
+  };
+}
+
+// Extracts metallic weapon pixels (greatsword blade for swordsman, twin revolvers for ranger) per frame,
+// so the weapon aura hugs the true silhouette in idle, run, jump, dodge, and every attack!
+function extractWeaponMask(grp, source, meta) {
+  const natW = source.naturalWidth || source.width;
+  const natH = source.naturalHeight || source.height;
+  if (!natW || !natH || typeof document === "undefined") return null;
+  const sw = Math.min(natW, Math.max(16, Math.round(meta.w || natW)));
+  const sh = Math.min(natH, Math.max(16, Math.round(meta.h || natH)));
+  const tmp = document.createElement("canvas");
+  tmp.width = sw; tmp.height = sh;
+  const tx = tmp.getContext("2d");
+  if (!tx || typeof tx.getImageData !== "function") return null;
+  tx.drawImage(source, 0, 0, sw, sh);
+  let data;
+  try { data = tx.getImageData(0, 0, sw, sh)?.data; } catch { return null; }
+  if (!data) return null;
+
+  const isRanger = grp === "ranger";
+  const lumMin = isRanger ? 72 : 105;
+  const satMax = isRanger ? 28 : 30;
+  const blueBias = isRanger ? 4 : 8;
+  const minPixels = isRanger ? 8 : 18;
+  const maxParts = isRanger ? 2 : 1;
+
+  const isSteel = new Uint8Array(sw * sh);
+  for (let i = 0; i < sw * sh; i++) {
+    const o = i * 4;
+    if (data[o + 3] <= 128) continue;
+    const r = data[o], g = data[o + 1], b = data[o + 2];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const lum = (r + g + b) / 3;
+    if (lum > lumMin && (max - min) < satMax && b >= r - blueBias) isSteel[i] = 1;
+  }
+
+  // Keep the largest 5x5-connected steel component(s): 1 greatsword blade or up to 2 twin revolvers
+  const vis = new Uint8Array(sw * sh);
+  const queue = new Int32Array(sw * sh);
+  const parts = [];
+  for (let start = 0; start < sw * sh; start++) {
+    if (!isSteel[start] || vis[start]) continue;
+    let head = 0, tail = 0;
+    queue[tail++] = start;
+    vis[start] = 1;
+    while (head < tail) {
+      const idx = queue[head++];
+      const cx = idx % sw, cy = (idx / sw) | 0;
+      for (let dy = -2; dy <= 2; dy++) {
+        const ny = cy + dy;
+        if (ny < 0 || ny >= sh) continue;
+        const row = ny * sw;
+        for (let dx = -2; dx <= 2; dx++) {
+          const nx = cx + dx;
+          if (nx < 0 || nx >= sw) continue;
+          const ni = row + nx;
+          if (isSteel[ni] && !vis[ni]) {
+            vis[ni] = 1;
+            queue[tail++] = ni;
+          }
+        }
+      }
+    }
+    if (tail >= minPixels) parts.push(queue.slice(0, tail));
+  }
+  if (!parts.length) return null;
+  parts.sort((a, b) => b.length - a.length);
+  const kept = parts.slice(0, maxParts);
+
+  const mask = document.createElement("canvas");
+  mask.width = sw; mask.height = sh;
+  const mx = mask.getContext("2d");
+  const out = mx.createImageData(sw, sh);
+  let minX = sw, maxX = 0, minY = sh, maxY = 0;
+  const allIdx = [];
+  for (const comp of kept) {
+    for (let k = 0; k < comp.length; k++) {
+      const idx = comp[k];
+      allIdx.push(idx);
+      const x = idx % sw, y = (idx / sw) | 0;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      const o = idx * 4;
+      out.data[o] = 255; out.data[o + 1] = 255; out.data[o + 2] = 255; out.data[o + 3] = 255;
+    }
+  }
+  mx.putImageData(out, 0, 0);
+  const sx = meta.w / sw, sy = meta.h / sh;
+  const ax = meta.ax ?? meta.w / 2, ay = meta.ay ?? meta.h - 1;
+  // Deterministic evenly spaced sample points right on the real weapon silhouette for rising sparks
+  const sampleCount = Math.min(8, allIdx.length);
+  const pts = [];
+  for (let i = 0; i < sampleCount; i++) {
+    const idx = allIdx[Math.floor(((i + 0.5) / sampleCount) * allIdx.length)];
+    pts.push([(idx % sw) * sx - ax, ((idx / sw) | 0) * sy - ay]);
+  }
+  return {
+    mask,
+    box: { x0: minX * sx - ax, y0: minY * sy - ay, x1: maxX * sx - ax, y1: maxY * sy - ay },
+    pts,
   };
 }
 

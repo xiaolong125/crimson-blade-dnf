@@ -371,6 +371,9 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
     e.enraged = true;
     sfx.bossRoar();
     addShake(8);
+    game.screenFlash = Math.max(game.screenFlash, 0.24);
+    spawnShock(e.x, e.z, 92, ["#e8fbff", "#7ee8ff", "#3694ff", "#ffffff"]);
+    burstParticles(e.x, e.z, 36, 26, "#7ee8ff", 160, 140);
     addPopup(e.x, e.z - 100, "永冻解放!!", "#7ee8ff", 1.38);
     if (!e.summonedAdds) {
       e.summonedAdds = true;
@@ -421,20 +424,24 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
           sfx.cast(0.75);
           return;
         }
-        // Eternal Ice Pillar Rain (3 or 5 targeted frost circles around hero)
+        // Eternal Ice Pillar Rain (3 or 5 targeted frost circles around hero; broken crown drops 1 pillar and widens telegraph)
         const tx = Math.max(54, Math.min(room.width - 54, e.x + dx));
         const tz = Math.max(FLOOR_TOP + 10, Math.min(FLOOR_BOT - 8, e.z + dz));
-        const offsets = e.enraged ? [[-72, -16], [0, 0], [72, 16], [-36, 22], [36, -22]] : [[-58, -12], [0, 0], [58, 12]];
+        const crownBroken = e.brokenParts?.includes("crown");
+        const offsets = e.enraged
+          ? (crownBroken ? [[-72, -16], [0, 0], [72, 16], [0, 22]] : [[-72, -16], [0, 0], [72, 16], [-36, 22], [36, -22]])
+          : (crownBroken ? [[-52, -10], [52, 10]] : [[-58, -12], [0, 0], [58, 12]]);
         const spots = offsets.map(([ox, oz]) => ({
           x: Math.max(40, Math.min(room.width - 40, tx + ox)),
           z: Math.max(FLOOR_TOP + 8, Math.min(FLOOR_BOT - 6, tz + oz)),
           rx: 42, rz: 22,
         }));
+        const castDur = (e.enraged ? 0.68 : 0.82) + (crownBroken ? 0.10 : 0);
         e.state = "frost_cast";
         e.stateTime = 0;
         e.superArmor = true;
         e.frostTargets = spots;
-        e.telegraph = { kind: "frost_rain", dur: e.enraged ? 0.68 : 0.82, spots };
+        e.telegraph = { kind: "frost_rain", dur: castDur, spots };
         addPopup(e.x, e.z - 100, "永冻冰阵!", "#58d5ff", 1.15);
         sfx.bossRoar();
         return;
@@ -468,7 +475,8 @@ function updateFrostBossAI(e, dt, dx, dz, absX, absZ, room) {
       }
     }
   } else if (e.state === "frost_cast") {
-    if (e.stateTime >= (e.enraged ? 0.68 : 0.82)) {
+    const castDur = (e.enraged ? 0.68 : 0.82) + (e.brokenParts?.includes("crown") ? 0.10 : 0);
+    if (e.stateTime >= castDur) {
       e.state = "smash";
       e.stateTime = 0;
       e.telegraph = null;
@@ -605,7 +613,10 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
   if (!e.enraged && e.hp <= e.maxHp * 0.42) {
     e.enraged = true;
     sfx.bossRoar();
-    addShake(7);
+    addShake(7.5);
+    game.screenFlash = Math.max(game.screenFlash, 0.24);
+    spawnShock(e.x, e.z, 92, ["#fff0a8", "#ff8c38", "#ff2e4c", "#ffd347"]);
+    burstParticles(e.x, e.z, 36, 26, "#ff4757", 160, 140);
     addPopup(e.x, e.z - 96, "领主狂暴!!", "#ff3c4d", 1.35);
     if (!e.summonedAdds) {
       e.summonedAdds = true;
@@ -765,7 +776,8 @@ function updateBossAI(e, dt, dx, dz, absX, absZ, room) {
     }
   }
   else if (e.state === "rush") {
-    e.vx = e.rushDir * (e.enraged ? 260 : 215);
+    const hornBroken = e.brokenParts?.includes("horn");
+    e.vx = e.rushDir * (hornBroken ? (e.enraged ? 215 : 180) : (e.enraged ? 260 : 215));
     e.x += e.vx * dt;
     if (Math.random() < 0.5) burstParticles(e.x - e.rushDir * 28, e.z, 4, 2, "#d88a3b", 60, 140);
     if (!e.didHit) {

@@ -98,7 +98,7 @@ test("动作补帧：怪物和主角只用自己的贴图，剑士与拳皇普�
     assert.deepEqual(Object.keys(SPRITES[grp]).sort(), ["atk", "hurt", "idle", "walk0", "walk1", "walk2", "walk3", "windup"], grp);
   }
   const numbered = (name, n) => Array.from({ length: n }, (_, i) => name + i);
-  const own = ["idle0", "idle1", ...numbered("run", 8), "jump", ...numbered("jump", 6), "hurt", "atk1", "atk2", "windup", "slam", "upper", "dash"].sort();
+  const own = [...numbered("idle", 6), ...numbered("run", 8), "jump", ...numbered("jump", 6), "hurt", "atk1", "atk2", "windup", "slam", "upper", "dash"].sort();
   for (const classId of ["swordsman", "striker", "ranger", "mage"]) assert.deepEqual(Object.keys(SPRITES[classId]).sort(), own, classId);
   for (const classId of ["swordsman", "striker"]) {
     const h = fresh({ classId, dx: 200 }), { combo } = CLASSES[classId], seen = {};

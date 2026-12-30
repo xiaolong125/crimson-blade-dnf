@@ -10,6 +10,16 @@ export const FONT_UI = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "N
 export const TEXT = { tiny: 6.5, small: 7.5, body: 8.5, large: 9.5, title: 16, huge: 28 };
 export const uiFont = (size, bold = false) => `${bold ? "700" : "500"} ${size}px ${FONT_UI}`;
 
+// Safe radial gradient helper (works in both browser and minimal Node test harness)
+export function radialGrad(x0, y0, r0, x1, y1, r1, stops, fallback) {
+  const g = ctx.createRadialGradient?.(x0, y0, r0, x1, y1, r1);
+  if (g && typeof g.addColorStop === "function") {
+    for (const [p, c] of stops) g.addColorStop(p, c);
+    return g;
+  }
+  return fallback ?? stops[0]?.[1] ?? "#ffffff";
+}
+
 const MIN_SCALE = 2;
 const MAX_SCALE = 6;
 let scaleX = 1, scaleY = 1;

@@ -75,6 +75,7 @@ export function spawnEnemy({ type, x, z, elite = false }) {
     aiCd: spread ? cooldown + Math.random() * spread : cooldown,
     flash: 0, shakeT: 0, superArmor: false, didHit: false, deadTimer: 0, status: {},
     stagger: 0, staggeredT: 0, staggerDelay: 0,
+    brokenParts: [],
   };
 }
 
@@ -100,6 +101,7 @@ export function loadRoom(idx) {
   game.shocks = [];
   game.impacts = [];
   game.ghosts = [];
+  game.debris = [];
   game.pillars = [];
   game.hero.x = 76;
   game.hero.z = 212;
@@ -114,6 +116,8 @@ export function loadRoom(idx) {
   game.roomFade = 1.0;
   game.cutin = null;
   game.bossIntro = null;
+  game.partBreak = null;
+  sfx.setSlowMo(1);
   const d = game.progress.dropped;
   if (d?.room === r.key) game.pickups.push({ kind: "souls", x: d.x, z: d.z, h: 0, vx: 0, vz: 0, vh: 0, value: d.amount, age: 0 });
   game.bannerText = r.boss ? "领主降临" : r.name;
@@ -192,6 +196,7 @@ export function openCharacterSelect() {
   game.shocks = [];
   game.impacts = [];
   game.ghosts = [];
+  game.debris = [];
   game.pillars = [];
 }
 
@@ -436,6 +441,10 @@ function updateWorldEffects(dt) {
     game.cutin.timer = Math.max(0, game.cutin.timer - dt);
     if (game.cutin.timer <= 0) game.cutin = null;
   }
+  if (game.partBreak) {
+    game.partBreak.timer = Math.max(0, game.partBreak.timer - dt);
+    if (game.partBreak.timer <= 0) game.partBreak = null;
+  }
   if (game.epicBuffTimer > 0) game.epicBuffTimer = Math.max(0, game.epicBuffTimer - dt);
   if (game.lastTargetTimer > 0) game.lastTargetTimer = Math.max(0, game.lastTargetTimer - dt);
   if (game.comboTimer > 0) {
@@ -483,12 +492,16 @@ export function tick(dt) {
     if (m.y < 10) m.y = 220;
   }
 
-  if (game.mode !== "play") return;
+  if (game.mode !== "play") {
+    sfx.setSlowMo(1);
+    return;
+  }
 
   if (game.slowMoTimer > 0) {
     game.slowMoTimer -= dt;
     if (game.slowMoTimer <= 0) game.timeScale = 1;
   }
+  sfx.setSlowMo(game.slowMoTimer > 0 ? game.timeScale : 1);
   const sdt = dt * game.timeScale;
   game.runTime += dt;
   game.screenFlash = Math.max(0, game.screenFlash - 2.2 * dt);

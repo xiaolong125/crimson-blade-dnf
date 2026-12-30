@@ -141,7 +141,7 @@ export const CLASSES = {
       spark: "#7ee8ff", charge: ["#fff0a8", "#a46bff"], shock: ["#ffffff", "#6ee7ff", "#a45cff", "#fff0a8"],
       ghost: "coldTint", gait: "witch", dodgeFx: "blinkFlash", meteors: true,
       // Where the moon of the staff is per sprite, as [ahead, up] from the feet
-      staff: { idle0: [33, 55], idle1: [33, 55], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run0: [31, 32], run1: [31, 32], run2: [31, 32], run3: [31, 32], run4: [31, 32], run5: [31, 32], run6: [31, 32], run7: [31, 32],
+      staff: { idle0: [33, 55], idle1: [33, 55], idle2: [33, 54], idle3: [33, 53], idle4: [33, 54], idle5: [33, 55], atk1: [33, 55], atk2: [36, 54], windup: [23, 77], upper: [32, 75], slam: [23, 15], jump: [31, 54], dash: [35, 32], run0: [31, 32], run1: [31, 32], run2: [31, 32], run3: [31, 32], run4: [31, 32], run5: [31, 32], run6: [31, 32], run7: [31, 32],
         jump0: [33, 45], jump1: [31, 67], jump2: [30, 65], jump3: [33, 61], jump4: [29, 59], jump5: [31, 42] },
     },
     slots: { launcher: "mag_ice_spike", talent: "mag_missiles", awaken: "mag_meteor" },

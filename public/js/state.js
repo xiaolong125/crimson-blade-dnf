@@ -22,6 +22,7 @@ export const game = {
   roomFade: 0,
   bossIntro: null, // { name, sub, quote, area, timer, dur }
   cutin: null,     // { classId, title, sub, timer, dur }
+  partBreak: null, // { title, sub, color, timer, dur }
   lastVictory: null, // { area, areaName, rank, isNewRank, isNewTime, unlockedArea2, unlockedAbyss, epicName, epicIsNew, abyss }
   camX: 0,
   camLead: 0,
@@ -53,6 +54,7 @@ export const game = {
   impacts: [],
   ghosts: [],
   particles: [],
+  debris: [],
   popups: [],
   pillars: [],
   motes: [],

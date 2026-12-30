@@ -164,10 +164,26 @@ function updateStamina(h, sprintingNow, dt) {
   if (h.stamina >= 25) h.winded = false;
 }
 
+function floorDustColor() {
+  const r = ROOMS[game.roomIdx];
+  if (r?.area === 2) return "#d8f4ff";
+  if (r?.boss) return "#c7744c";
+  return "#9e90a8";
+}
+
 function landHero() {
   const h = game.hero;
   h.landT = 0.1;
-  burstParticles(h.x, h.z, 2, 6, "#8c829e", 45, 160);
+  const col = floorDustColor();
+  burstParticles(h.x, h.z, 2, 6, col, 48, 160);
+  // Crisp symmetrical dual-side foot dust / snow puff on touchdown
+  for (const side of [-1, 1]) {
+    pushParticle({
+      x: h.x + side * 6, z: h.z + 1, h: 1,
+      vx: side * (34 + Math.random() * 18), vz: (Math.random() - 0.5) * 10, vh: -22 - Math.random() * 16,
+      size: 2, color: col, gravity: 130, life: 0.24, maxLife: 0.24,
+    });
+  }
 }
 
 // Strongest first, so mashing several keys never wastes the big one
@@ -461,7 +477,7 @@ export function updateHero(dt) {
       h.vx = ix * h.airSpeed;
       h.vz = iz * 64;
       sfx.jump();
-      burstParticles(h.x, h.z, 2, 6, "#8c829e", 55, 180);
+      burstParticles(h.x, h.z, 2, 6, floorDustColor(), 55, 180);
     } else if (wantAttack()) {
       startAttack(h.comboGrace > 0 ? h.comboNext : 0, ix);
     } else {
@@ -472,8 +488,8 @@ export function updateHero(dt) {
       h.vz = iz * spdZ * (1 + haste.move);
       if (ix !== 0 || iz !== 0) {
         h.state = "run";
-        if (h.sprinting && Math.random() < 0.25) {
-          burstParticles(h.x - h.facing * 12, h.z, 2, 1, cls.look?.spark || "#7b708e", 28, 60);
+        if (h.sprinting && Math.random() < 0.28) {
+          burstParticles(h.x - h.facing * 12, h.z, 2, 1, r.area === 2 ? "#d8f4ff" : (cls.look?.spark || "#8e82a0"), 30, 75);
         }
       } else {
         h.state = "idle";

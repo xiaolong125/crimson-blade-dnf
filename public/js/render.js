@@ -4,20 +4,35 @@ import { isBlade, renderBlade, renderBladeIdle, renderBladeTrail } from "./blade
 import { FLOOR_BOT, FLOOR_TOP, H, W } from "./config.js";
 import { CLASSES } from "./data/classes.js";
 import { isBoss } from "./data/enemies.js";
+import { WEAPONS } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { ACTIONS, ATTACKS } from "./data/skills.js";
 import { FOE_LOOKS, SPRITES } from "./data/sprites.js";
 import { renderHUD, renderOverlay } from "./hud.js";
 import { renderCoatTails, renderGunTwirl, renderHaste } from "./gunfire.js";
-import { TEXT, beginFrame, ctx, uiFont } from "./screen.js";
+import { TEXT, beginFrame, ctx, radialGrad, uiFont } from "./screen.js";
 import { renderProjectile } from "./projectiles.js";
-import { renderAir, renderBonfire, renderWallMotion } from "./scenery.js";
+import { SCENERY, renderAir, renderBonfire, renderForegroundParallax, renderVignette, renderWallMotion } from "./scenery.js";
 import { game } from "./state.js";
 import { isBehind, isStrike, renderSkyBolt, renderSprintArcs, renderStrike } from "./strikes.js";
 
 const hurtGrad = ctx.createRadialGradient(W / 2, H / 2, 110, W / 2, H / 2, 285);
 hurtGrad.addColorStop(0, "rgba(200, 10, 30, 0)");
 hurtGrad.addColorStop(1, "rgba(200, 10, 30, 0.45)");
+
+function makeFloorLightGrad(r, g, b) {
+  const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gr.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
+  gr.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, 0.42)`);
+  gr.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  return gr;
+}
+const FLOOR_GRADS = {
+  warm: makeFloorLightGrad(255, 152, 58),
+  cold: makeFloorLightGrad(96, 218, 255),
+  crimson: makeFloorLightGrad(255, 62, 92),
+  violet: makeFloorLightGrad(210, 108, 255),
+};
 
 function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   if (!sp) return;
@@ -40,6 +55,19 @@ function drawSprite(sp, wx, wz, wh, facing, opts = {}) {
   if (opts.cold > 0 && !opts.flash) {
     ctx.globalAlpha *= opts.cold;
     ctx.drawImage(sp[opts.coldTint || "coldTint"], Math.round(-sp.ax), Math.round(-sp.ay));
+  }
+  if (opts.rim > 0 && !opts.flash && !opts.gold) {
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = (opts.alpha ?? 1) * opts.rim;
+    const rx = (opts.rimDir || 1) * (facing < 0 ? -1 : 1);
+    if (opts.rimTone === "cold") {
+      ctx.drawImage(sp.coldTint, Math.round(-sp.ax + rx), Math.round(-sp.ay));
+    } else if (opts.rimTone === "violet") {
+      ctx.drawImage(sp.violetTint, Math.round(-sp.ax + rx), Math.round(-sp.ay));
+    } else {
+      ctx.drawImage(sp.gold, Math.round(-sp.ax - 1 + rx), Math.round(-sp.ay - 1));
+    }
+    ctx.globalCompositeOperation = "source-over";
   }
   ctx.restore();
 }
@@ -156,6 +184,10 @@ function jumpFrame(h, gait) {
   return h.vh < -130 ? "jump1" : h.vh < -20 ? "jump2" : h.vh < 90 ? "jump3" : "jump4";
 }
 
+// 6-frame breathing cadence with gentle holds at full inhale (0) and deepest exhale (3)
+const BREATH_CYCLE = [0, 0, 1, 2, 3, 3, 4, 5];
+export const idleBreathIndex = (t, rate = 3.8) => BREATH_CYCLE[Math.floor(t * rate) % BREATH_CYCLE.length];
+
 // Name of the sprite the hero shows right now
 export function heroFrame(h) {
   const gait = gaitOf(h);
@@ -174,7 +206,7 @@ export function heroFrame(h) {
   }
   if (h.state === "run") return runFrame(h, gait);
   if (h.landT > 0) return landFrame(h, gait);
-  return Math.floor(game.time * 2.1) % 2 === 0 ? "idle0" : "idle1";
+  return "idle" + idleBreathIndex(game.time);
 }
 
 // Sprite group of an enemy. Taking turns instead of rolling keeps neighbours different and leaves the fight's random numbers alone
@@ -722,18 +754,297 @@ const WINDING = new Set(["windup", "cast", "roar", "rush_windup", "magma_windup"
 const BOSS_SPRITES = {
   roar: "roar", magma_windup: "roar", leap_windup: "roar", frost_cast: "roar", frost_wave_windup: "roar",
   smash: "smash", leap_air: "smash", rush: "rush", rush_windup: "rush",
+  staggered: "staggered",
 };
-const enemySprite = (e) => isBoss(e) ? IMG[e.type][BOSS_SPRITES[e.state] ?? "idle"] : IMG[foeLook(e)][foeFrame(e)];
+function bossIdleSprite(e) {
+  const grp = IMG[e.type];
+  const idx = idleBreathIndex(game.time, 3.2);
+  const broken = e.brokenParts?.length || 0;
+  if (broken >= 2 && grp[`b12_${idx}`]) return grp[`b12_${idx}`];
+  if (broken >= 1 && grp[`b1_${idx}`]) return grp[`b1_${idx}`];
+  return (idx === 0 ? grp.idle : grp[`idle${idx}`]) || grp.idle;
+}
+const enemySprite = (e) => {
+  if (!isBoss(e)) return IMG[foeLook(e)][foeFrame(e)];
+  const key = BOSS_SPRITES[e.state];
+  return key && IMG[e.type][key] ? IMG[e.type][key] : bossIdleSprite(e);
+};
 
-function drawEnemy(e) {
+function collectSceneLights(room, plateName) {
+  const lights = [];
+  const t = game.time;
+  const s = SCENERY[plateName];
+  const torch0 = room.torchColor?.[0] || "#ff7a24";
+  const coldTorch = room.area === 2 || torch0 === "#3694ff" || torch0 === "#4aa3ff" || torch0 === "#58b8ff";
+  const torchTone = coldTorch ? "cold" : "warm";
+
+  // Wall torches (floor light already painted in scenery.js; used for actor rim lighting)
+  for (const [fx] of s?.flames ?? []) {
+    const breath = 0.78 + 0.22 * Math.sin(t * 7.3 + fx * 0.37);
+    for (let sx = Math.round(fx - game.camX) % W - W; sx < W + 80; sx += W) {
+      if (sx <= -80) continue;
+      lights.push({ x: sx + game.camX, z: FLOOR_TOP + 12, radius: 108, color: torch0, tone: torchTone, strength: 0.44 * breath, floor: false });
+    }
+  }
+
+  // Camp / altar bonfire
+  if (room.bonfire) {
+    const pulse = 0.88 + 0.12 * Math.sin(t * 9.2);
+    lights.push({ x: room.bonfire.x, z: room.bonfire.z, radius: 124, color: "#ff9a3c", tone: "warm", strength: 0.92 * pulse, floor: true });
+  }
+
+  // Open portals spill light onto the floor & passing hero
+  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (room.area || 1);
+  if (game.roomCleared && nextSameArea) {
+    const nextRoom = ROOMS[game.roomIdx + 1];
+    const isBossNext = !!nextRoom?.boss;
+    const pulse = 0.8 + 0.2 * Math.sin(t * 5.8);
+    lights.push({
+      x: room.width - 18, z: (FLOOR_TOP + FLOOR_BOT) * 0.5,
+      radius: 96, color: isBossNext ? "#ff4757" : "#58d5ff",
+      tone: isBossNext ? "warm" : "cold", strength: 0.68 * pulse, floor: true,
+    });
+  }
+  if (room.leftPortal && game.roomCleared && game.progress?.visited?.includes(room.leftPortal)) {
+    const toCamp = room.area === 2;
+    const pulse = 0.8 + 0.2 * Math.sin(t * 5.8 + 1.4);
+    lights.push({
+      x: 16, z: (FLOOR_TOP + FLOOR_BOT) * 0.5,
+      radius: 96, color: toCamp ? "#ff9b42" : "#6ee7ff",
+      tone: toCamp ? "warm" : "cold", strength: 0.68 * pulse, floor: true,
+    });
+  }
+
+  // Active Awakening Pillars illuminate the arena floor and nearby combatants
+  const cls = CLASSES[game.hero?.classId];
+  const pillarPal = cls?.pillarPal || ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"];
+  const pillarTone = cls?.look?.skyBolts ? "cold" : cls?.look?.meteors ? "violet" : "warm";
+  for (const p of game.pillars) {
+    if (p.delay > 0) continue;
+    const fade = Math.max(0, 1 - p.age / p.dur);
+    lights.push({ x: p.x, z: p.z, radius: 118, color: pillarPal[1], tone: pillarTone, strength: 0.96 * fade, floor: true });
+  }
+
+  // Ground shockwaves flash warm/arcane light onto surrounding actors
+  for (const sh of game.shocks) {
+    if (sh.age >= 0.48) continue;
+    const fade = 1 - sh.age / 0.48;
+    const tone = sh.pal[2] === "#4aa3ff" || sh.pal[2] === "#58d5ff" ? "cold"
+      : sh.pal[2] === "#d66bff" ? "violet" : "warm";
+    lights.push({ x: sh.x, z: sh.z, radius: Math.max(76, sh.radius * 1.35), color: sh.pal[2], tone, strength: 0.72 * fade, floor: true });
+  }
+
+  // Glowing projectiles cast a travelling floor light spot
+  for (const pr of game.projectiles) {
+    if (pr.kind === "bullet") continue;
+    const cold = pr.kind === "iceOrb" || pr.kind === "frostNova" || pr.kind === "thunderBall";
+    const violet = pr.kind === "arcaneOrb" || pr.kind === "voidZone";
+    lights.push({
+      x: pr.x, z: pr.z, radius: 64,
+      color: cold ? "#6ee7ff" : violet ? "#c96bff" : "#ff8838",
+      tone: cold ? "cold" : violet ? "violet" : "warm",
+      strength: 0.48, floor: true,
+    });
+  }
+  for (const ep of game.enemyProjectiles) {
+    if (ep.kind === "enemyAxe") continue;
+    const ice = ep.kind === "enemyIceArrow";
+    lights.push({
+      x: ep.x, z: ep.z, radius: ice ? 56 : 74,
+      color: ice ? "#6ee7ff" : "#ff5a2c",
+      tone: ice ? "cold" : "warm",
+      strength: ice ? 0.44 : 0.62, floor: true,
+    });
+  }
+  return lights;
+}
+
+function renderDynamicFloorLights(lights, room) {
+  const boost = room.area === 2 ? 1.2 : 1;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-24, FLOOR_TOP - 4, W + 48, H - FLOOR_TOP + 24);
+  ctx.clip();
+  ctx.globalCompositeOperation = "lighter";
+  for (const l of lights) {
+    if (!l.floor || l.strength <= 0.02) continue;
+    const sx = Math.round(l.x - game.camX);
+    if (sx < -l.radius - 20 || sx > W + l.radius + 20) continue;
+    const sy = Math.round(l.z);
+    const grad = l.color === "#ff2e5c" || l.color === "#ff4757" ? FLOOR_GRADS.crimson
+      : l.tone === "cold" ? FLOOR_GRADS.cold
+      : l.tone === "violet" ? FLOOR_GRADS.violet
+      : FLOOR_GRADS.warm;
+    const rx = Math.round(l.radius * 0.72), ry = Math.round(l.radius * 0.25);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(rx, ry);
+    ctx.globalAlpha = Math.min(0.28, l.strength * 0.20 * boost);
+    ctx.fillStyle = grad;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function sampleActorLight(wx, wz, lights) {
+  let best = 0, rimDir = 1, rimTone = "warm";
+  for (const l of lights) {
+    const dx = l.x - wx;
+    const dz = (l.z - wz) * 1.85;
+    const d = Math.hypot(dx, dz);
+    if (d >= l.radius) continue;
+    const f = (1 - d / l.radius);
+    const score = f * f * l.strength;
+    if (score > best) {
+      best = score;
+      rimDir = dx >= 0 ? 1 : -1;
+      rimTone = l.tone;
+    }
+  }
+  if (best < 0.04) return null;
+  return { rim: Math.min(0.24, best * 0.28), rimDir, rimTone };
+}
+
+function drawReflectedSprite(sp, wx, wz, wh, facing, alpha, rot = 0) {
+  if (!sp || alpha <= 0.01) return;
+  const shimmer = Math.round(Math.sin(game.time * 2.4 + wx * 0.05) * 0.6);
+  const sx = Math.round(wx - game.camX) + shimmer;
+  if (sx < -sp.w || sx > W + sp.w) return;
+  const sy = Math.round(wz + 1 + wh * 0.52);
+  ctx.save();
+  ctx.translate(sx, sy);
+  ctx.scale(facing < 0 ? -1 : 1, -0.52);
+  if (rot) { ctx.translate(0, -sp.h / 2); ctx.rotate(rot); ctx.translate(0, sp.h / 2); }
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sp.img, Math.round(-sp.ax), Math.round(-sp.ay));
+  if (sp.coldTint) {
+    ctx.globalAlpha = alpha * 0.36;
+    ctx.drawImage(sp.coldTint, Math.round(-sp.ax), Math.round(-sp.ay));
+  }
+  ctx.restore();
+}
+
+// Area 2 real-time translucent reflections across the glossy icy stone floor
+function renderIceReflections(room, plateName) {
+  if (room.area !== 2 && !SCENERY[plateName]?.icy) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-24, FLOOR_TOP - 2, W + 48, H - FLOOR_TOP + 24);
+  ctx.clip();
+
+  // Reflected portal light smears on the icy floor
+  const nextSameArea = game.roomIdx < ROOMS.length - 1 && (ROOMS[game.roomIdx + 1]?.area || 1) === (room.area || 1);
+  if (game.roomCleared && nextSameArea) {
+    const px = Math.round(room.width - 18 - game.camX);
+    if (px < W + 40) {
+      const nextRoom = ROOMS[game.roomIdx + 1];
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.16 + 0.06 * Math.sin(game.time * 5.8);
+      ctx.fillStyle = nextRoom?.boss ? "#ff4757" : "#6ee7ff";
+      ctx.fillRect(px - 11, FLOOR_TOP, 22, FLOOR_BOT - FLOOR_TOP + 20);
+      ctx.globalCompositeOperation = "source-over";
+    }
+  }
+  if (room.leftPortal && game.roomCleared && game.progress?.visited?.includes(room.leftPortal)) {
+    const lx = Math.round(16 - game.camX);
+    if (lx > -40) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.16 + 0.06 * Math.sin(game.time * 5.8 + 1.4);
+      ctx.fillStyle = room.area === 2 ? "#ff9b42" : "#6ee7ff";
+      ctx.fillRect(lx - 11, FLOOR_TOP, 22, FLOOR_BOT - FLOOR_TOP + 20);
+      ctx.globalCompositeOperation = "source-over";
+    }
+  }
+
+  // Reflected warm tapered bonfire tongues on frozen flagstones
+  if (room.bonfire) {
+    const bx = Math.round(room.bonfire.x - game.camX);
+    const bz = Math.round(room.bonfire.z);
+    ctx.globalCompositeOperation = "lighter";
+    for (const [dx, h0, col, a] of [[-5, 11, "#e2481c", 0.20], [5, 12, "#ff7a24", 0.22], [-1, 18, "#ffc84a", 0.24], [1, 10, "#fff4b8", 0.20]]) {
+      const h = Math.round(h0 + Math.sin(game.time * 13 + dx * 1.7) * 2);
+      ctx.fillStyle = col;
+      for (let y = 0; y < h; y += 2) {
+        const p = y / h;
+        const w = Math.max(1, Math.round(7 * (1 - p)));
+        ctx.globalAlpha = a * (1 - p * 0.75);
+        ctx.fillRect(bx + dx + Math.round(Math.sin(game.time * 8 + y * 0.4) * p * 1.5) - (w >> 1), bz + 3 + y, w, 2);
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  // Props reflections
+  for (const p of game.props) {
+    if (!p.alive || p.kind === "dummy") continue;
+    drawReflectedSprite(IMG.props[p.kind], p.x, p.z, 0, 1, 0.16);
+  }
+
+  // Enemies & Bosses reflections
+  for (const e of game.enemies) {
+    const sp = enemySprite(e);
+    const airFade = Math.max(0.22, 1 - e.h / 115);
+    const deadFade = e.state === "dead" ? Math.max(0, e.deadTimer / 0.55) : 1;
+    const base = isBoss(e) ? 0.28 : 0.23;
+    drawReflectedSprite(sp, e.x, e.z, e.h, e.facing, base * airFade * deadFade);
+  }
+
+  // Allies reflections
+  for (const a of game.allies) {
+    drawReflectedSprite(a.state === "attack" ? IMG.skeleton.atk : IMG.skeleton.idle, a.x, a.z, 0, a.facing, 0.18);
+  }
+
+  // Hero reflection
+  if (game.hero && game.mode !== "title") {
+    const h = game.hero;
+    const pose = heroPose(h);
+    const deadT = game.mode === "gameover" ? Math.min(1, Math.max(0, (game.time - game.overlayAt) / 0.48)) : 0;
+    if (!pose.hidden && deadT < 0.95) {
+      const spin = ACTIONS[h.state]?.spin;
+      const facing = pose.turned || (spin && Math.floor(h.stateTime / spin) % 2) ? -h.facing : h.facing;
+      const airFade = Math.max(0.24, 1 - (h.h + Math.max(0, pose.lift)) / 115);
+      drawReflectedSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, 0.28 * airFade * (1 - deadT * 0.5), pose.rot);
+    }
+  }
+
+  // Active Awakening Pillars cast tapered reflected light beams downward into the ice
+  const pal = CLASSES[game.hero?.classId]?.pillarPal || ["#7a0c34", "#ff2e5c", "#ff9ab4", "#fff5e6"];
+  for (const p of game.pillars) {
+    if (p.delay > 0) continue;
+    const sx = Math.round(p.x - game.camX);
+    const sy = Math.round(p.z);
+    const fade = Math.max(0, 1 - p.age / p.dur);
+    ctx.globalCompositeOperation = "lighter";
+    for (let y = 0; y < 34; y += 2) {
+      const fracY = y / 34;
+      const w = Math.max(2, Math.round(28 * (1 - fracY * 0.72)));
+      ctx.globalAlpha = 0.24 * fade * (1 - fracY);
+      ctx.fillStyle = pal[1];
+      ctx.fillRect(sx - (w >> 1), sy + 2 + y, w, 2);
+      if (w > 6) {
+        const cw = Math.max(2, Math.round(w * 0.42));
+        ctx.globalAlpha = 0.20 * fade * (1 - fracY);
+        ctx.fillStyle = pal[2];
+        ctx.fillRect(sx - (cw >> 1), sy + 2 + y, cw, 2);
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  ctx.restore();
+}
+
+function drawEnemy(e, lights) {
   const boss = isBoss(e);
   const rx = boss ? 30 : (e.type === "skeleton" || e.type === "frost_knight") ? 18 : 14;
   renderShadow(e.x, e.z, rx, Math.round(rx * 0.34), e.h);
   const jx = e.shakeT > 0 ? Math.round(Math.sin(game.time * 85) * 3) : 0;
   const bob = (e.state === "chase" && e.h <= 0 && !SPRITES[foeLook(e)].walk0) ? Math.abs(Math.sin(game.time * (e.type === "goblin" ? 13 : 9))) * 2.5 : 0;
   const sp = enemySprite(e);
-  // Launched mobs tip backwards; staggered bosses/elites hunch down with dizzy stars
-  const rot = e.state === "staggered" ? 0.14
+  const hasKneel = boss && !!IMG[e.type].staggered;
+  // Launched mobs tip backwards; staggered elites hunch down while bosses use dedicated kneeling sprites
+  const rot = e.state === "staggered" ? (hasKneel ? 0 : 0.14)
     : boss ? 0
     : e.state === "dead" ? -1.35 * (1 - e.deadTimer / 0.55)
     : e.state === "hurt" ? -0.65 * Math.min(1, e.h / 36) : 0;
@@ -758,20 +1069,99 @@ function drawEnemy(e) {
     }
     ctx.restore();
   }
+  const lit = e.hp > 0 ? sampleActorLight(e.x, e.z, lights) : null;
   drawSprite(sp, e.x, e.z, e.h + bob, e.facing, {
     flash: e.flash > 0,
     gold: e.superArmor && e.flash <= 0,
     jitterX: jx,
     alpha,
     rot,
-    squash: e.state === "staggered" ? 0.12 : 0,
+    squash: e.state === "staggered" && !hasKneel ? 0.12 : 0,
     cold: e.status.slow > 0 ? 0.35 : 0,
     tint: WINDING.has(e.state) ? Math.min(0.28, e.stateTime * 0.8) : 0,
+    rim: lit?.rim || 0,
+    rimDir: lit?.rimDir || 1,
+    rimTone: lit?.rimTone || "warm",
   });
   if (e.status.freeze > 0 && e.state !== "dead") renderFrozen(Math.round(e.x - game.camX), Math.round(e.z - e.h), sp.w, sp.h);
   if (e.state === "staggered" && e.hp > 0) drawDizzyStars(e, sp);
   if (e.foe && e.hp > 0) drawFoeName(e, sp);
   if (!boss && e.hp > 0 && (e.hp < e.maxHp || e.status.burn > 0 || e.status.slow > 0 || e.status.freeze > 0 || e.status.root > 0 || e.staggeredT > 0)) drawEnemyBar(e, sp);
+}
+
+function drawDebris(db) {
+  const alpha = db.life < 1.0 ? Math.max(0, db.life) : 1;
+  if (db.procedural) {
+    const sx = Math.round(db.x - game.camX);
+    const sy = Math.round(db.z - db.h - 2);
+    const stepAngle = (((Math.floor(db.angle) % 8) + 8) % 8) * (Math.PI / 4);
+    const w = db.w || 8, h = db.hSize || 3, [out, hi, lo, glint] = db.pal;
+    renderShadow(db.x, db.z, Math.max(3, Math.round(w * 0.45)), 2, db.h);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(sx, sy);
+    ctx.rotate(stepAngle);
+    const hw = Math.round(w / 2), hh = Math.round(h / 2);
+    if (db.shape === "lid") {
+      // Domed wooden chest lid with dark outline and gold bands
+      ctx.fillStyle = out;
+      ctx.fillRect(-hw - 1, -hh - 1, w + 2, h + 2);
+      ctx.fillStyle = hi;
+      ctx.fillRect(-hw, -hh, w, h);
+      ctx.fillStyle = lo;
+      ctx.fillRect(-hw + 2, -hh, 2, h);
+      ctx.fillRect(hw - 4, -hh, 2, h);
+      ctx.fillRect(-hw, hh - 1, w, 1);
+      if (glint) {
+        ctx.fillStyle = glint;
+        ctx.fillRect(-hw + 2, -hh, 2, 1);
+        ctx.fillRect(hw - 4, -hh, 2, 1);
+      }
+    } else if (db.shape === "bracket") {
+      // L-shaped iron corner bracket
+      ctx.fillStyle = out;
+      ctx.fillRect(-3, -3, 6, 3);
+      ctx.fillRect(-3, -3, 3, 6);
+      ctx.fillStyle = hi;
+      ctx.fillRect(-2, -2, 4, 1);
+      ctx.fillRect(-2, -2, 1, 4);
+      ctx.fillStyle = lo;
+      ctx.fillRect(-2, -2, 1, 1);
+    } else if (db.shape === "clasp") {
+      ctx.fillStyle = out;
+      ctx.fillRect(-hw - 1, -hh - 1, w + 2, h + 2);
+      ctx.fillStyle = hi;
+      ctx.fillRect(-hw, -hh, w, h);
+      ctx.fillStyle = lo;
+      ctx.fillRect(-hw, -hh, Math.max(2, w - 2), 1);
+    } else {
+      // Barrel stave, crate plank, iron hoop, or splinter chip
+      ctx.fillStyle = out;
+      ctx.fillRect(-hw - 1, -hh - 1, w + 2, h + 2);
+      ctx.fillStyle = hi;
+      ctx.fillRect(-hw, -hh, w, Math.max(1, h - 1));
+      ctx.fillStyle = lo;
+      ctx.fillRect(-hw, hh - 1, w, 1);
+      if (db.shape === "stave" || db.shape === "plank") {
+        ctx.fillStyle = out;
+        ctx.fillRect(-hw + 1, -hh, 1, 1);
+        ctx.fillRect(hw - 2, hh - 1, 1, 1);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+  const sp = IMG[db.group]?.[db.spriteName];
+  if (!sp || !sp.side) return;
+  const turns = sp.turns || 8;
+  const frame = ((Math.floor(db.angle) % turns) + turns) % turns;
+  const sx = Math.round(db.x - game.camX);
+  const sy = Math.round(db.z - db.h - sp.ay);
+  renderShadow(db.x, db.z, Math.max(6, Math.round(sp.side * 0.35)), 4, db.h);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sp.img, frame * sp.side, 0, sp.side, sp.side, Math.round(sx - sp.ax), sy, sp.side, sp.side);
+  ctx.restore();
 }
 
 function drawAlly(a) {
@@ -811,7 +1201,176 @@ function drawEnemyProjectile(ep) {
   ctx.restore();
 }
 
-function drawHero(h) {
+function getTintedBlade(sp, color) {
+  if (!sp?.bladeMask || !sp.bladeCache || typeof document === "undefined") return null;
+  let cached = sp.bladeCache.get(color);
+  if (cached) return cached;
+  const c = document.createElement("canvas");
+  c.width = sp.bladeMask.width;
+  c.height = sp.bladeMask.height;
+  const x = c.getContext("2d");
+  x.imageSmoothingEnabled = false;
+  x.drawImage(sp.bladeMask, 0, 0);
+  x.globalCompositeOperation = "source-in";
+  x.fillStyle = color;
+  x.fillRect(0, 0, c.width, c.height);
+  sp.bladeCache.set(color, c);
+  return c;
+}
+
+// DNF-style weapon aura tier & color spec (adapted to MAX_FORGE=5 + Dungeon Master ★ reforging).
+// Starter +0 common weapons stay clean natural steel; Rare/Epic/+1+/★ weapons glow!
+export function weaponAuraSpec(h, progress = game.progress) {
+  const wid = h?.loadout?.weapon;
+  const wDef = wid ? WEAPONS[wid] : null;
+  const forgeLv = progress?.forged?.[wid] || 0;
+  const reforgedLv = progress?.dm?.reforged?.[wid] || 0;
+  const totalForge = forgeLv + reforgedLv;
+  const active = totalForge >= 1 || wDef?.rarity === "rare" || wDef?.rarity === "epic";
+  if (!active) return { active: false, color: null, power: 0, totalForge, hasRing: false };
+
+  // Classic DNF Reinforcement tiers: +5 Gold, +4 Pink, +3 Cyan, +2 Sky, +1 Silver; fallback to weapon theme color
+  const forgeCol = totalForge >= 5 ? "#ffd347"
+    : totalForge >= 4 ? "#ff7ae6"
+    : totalForge >= 3 ? "#58d5ff"
+    : totalForge >= 2 ? "#8ce6ff"
+    : totalForge >= 1 ? "#dff4ff"
+    : null;
+  const color = forgeCol || wDef?.vfxColor || CLASSES[h.classId]?.accent || "#ffd347";
+  const rarBoost = wDef?.rarity === "epic" ? 0.38 : wDef?.rarity === "rare" ? 0.22 : 0.08;
+  const forgeBoost = Math.min(0.55, totalForge * 0.11);
+  const power = Math.min(1, 0.32 + rarBoost + forgeBoost);
+  const hasRing = totalForge >= 3 || wDef?.rarity === "epic";
+  return { active: true, color, power, totalForge, rarity: wDef?.rarity || "common", hasRing };
+}
+
+// Authentic DNF glowing weapon aura — hugs the exact per-frame weapon silhouette with soft feathered glow
+// (never detached during run/jump/attack, never a flat neon bar). 100% deterministic (zero Math.random).
+function renderWeaponAura(h, sp, pose, facing, opts = {}, aura = weaponAuraSpec(h)) {
+  if (!aura.active) return;
+  const { color: glowCol, power, totalForge, rarity } = aura;
+  const t = game.time;
+  const pulse = 0.8 + 0.2 * Math.sin(t * 6.5);
+  const baseAlpha = opts.alpha ?? 1;
+  const sx = Math.round(h.x + (pose.shift || 0) * h.facing - game.camX);
+  const sy = Math.round(h.z - (h.h + (pose.lift || 0)));
+  const f = facing;
+  const sparkCount = totalForge >= 4 ? 5 : totalForge >= 2 || rarity === "epic" ? 4 : 2;
+
+  if ((h.classId === "swordsman" || h.classId === "ranger") && sp?.bladeMask) {
+    const tinted = getTintedBlade(sp, glowCol);
+    if (tinted) {
+      ctx.save();
+      ctx.translate(sx, sy);
+      if (f < 0) ctx.scale(-1, 1);
+      if (opts.rot) { ctx.translate(0, -sp.h / 2); ctx.rotate(opts.rot); ctx.translate(0, sp.h / 2); }
+      if (opts.squash) ctx.scale(1 + opts.squash, 1 - opts.squash);
+
+      // Layer 1: Soft feathered outer aura hugging the exact steel weapon silhouette
+      ctx.globalCompositeOperation = "lighter";
+      ctx.shadowColor = glowCol;
+      ctx.shadowBlur = 6 + power * 8;
+      ctx.globalAlpha = 0.52 * power * pulse * baseAlpha;
+      ctx.drawImage(tinted, Math.round(-sp.ax), Math.round(-sp.ay), sp.w, sp.h);
+
+      // Layer 2: Subtle translucent colored steel sheen directly on the weapon (keeps dark outlines crisp)
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.28 * power * pulse * baseAlpha;
+      ctx.drawImage(tinted, Math.round(-sp.ax), Math.round(-sp.ay), sp.w, sp.h);
+
+      // Layer 3: Delicate rising elemental sparks spawning right along the real weapon pixels
+      const pts = sp.bladePts;
+      if (pts?.length) {
+        const cnt = h.classId === "ranger" ? Math.max(2, sparkCount - 1) : sparkCount;
+        for (let i = 0; i < cnt; i++) {
+          const k = (t * 1.15 + i / cnt) % 1;
+          const slot = Math.floor(t * 0.8 + i * 2.3) % pts.length;
+          const [bx, by] = pts[(slot + pts.length) % pts.length];
+          const px = bx + Math.sin(t * 3.1 + i * 1.9) * 1.4;
+          const py = by - k * 14;
+          ctx.globalAlpha = Math.sin(k * Math.PI) * 0.85 * power * baseAlpha;
+          ctx.fillStyle = i % 2 === 0 ? "#ffffff" : glowCol;
+          ctx.beginPath(); ctx.arc(px, py, 1.0 + power * 0.65, 0, Math.PI * 2); ctx.fill();
+        }
+      } else if (sp.bladeBox) {
+        const b = sp.bladeBox;
+        for (let i = 0; i < sparkCount; i++) {
+          const k = (t * 1.15 + i / sparkCount) % 1;
+          const u = ((i * 0.37 + Math.sin(t * 2.2 + i) * 0.15) % 1 + 1) % 1;
+          const px = b.x0 + (b.x1 - b.x0) * u;
+          const py = b.y0 + (b.y1 - b.y0) * u - k * 14;
+          ctx.globalAlpha = Math.sin(k * Math.PI) * 0.85 * power * baseAlpha;
+          ctx.fillStyle = i % 2 === 0 ? "#ffffff" : glowCol;
+          ctx.beginPath(); ctx.arc(px, py, 1.0 + power * 0.65, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+      if (h.classId === "swordsman") return;
+    }
+  }
+
+  const baseY = Math.round(h.z - h.h);
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  if (h.classId === "mage") {
+    const frameKey = heroFrame(h);
+    const pt = CLASSES.mage.look?.staff?.[frameKey] || CLASSES.mage.look?.staff?.idle0 || [33, 55];
+    const [ox, oy] = onSprite(h, pt);
+    const cx = sx + ox * f, cy = baseY - oy;
+    const r = 12 + power * 6;
+    ctx.globalAlpha = 0.52 * power * pulse * baseAlpha;
+    ctx.fillStyle = radialGrad(cx, cy, 1, cx, cy, r, [
+      [0, "#ffffff"], [0.4, glowCol], [1, "rgba(0,0,0,0)"],
+    ], glowCol);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    // Rising astral sparks from the staff moon
+    for (let i = 0; i < sparkCount; i++) {
+      const k = (t * 1.1 + i / sparkCount) % 1;
+      const px = cx + Math.cos(t * 3.4 + i * 2.1) * (4 + power * 3);
+      const py = cy - k * 15;
+      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.8 * power * baseAlpha;
+      ctx.fillStyle = i % 2 === 0 ? "#ffffff" : glowCol;
+      ctx.beginPath(); ctx.arc(px, py, 1.0 + power * 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (h.classId === "ranger") {
+    const frameKey = heroFrame(h);
+    const muzzles = CLASSES.ranger.look?.muzzles?.[frameKey];
+    const pts = muzzles || (sp?.bladeMask ? null : [[28, 52]]);
+    if (pts) {
+      for (const pt of pts) {
+        const [ox, oy] = onSprite(h, pt);
+        const gx = sx + ox * f, gy = baseY - oy;
+        const r = 8 + power * 5;
+        ctx.globalAlpha = (muzzles ? 0.44 : 0.36) * power * pulse * baseAlpha;
+        ctx.fillStyle = radialGrad(gx, gy, 1, gx, gy, r, [
+          [0, "#ffffff"], [0.4, glowCol], [1, "rgba(0,0,0,0)"],
+        ], glowCol);
+        ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  } else if (h.classId === "striker") {
+    // Glowing gauntlet aura at lead fist + rising elemental fist sparks
+    const [ox, oy] = onSprite(h, [15, 42]);
+    const cx = sx + ox * f, cy = baseY - oy;
+    const r = 10 + power * 5;
+    ctx.globalAlpha = 0.42 * power * pulse * baseAlpha;
+    ctx.fillStyle = radialGrad(cx, cy, 1, cx, cy, r, [
+      [0, "#ffffff"], [0.42, glowCol], [1, "rgba(0,0,0,0)"],
+    ], glowCol);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < sparkCount; i++) {
+      const k = (t * 1.3 + i / sparkCount) % 1;
+      const fx = cx + Math.cos(t * 5 + i * 2) * 5 * f;
+      const fy = cy + 4 - k * 14;
+      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.78 * power * baseAlpha;
+      ctx.fillStyle = i % 2 === 0 ? "#ffffff" : glowCol;
+      ctx.beginPath(); ctx.arc(fx, fy, 1.2 + power * 0.65, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function drawHero(h, lights) {
   renderShadow(h.x, h.z, 19, 6, h.h);
   const deadT = game.mode === "gameover" ? Math.min(1, Math.max(0, (game.time - game.overlayAt) / 0.48)) : 0;
   if (deadT > 0) {
@@ -822,6 +1381,30 @@ function drawHero(h) {
     });
     return;
   }
+  const aura = weaponAuraSpec(h);
+  if (aura.active) {
+    const hx = Math.round(h.x - game.camX), hz = Math.round(h.z);
+    const pulse = 0.65 + 0.35 * Math.sin(game.time * 6);
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.22 * aura.power;
+    ctx.fillStyle = radialGrad(hx, hz, 1, hx, hz, 24, [
+      [0, aura.color], [1, "rgba(0,0,0,0)"],
+    ], aura.color);
+    ctx.beginPath(); ctx.ellipse(hx, hz, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
+    if (aura.hasRing) {
+      const hy = Math.round(h.z - h.h - 32);
+      ctx.globalAlpha = (aura.totalForge >= 3 ? 0.26 : 0.18) * pulse;
+      ctx.fillStyle = radialGrad(hx, hy, 3, hx, hy, 34, [
+        [0, "#ffffff"], [0.4, aura.color], [1, "rgba(0,0,0,0)"],
+      ], aura.color);
+      ctx.beginPath(); ctx.arc(hx, hy, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.68 * pulse;
+      ctx.strokeStyle = aura.color; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(hx, hz, 21 + pulse * 2.5, 6.8, 0, game.time * 2.4, game.time * 2.4 + 4.2); ctx.stroke();
+    }
+    ctx.restore();
+  }
   const blink = h.invuln > 0 && Math.floor(game.time * 22) % 2 === 0 && !h.state.endsWith("awaken");
   const swingPop = h.state in ATTACKS && h.stateTime < 0.06 ? 0.06 : 0;
   const spin = ACTIONS[h.state]?.spin;
@@ -830,16 +1413,23 @@ function drawHero(h) {
   if (h.buffs.haste > 0) renderHaste(h);
   if (gait && ((h.state === "run" && (h.sprinting || gait.flies)) || (gait.flies && gliding(h)))) gait.trail(h);
   if (pose.hidden) return renderBlinkMote(h);
-  drawSprite(getHeroSprite(), h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, {
+  const lit = sampleActorLight(h.x, h.z, lights);
+  const heroSp = getHeroSprite();
+  const heroOpts = {
     rot: pose.rot,
     cold: pose.glow, coldTint: CLASSES[h.classId].look?.ghost,
     flash: h.flash > 0,
     gold: (h.superArmor || h.buffs.stone > 0) && h.flash <= 0,
     alpha: blink ? 0.55 : 1,
     squash: h.landT > 0 && h.state !== "idle" ? h.landT * 1.4 : pose.squash || swingPop,
-  });
+    rim: lit?.rim || 0,
+    rimDir: lit?.rimDir || 1,
+    rimTone: lit?.rimTone || "warm",
+  };
+  drawSprite(heroSp, h.x + pose.shift * h.facing, h.z, h.h + pose.lift, facing, heroOpts);
   if (h.state === "idle" && h.landT <= 0) gait?.idle?.(h);
   if (h.buffs.ward > 0) renderWard(h);
+  renderWeaponAura(h, heroSp, pose, facing, heroOpts, aura);
 }
 
 // Batched by colour to minimise fillStyle switches
@@ -902,6 +1492,8 @@ function renderPopups() {
 export function render() {
   beginFrame();
   const room = ROOMS[game.roomIdx];
+  const plateName = room.plate ?? "plate";
+  const lights = collectSceneLights(room, plateName);
   // Underlay: the shaken frame leaves an uncovered strip at the edges, which would
   // otherwise show smeared pixels from the previous frame.
   if (game.shakeX || game.shakeY) renderBackground(room);
@@ -914,6 +1506,9 @@ export function render() {
     ctx.fillStyle = `rgba(12, 4, 16, ${game.dimAlpha})`;
     ctx.fillRect(-20, -20, W + 40, H + 40);
   }
+
+  renderIceReflections(room, plateName);
+  renderDynamicFloorLights(lights, room);
 
   for (const s of game.shocks) renderShockGround(s);
   renderBossTelegraphs();
@@ -933,7 +1528,9 @@ export function render() {
 
   for (const pk of game.pickups) drawables.push({ z: pk.z, draw: () => drawPickup(pk) });
 
-  for (const e of game.enemies) drawables.push({ z: e.z, draw: () => drawEnemy(e) });
+  for (const db of game.debris) drawables.push({ z: db.z, draw: () => drawDebris(db) });
+
+  for (const e of game.enemies) drawables.push({ z: e.z, draw: () => drawEnemy(e, lights) });
 
   for (const a of game.allies) drawables.push({ z: a.z, draw: () => drawAlly(a) });
   for (const p of game.projectiles) {
@@ -942,7 +1539,7 @@ export function render() {
   }
   for (const ep of game.enemyProjectiles) drawables.push({ z: ep.z, draw: () => drawEnemyProjectile(ep) });
 
-  if (game.hero) drawables.push({ z: game.hero.z, draw: () => drawHero(game.hero) });
+  if (game.hero && game.mode !== "title") drawables.push({ z: game.hero.z, draw: () => drawHero(game.hero, lights) });
 
   drawables.sort((a, b) => a.z - b.z);
   for (const d of drawables) d.draw();
@@ -956,9 +1553,12 @@ export function render() {
   for (const im of game.impacts) renderImpact(im);
   renderHitboxes();
 
+  renderForegroundParallax(plateName, room, game.camX, game.time);
   renderMotes();
   renderPopups();
   ctx.restore();
+
+  renderVignette(room, game.time);
 
   if (game.hurtVig > 0) {
     ctx.globalAlpha = game.hurtVig;
@@ -974,6 +1574,7 @@ export function render() {
   if (game.hero && ["play", "pause", "menu"].includes(game.mode)) renderHUD();
 
   renderAwakeningCutin();
+  renderPartBreakBanner();
   renderBossIntroCinematic();
 
   // Smooth fade-in curtain when entering a room
@@ -1060,6 +1661,51 @@ function renderAwakeningCutin() {
   ctx.strokeText(`${c.title}!!`, tx, bandY + 44);
   ctx.fillStyle = pal[3];
   ctx.fillText(`${c.title}!!`, tx, bandY + 44);
+  ctx.textAlign = "left";
+  ctx.restore();
+}
+
+function renderPartBreakBanner() {
+  const pb = game.partBreak;
+  if (!pb || pb.timer <= 0 || game.mode !== "play") return;
+  const p = 1 - pb.timer / pb.dur;
+  const enter = Math.min(1, (p + 0.03) / 0.08);
+  const exit = p > 0.78 ? (p - 0.78) / 0.22 : 0;
+  const ease = 1 - Math.pow(1 - enter, 3);
+  const alpha = Math.max(0, Math.min(1, enter * 1.4) * (1 - exit));
+  const bw = 228, bh = 44;
+  const bx = Math.round((W - bw) / 2 + (1 - ease) * 70 - exit * 48);
+  const by = 76;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "rgba(10, 6, 16, 0.90)";
+  ctx.fillRect(bx, by, bw, bh);
+  ctx.fillStyle = pb.color || "#ffd347";
+  ctx.fillRect(bx, by, bw, 1.5);
+  ctx.fillRect(bx, by + bh - 1.5, bw, 1.5);
+  ctx.fillRect(bx, by, 3, bh);
+  ctx.fillRect(bx + bw - 3, by, 3, bh);
+
+  ctx.textAlign = "center";
+  const cx = bx + bw / 2;
+  ctx.fillStyle = pb.color || "#ffd347";
+  ctx.font = uiFont(TEXT.small, true);
+  ctx.fillText("✦ 部位破坏 ✦", cx, by + 12);
+
+  ctx.font = uiFont(TEXT.title, true);
+  ctx.lineWidth = 2.4;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(10, 4, 14, 0.96)";
+  ctx.strokeText(pb.title, cx, by + 29);
+  ctx.fillStyle = "#fff5d6";
+  ctx.fillText(pb.title, cx, by + 29);
+
+  if (pb.sub) {
+    ctx.fillStyle = "#e2daf2";
+    ctx.font = uiFont(TEXT.tiny, true);
+    ctx.fillText(pb.sub, cx, by + 40);
+  }
   ctx.textAlign = "left";
   ctx.restore();
 }

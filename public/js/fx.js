@@ -40,6 +40,88 @@ export function burstParticles(x, z, h, count, color, speed = 95, gravity = 320)
   }
 }
 
+export const MAX_DEBRIS = 42;
+
+export function spawnDebris(group, spriteName, x, z, h, dir, color = "#ffd347") {
+  game.debris.push({
+    group, spriteName, x, z, h,
+    vx: dir * (78 + Math.random() * 44),
+    vz: (Math.random() - 0.5) * 28,
+    vh: -165 - Math.random() * 45,
+    spin: dir * (13 + Math.random() * 6),
+    angle: Math.random() * 8,
+    bounces: 0,
+    color,
+    life: 6.0,
+    maxLife: 6.0,
+  });
+}
+
+// Crisp dark-outlined pixel debris recipes matched to barrel / crate / chest palettes
+const PROP_SHARDS = {
+  barrel: [
+    { shape: "stave", w: 8, h: 3, pal: ["#24140d", "#b27742", "#7d4a26"], dust: "#b27742" },
+    { shape: "stave", w: 9, h: 3, pal: ["#24140d", "#c2864d", "#7d4a26"], dust: "#b27742" },
+    { shape: "stave", w: 7, h: 3, pal: ["#24140d", "#9e6434", "#63381c"], dust: "#9e6434" },
+    { shape: "stave", w: 8, h: 3, pal: ["#24140d", "#b27742", "#6e3f20"], dust: "#b27742" },
+    { shape: "hoop", w: 9, h: 2, pal: ["#1b1822", "#6e6e7a", "#9c9da8"], dust: "#8c8d98" },
+    { shape: "hoop", w: 8, h: 2, pal: ["#1b1822", "#5c5b66", "#8c8d98"], dust: "#8c8d98" },
+    { shape: "chip", w: 5, h: 3, pal: ["#24140d", "#c99254", "#8a562e"], dust: "#c99254" },
+  ],
+  crate: [
+    { shape: "plank", w: 10, h: 3, pal: ["#24140d", "#b8824d", "#8b5830"], dust: "#b8824d" },
+    { shape: "plank", w: 9, h: 3, pal: ["#24140d", "#c48f58", "#7d4d28"], dust: "#b8824d" },
+    { shape: "plank", w: 8, h: 3, pal: ["#24140d", "#a6703d", "#623a1e"], dust: "#a6703d" },
+    { shape: "plank", w: 10, h: 3, pal: ["#24140d", "#b8824d", "#744724"], dust: "#b8824d" },
+    { shape: "bracket", w: 5, h: 5, pal: ["#1b1822", "#787a86", "#a8aab8"], dust: "#8d909e" },
+    { shape: "bracket", w: 5, h: 5, pal: ["#1b1822", "#686a76", "#989aa8"], dust: "#8d909e" },
+    { shape: "chip", w: 6, h: 3, pal: ["#24140d", "#c8965c", "#704222"], dust: "#c8965c" },
+  ],
+  chest: [
+    { shape: "lid", w: 14, h: 6, pal: ["#24140d", "#8a542c", "#e6b347", "#fff09a"], dust: "#ffd754" },
+    { shape: "clasp", w: 6, h: 4, pal: ["#24140d", "#e6b347", "#fff4b0"], dust: "#ffd754" },
+    { shape: "clasp", w: 5, h: 4, pal: ["#24140d", "#d49c36", "#fff09a"], dust: "#ffd754" },
+    { shape: "plank", w: 9, h: 3, pal: ["#24140d", "#7a4c28", "#4d2c15"], dust: "#9e683a" },
+    { shape: "plank", w: 8, h: 3, pal: ["#24140d", "#8a5630", "#543018"], dust: "#9e683a" },
+    { shape: "plank", w: 8, h: 3, pal: ["#24140d", "#6e4222", "#472712"], dust: "#9e683a" },
+    { shape: "bracket", w: 5, h: 5, pal: ["#1b1822", "#7d7f8c", "#c6c8d4"], dust: "#b0b2c0" },
+  ],
+};
+
+export function spawnPropDebris(kind, x, z, dir = 1) {
+  const shards = PROP_SHARDS[kind];
+  if (!shards) return;
+  for (let i = 0; i < shards.length; i++) {
+    if (game.debris.length >= MAX_DEBRIS) {
+      const oldIdx = game.debris.findIndex((d) => d.procedural);
+      if (oldIdx >= 0) game.debris.splice(oldIdx, 1);
+    }
+    const s = shards[i];
+    const spread = ((i / Math.max(1, shards.length - 1)) - 0.5) * 2;
+    const kick = s.shape === "lid" ? 0.55 : 1;
+    const life = 3.2 + Math.random() * 1.1;
+    game.debris.push({
+      procedural: true,
+      shape: s.shape,
+      w: s.w,
+      hSize: s.h,
+      pal: s.pal,
+      x: x + (Math.random() - 0.5) * 10,
+      z: z + (Math.random() - 0.5) * 6,
+      h: (s.shape === "lid" ? 14 : 6) + Math.random() * 10,
+      vx: (dir * (38 + Math.random() * 34) + spread * 62) * kick,
+      vz: (Math.random() - 0.5) * 34,
+      vh: -(118 + Math.random() * 78) * (s.shape === "lid" ? 1.18 : 1),
+      spin: (dir >= 0 ? 1 : -1) * (10 + Math.random() * 11) * (i % 2 === 0 ? 1 : -1),
+      angle: Math.random() * 8,
+      bounces: 0,
+      color: s.dust,
+      life,
+      maxLife: life,
+    });
+  }
+}
+
 export function spawnSlash(owner, kind, life = 0.18) {
   const sl = { owner, facing: owner.facing, kind, x: owner.x, z: owner.z, h: owner.h, life, maxLife: life };
   game.slashes.push(sl);
@@ -128,6 +210,35 @@ export function updateFx(dt) {
     pt.h -= pt.vh * dt;
     if (pt.h < 0) { pt.h = 0; pt.vh = -pt.vh * 0.35; pt.vx *= 0.7; }
     if (pt.life <= 0) game.particles.splice(i, 1);
+  }
+  for (let i = game.debris.length - 1; i >= 0; i--) {
+    const db = game.debris[i];
+    db.life -= dt;
+    if (db.h > 0 || db.vh < 0 || Math.abs(db.vx) > 2) {
+      db.x += db.vx * dt;
+      db.z += db.vz * dt;
+      db.vh += 560 * dt;
+      db.h -= db.vh * dt;
+      db.angle += db.spin * dt;
+      if (db.h <= 0) {
+        db.h = 0;
+        const maxBounces = db.procedural ? 2 : 3;
+        if (db.vh > 75 && db.bounces < maxBounces) {
+          db.vh = -db.vh * (db.procedural ? 0.38 : 0.44);
+          db.vx *= 0.62;
+          db.vz *= 0.55;
+          db.spin *= 0.68;
+          db.bounces += 1;
+          burstParticles(db.x, db.z, 3, db.procedural ? 2 : 6, db.color, db.procedural ? 52 : 75, 220);
+        } else {
+          db.vh = 0;
+          db.vx *= Math.pow(0.02, dt);
+          db.vz *= Math.pow(0.02, dt);
+          db.spin = 0;
+        }
+      }
+    }
+    if (db.life <= 0) game.debris.splice(i, 1);
   }
   for (let i = game.popups.length - 1; i >= 0; i--) {
     const pp = game.popups[i];

@@ -14,8 +14,20 @@ export const ENEMIES = {
     name: "冰铠猎手", hp: 190, atk: 32, speed: 66, rangeX: 62, rangeZ: 22, aiCd: [0.5, 0.5], bars: 1, maxStagger: 0,
     elite: { name: "【精英】永冻枪卫", hp: 310, atk: 42, speed: 76, bars: 2, maxStagger: 150 },
   },
-  boss: { ...BOSS, name: "暗影牛头巨兽 · 巴尔萨泽", hp: 1200, atk: 48, speed: 58, rangeX: 74, rangeZ: 28, aiCd: [0.9], bars: 5, maxStagger: 320, leapTarget: null },
-  frost_boss: { ...BOSS, name: "永冻霜骸领主 · 弗罗斯特", hp: 1550, atk: 54, speed: 66, rangeX: 82, rangeZ: 28, aiCd: [0.85], bars: 6, maxStagger: 380, frostTargets: null },
+  boss: {
+    ...BOSS, name: "暗影牛头巨兽 · 巴尔萨泽", hp: 1200, atk: 48, speed: 58, rangeX: 74, rangeZ: 28, aiCd: [0.9], bars: 5, maxStagger: 320, leapTarget: null,
+    parts: [
+      { id: "horn", name: "魔角", callout: "魔角折断", sub: "冲撞速度降低", debris: "debris_horn", ox: 18, oy: 92, color: "#ff7836" },
+      { id: "pauldron", name: "铁肩甲", callout: "重甲碎裂", sub: "防御崩解 · 受伤加深", debris: "debris_pauldron", ox: -18, oy: 74, color: "#ffd347" },
+    ],
+  },
+  frost_boss: {
+    ...BOSS, name: "永冻霜骸领主 · 弗罗斯特", hp: 1550, atk: 54, speed: 66, rangeX: 82, rangeZ: 28, aiCd: [0.85], bars: 6, maxStagger: 380, frostTargets: null,
+    parts: [
+      { id: "crown", name: "冰冠", callout: "冰冠崩碎", sub: "永冻冰阵削弱", debris: "debris_crown", ox: 0, oy: 98, color: "#7ee8ff" },
+      { id: "pauldron", name: "霜甲", callout: "霜甲碎裂", sub: "防御崩解 · 受伤加深", debris: "debris_pauldron", ox: -18, oy: 76, color: "#a8ecff" },
+    ],
+  },
 };
 
 export const isBoss = (e) => !!ENEMIES[e.type].boss;

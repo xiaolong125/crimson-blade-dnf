@@ -6,7 +6,7 @@ import { RARITY } from "./data/items.js";
 import { ROOMS } from "./data/rooms.js";
 import { ruled } from "./dm-events.js";
 import { foeDefeated, note, onHeroDeath, summonDm } from "./dungeon-master.js";
-import { addPopup, addShake, burstParticles, registerCombo, spawnImpact, spawnPickup } from "./fx.js";
+import { addPopup, addShake, burstParticles, registerCombo, spawnDebris, spawnImpact, spawnPickup, spawnPropDebris } from "./fx.js";
 import { classEpicWeapon, rollLoot } from "./loot.js";
 import { dropSouls } from "./progress.js";
 import { writeSave } from "./save.js";
@@ -22,6 +22,7 @@ export function bonusMul(e, backAttack, opts) {
   else if (!opts.ally && ruled(game.progress, "sharp")) mul += 0.5;
   if (e.stoneT > 0) mul *= 0.6;
   if (e.staggeredT > 0) mul *= 1.3;
+  if (e.brokenParts?.includes("pauldron")) mul *= 1.15;
   return mul;
 }
 
@@ -69,11 +70,28 @@ export function strikeEnemy(e, opts, dir) {
       e.superArmor = false;
       e.telegraph = null;
       e.vx = 0; e.vz = 0;
-      sfx.slam();
-      addShake(8.5);
-      game.hitStop = Math.max(game.hitStop, 0.09);
-      if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.26; game.timeScale = 0.42; }
-      addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害 +30%", "#ffd347", 1.32);
+      const nextPart = isBoss(e) && e.parts?.find((p) => !e.brokenParts?.includes(p.id));
+      if (nextPart) {
+        (e.brokenParts ??= []).push(nextPart.id);
+        sfx.partBreak(e.type === "frost_boss");
+        spawnDebris(e.type, nextPart.debris, e.x + e.facing * nextPart.ox, e.z, nextPart.oy, dir, nextPart.color);
+        game.partBreak = { title: `${nextPart.callout}!!`, sub: nextPart.sub, color: nextPart.color, timer: 1.75, dur: 1.75 };
+        game.screenFlash = Math.max(game.screenFlash, 0.28);
+        game.hitStop = Math.max(game.hitStop, 0.12);
+        if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.38; game.timeScale = 0.32; }
+        game.score += 1500;
+        hero.stamina = Math.min(hero.maxStamina, hero.stamina + 18);
+        hero.mp = Math.min(hero.maxMp, hero.mp + 15);
+        addShake(10.5);
+        addPopup(e.x, e.z - e.h - 94, `部位破坏 · ${nextPart.callout}!`, nextPart.color, 1.38);
+        burstParticles(e.x + e.facing * nextPart.ox, e.z, nextPart.oy, 28, nextPart.color, 165, 240);
+      } else {
+        sfx.slam();
+        addShake(8.5);
+        game.hitStop = Math.max(game.hitStop, 0.09);
+        if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.26; game.timeScale = 0.42; }
+        addPopup(e.x, e.z - e.h - 82, "失衡破防!! 伤害 +30%", "#ffd347", 1.32);
+      }
       burstParticles(e.x, e.z, 34, 24, "#ffd347", 145, 200);
     }
   }
@@ -151,11 +169,12 @@ function hitProps(hitIds, inRange, opts = null) {
       p.hp -= 1;
       p.flash = 0.12;
       p.shakeT = 0.14;
-      sfx.breakProp();
+      sfx.breakProp(p.kind);
       burstParticles(p.x, p.z, 12, 12, "#c68b4a", 110);
       if (p.hp <= 0) {
         p.alive = false;
         addShake(3);
+        spawnPropDebris(p.kind, p.x, p.z, game.hero?.facing || 1);
         const [orbs, value] = p.kind === "chest" ? [6, 30] : [2, 5];
         for (let i = 0; i < orbs; i++) spawnPickup("soul", p.x, p.z, Math.round(value * soulMul()));
         // The only potions outside the flasks: healing is meant to be a limited resource
@@ -300,7 +319,7 @@ function perfectDodge(hero) {
   hero.critNext = 2.5;
   // Never cut short a longer slow-motion that is already running (boss KO)
   if (game.slowMoTimer <= 0) { game.slowMoTimer = 0.35; game.timeScale = 0.35; }
-  sfx.launch();
+  sfx.perfectDodge();
   addPopup(hero.x, hero.z - 62, "完美闪避!", "#8fe4ff", 1.15);
   burstParticles(hero.x, hero.z, 26, 18, "#8fe4ff", 120, 0);
 }

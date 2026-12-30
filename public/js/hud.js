@@ -102,6 +102,12 @@ function renderPoise(target, x, y, w) {
 // Status tags right below the target's bars
 function renderBadges(target, x, y) {
   const badges = [];
+  if (isBoss(target) && target.parts?.length) {
+    for (const part of target.parts) {
+      const broken = target.brokenParts?.includes(part.id);
+      badges.push([broken ? `${part.name}·破` : part.name, broken ? "#8b819e" : part.color]);
+    }
+  }
   if (target.staggeredT > 0) badges.push([`破防 ${target.staggeredT.toFixed(1)} 秒`, "#ffd347"]);
   if (target.enraged) badges.push(["狂暴", "#ff4757"]);
   if (target.status?.freeze > 0) badges.push([`冻结 ${target.status.freeze.toFixed(1)} 秒`, "#8cf0ff"]);
@@ -483,76 +489,279 @@ export function renderHUD() {
 
 const STAT_LABELS = [["攻", "atk"], ["速", "spd"], ["距", "rng"]];
 
+function makeTitleGlow(r, g, b) {
+  const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  gr.addColorStop(0, `rgba(${r}, ${g}, ${b}, 1)`);
+  gr.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, 0.36)`);
+  gr.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+  return gr;
+}
+const TITLE_GLOWS = {
+  swordsman: makeTitleGlow(255, 56, 84),
+  striker: makeTitleGlow(74, 178, 255),
+  ranger: makeTitleGlow(255, 86, 168),
+  mage: makeTitleGlow(188, 108, 255),
+  gold: makeTitleGlow(255, 206, 78),
+};
+
+function drawRadialBloom(grad, x, y, rx, ry, alpha) {
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  ctx.translate(x, y);
+  ctx.scale(rx, ry);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = grad;
+  ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
+// Deterministic per-class animated elemental backdrop clipped inside each title hero card
+function renderCardAura(card, cardY, i, selected) {
+  const t = game.time;
+  const cx = card.x + card.w / 2;
+  const feetY = cardY + 69;
+  const amp = selected ? 1 : 0.28;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(card.x + 1, cardY + 1, card.w - 2, card.h - 2);
+  ctx.clip();
+
+  // Radial elemental bloom behind portrait
+  const glow = TITLE_GLOWS[card.id] || TITLE_GLOWS.gold;
+  const pulse = 0.86 + 0.14 * Math.sin(t * 4.2 + i * 1.4);
+  drawRadialBloom(glow, cx, cardY + 48, selected ? 58 : 42, selected ? 46 : 34, (selected ? 0.34 : 0.12) * pulse);
+
+  ctx.globalCompositeOperation = "lighter";
+  if (card.id === "swordsman") {
+    // Rising crimson blood-flame tongues + rising scarlet embers
+    const cols = ["#a81430", "#ff2e4c", "#ff8c38", "#ffd347"];
+    const tongues = selected ? 7 : 3;
+    for (let k = 0; k < tongues; k++) {
+      const fx = card.x + 14 + (k * (card.w - 28)) / Math.max(1, tongues - 1);
+      const fh = (selected ? 22 : 12) + Math.sin(t * 9.5 + k * 2.1) * 7;
+      for (let y = 0; y < fh; y += 2) {
+        const p = y / fh;
+        const w = Math.max(1, Math.round((selected ? 7 : 4) * (1 - p * 0.82)));
+        const sway = Math.round(Math.sin(t * 7 + y * 0.3 + k) * p * 2.4);
+        ctx.fillStyle = cols[Math.min(3, Math.floor(p * 3.2))];
+        ctx.globalAlpha = (1 - p) * 0.36 * amp;
+        ctx.fillRect(Math.round(fx + sway - w / 2), Math.round(feetY - 2 - y), w, 2);
+      }
+    }
+    for (let k = 0; k < (selected ? 9 : 3); k++) {
+      const p = (t * (0.38 + (k % 3) * 0.14) + k * 0.19) % 1;
+      const ex = card.x + 12 + ((k * 37) % (card.w - 24)) + Math.sin(t * 3 + k * 2) * 4;
+      const ey = cardY + 74 - p * 64;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.78 * amp;
+      ctx.fillStyle = k % 3 === 0 ? "#ffd347" : "#ff5263";
+      ctx.fillRect(Math.round(ex), Math.round(ey), k % 4 === 0 ? 2 : 1, k % 4 === 0 ? 2 : 1);
+    }
+  } else if (card.id === "striker") {
+    // Jagged diagonal crackling lightning bolts (vivid on selected card, subtle sparks when idle)
+    const stepT = Math.floor(t * 10);
+    if (selected) {
+      for (let a = 0; a < 2; a++) {
+        const flash = Math.sin(t * 15 + a * 2.7);
+        if (flash < -0.3) continue;
+        const pts = [];
+        let ax = card.x + 10;
+        let ay = cardY + 26 + a * 24 + ((stepT * 7 + a * 13) % 9) - 4;
+        pts.push([ax, ay]);
+        for (let seg = 1; seg <= 6; seg++) {
+          ax = Math.round(card.x + 10 + (seg * (card.w - 20)) / 6);
+          ay = Math.max(cardY + 14, Math.min(cardY + 68, ay + ((((stepT * 3 + seg * 7 + a * 11) * 19) % 19) - 9)));
+          pts.push([ax, ay]);
+        }
+        const alpha = 0.45 + 0.35 * Math.max(0, flash);
+        ctx.lineJoin = "miter";
+        ctx.strokeStyle = "#4aa3ff";
+        ctx.lineWidth = 2.6;
+        ctx.globalAlpha = alpha * 0.55;
+        ctx.beginPath();
+        pts.forEach(([px, py], idx) => (idx ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+        ctx.stroke();
+        ctx.strokeStyle = "#e8fcff";
+        ctx.lineWidth = 1.0;
+        ctx.globalAlpha = alpha;
+        ctx.stroke();
+      }
+    }
+    for (let k = 0; k < (selected ? 10 : 3); k++) {
+      const p = (t * (0.55 + (k % 3) * 0.16) + k * 0.23) % 1;
+      const sx = cx + Math.cos(t * 5 + k * 1.3) * (16 + (k % 4) * 8);
+      const sy = cardY + 68 - p * 54;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.85 * amp;
+      ctx.fillStyle = k % 2 === 0 ? "#d8f8ff" : "#4aa3ff";
+      ctx.fillRect(Math.round(sx), Math.round(sy), 2, 1);
+    }
+  } else if (card.id === "ranger") {
+    // Diagonal rose-gold bullet tracer streaks + subtle target crosshair
+    if (selected) {
+      ctx.globalAlpha = 0.24 + 0.08 * Math.sin(t * 4);
+      ctx.strokeStyle = "#ff4fa8";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(cx, cardY + 44, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#ffd347";
+      ctx.fillRect(cx - 28, cardY + 44, 6, 1);
+      ctx.fillRect(cx + 22, cardY + 44, 6, 1);
+      ctx.fillRect(cx, cardY + 16, 1, 6);
+    }
+    for (let k = 0; k < (selected ? 5 : 2); k++) {
+      const p = (t * (1.25 + k * 0.18) + k * 0.31) % 1;
+      const bx = card.x - 16 + p * (card.w + 38);
+      const by = cardY + 20 + k * 11 + Math.sin(k * 2.3) * 4;
+      const len = selected ? 20 : 12;
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.65 * amp;
+      ctx.fillStyle = k % 2 === 0 ? "#ff4fa8" : "#ffd347";
+      ctx.fillRect(Math.round(bx - len), Math.round(by), len, 1);
+      ctx.fillStyle = "#fff5d6";
+      ctx.fillRect(Math.round(bx - 3), Math.round(by), 4, 1);
+    }
+  } else if (card.id === "mage") {
+    // Orbiting pixel star-runes & diamond stardust halos
+    const count = selected ? 7 : 3;
+    for (let k = 0; k < count; k++) {
+      const ang = t * (1.35 + (k % 2) * 0.4) + (k * Math.PI * 2) / count;
+      const rx = 24 + (k % 3) * 9;
+      const ry = 10 + (k % 2) * 5;
+      const sx = Math.round(cx + Math.cos(ang) * rx);
+      const sy = Math.round(cardY + 42 + Math.sin(ang) * ry + Math.sin(t * 2 + k) * 3);
+      const tw = 0.55 + 0.45 * Math.sin(t * 6 + k * 1.9);
+      ctx.globalAlpha = tw * 0.85 * amp;
+      ctx.fillStyle = k % 3 === 0 ? "#8cf0ff" : k % 3 === 1 ? "#d680ff" : "#fff5ff";
+      ctx.fillRect(sx, sy, 1, 1);
+      if (selected && tw > 0.65) {
+        ctx.globalAlpha = tw * 0.45;
+        ctx.fillRect(sx - 1, sy, 3, 1);
+        ctx.fillRect(sx, sy - 1, 1, 3);
+      }
+    }
+  }
+
+  // Elemental floor rune ring beneath the hero's boots on selected card
+  if (selected) {
+    ctx.globalAlpha = 0.34 + 0.14 * Math.sin(t * 5.2);
+    ctx.strokeStyle = CLASSES[card.id]?.accent || "#ffd347";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.ellipse(cx, feetY - 1, 25 + Math.sin(t * 3.5) * 1.5, 6.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function renderHeroCard(card, i) {
   const cls = CLASSES[card.id];
   const selected = card.id === currentClassId();
   const saved = charProgress(card.id);
   const hasSaved = hasCharProgress(card.id);
+  const cardY = card.y - (selected ? 2 : 0);
   const cx = card.x + card.w / 2;
 
-  ctx.fillStyle = selected ? (cls.accentBg || "rgba(42, 20, 32, 0.94)") : "rgba(15, 12, 24, 0.92)";
-  ctx.fillRect(card.x, card.y, card.w, card.h);
+  ctx.fillStyle = selected ? (cls.accentBg || "rgba(42, 20, 32, 0.90)") : "rgba(13, 10, 22, 0.82)";
+  ctx.fillRect(card.x, cardY, card.w, card.h);
+
+  renderCardAura(card, cardY, i, selected);
+
   ctx.strokeStyle = selected ? "#ffd347" : "#443a5c";
   ctx.lineWidth = selected ? 1.2 : 0.6;
-  ctx.strokeRect(card.x + 0.4, card.y + 0.4, card.w - 0.8, card.h - 0.8);
+  ctx.strokeRect(card.x + 0.4, cardY + 0.4, card.w - 0.8, card.h - 0.8);
   ctx.lineWidth = 0.6;
 
   if (selected) {
+    const barW = card.w - 4;
     ctx.fillStyle = cls.accent || "#e03c48";
-    ctx.fillRect(card.x + 2, card.y + 2, card.w - 4, 2.5);
+    ctx.fillRect(card.x + 2, cardY + 2, barW, 2.5);
+    // Sweeping highlight gleam across top accent bar
+    const glintX = card.x + 2 + Math.round(((game.time * 68) % (barW + 24)) - 18);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(card.x + 2, cardY + 2, barW, 2.5); ctx.clip();
+    ctx.fillStyle = "#fff5d0";
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(glintX, cardY + 2, 16, 2.5);
+    ctx.restore();
+    // Crisp golden L-corner ticks
+    ctx.fillStyle = "#ffd347";
+    ctx.fillRect(card.x, cardY, 5, 1.5); ctx.fillRect(card.x, cardY, 1.5, 5);
+    ctx.fillRect(card.x + card.w - 5, cardY, 5, 1.5); ctx.fillRect(card.x + card.w - 1.5, cardY, 1.5, 5);
+    ctx.fillRect(card.x, cardY + card.h - 1.5, 5, 1.5); ctx.fillRect(card.x, cardY + card.h - 5, 1.5, 5);
+    ctx.fillRect(card.x + card.w - 5, cardY + card.h - 1.5, 5, 1.5); ctx.fillRect(card.x + card.w - 1.5, cardY + card.h - 5, 1.5, 5);
   }
 
   // Slot key [1]..[4] + saved level badge
   ctx.textAlign = "left";
   ctx.fillStyle = selected ? "#ffd347" : "#8a80a3";
   ctx.font = uiFont(TEXT.small, true);
-  ctx.fillText(`[${i + 1}]`, card.x + 6, card.y + 14);
+  ctx.fillText(`[${i + 1}]`, card.x + 6, cardY + 14);
   if (hasSaved && saved) {
     ctx.textAlign = "right";
     ctx.fillStyle = "#9fe8ff";
-    ctx.fillText(`等级 ${level(saved)}`, card.x + card.w - 6, card.y + 14);
+    ctx.fillText(`等级 ${level(saved)}`, card.x + card.w - 6, cardY + 14);
   } else if (selected) {
     ctx.textAlign = "right";
     ctx.fillStyle = "#ffd347";
     ctx.font = uiFont(TEXT.small, true);
-    ctx.fillText("已选择", card.x + card.w - 6, card.y + 14);
+    ctx.fillText("已选择", card.x + card.w - 6, cardY + 14);
   }
 
-  // Ground shadow + animated Hi-bit sprite preview
+  // Ground shadow + animated Hi-bit sprite preview (with subtle elemental rim glow on selected hero)
   ctx.fillStyle = "rgba(0, 0, 0, 0.48)";
   ctx.beginPath();
-  ctx.ellipse(cx, card.y + 68, 19, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cardY + 68, selected ? 20 : 18, 5, 0, 0, Math.PI * 2);
   ctx.fill();
-  const frame = Math.floor(game.time * 4) % 2 === 0 ? "idle0" : "idle1";
+  const seq = [0, 0, 1, 2, 3, 3, 4, 5];
+  const frame = "idle" + seq[Math.floor(game.time * 3.8 + i) % seq.length];
   const sp = IMG[cls.sprites][frame];
-  const feetY = card.y + 69;
-  const sc = Math.min(1, 56 / Math.max(1, sp.h), 90 / Math.max(1, sp.w));
+  const feetY = cardY + 69;
+  const sc = Math.min(1, 56 / Math.max(1, sp.h), 90 / Math.max(1, sp.w)) * (selected ? 1.04 : 0.98);
   const dw = Math.round(sp.w * sc);
   const dh = Math.round(sp.h * sc);
-  ctx.drawImage(sp.img, Math.round(cx - sp.ax * sc), Math.round(feetY - sp.ay * sc), dw, dh);
+  const dx = Math.round(cx - sp.ax * sc);
+  const dy = Math.round(feetY - sp.ay * sc);
+  ctx.drawImage(sp.img, dx, dy, dw, dh);
+  if (selected) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.16 + 0.06 * Math.sin(game.time * 5.2);
+    const rimSrc = card.id === "striker" ? sp.coldTint
+      : card.id === "mage" ? sp.violetTint
+      : card.id === "swordsman" ? sp.gold
+      : sp.gold;
+    const pad = rimSrc === sp.gold ? 1 : 0;
+    ctx.drawImage(rimSrc, dx - pad, dy - pad, dw + pad * 2, dh + pad * 2);
+    ctx.restore();
+  }
 
   // Name & role
   ctx.textAlign = "center";
   ctx.fillStyle = selected ? "#ffd347" : "#f0e8fc";
   ctx.font = uiFont(TEXT.large, true);
-  ctx.fillText(cls.name, cx, card.y + 85);
+  ctx.fillText(cls.name, cx, cardY + 85);
   ctx.fillStyle = cls.accent || "#ff8590";
   ctx.font = uiFont(TEXT.tiny, true);
-  ctx.fillText(cls.role || "", cx, card.y + 95.5);
+  ctx.fillText(cls.role || "", cx, cardY + 95.5);
 
   // Stat bars (攻 / 速 / 距)
   const stats = cls.stats || { atk: 4, spd: 4, rng: 4 };
   ctx.textAlign = "left";
   for (let s = 0; s < STAT_LABELS.length; s++) {
     const [lbl, key] = STAT_LABELS[s];
-    const sy = card.y + 103 + s * 9.5;
+    const sy = cardY + 103 + s * 9.5;
     ctx.fillStyle = "#b7adc9";
     ctx.font = uiFont(TEXT.tiny);
     ctx.fillText(lbl, card.x + 8, sy + 5.8);
     ctx.fillStyle = "#261f36";
     ctx.fillRect(card.x + 22, sy + 1, 80, 4.5);
+    const fillW = Math.round(80 * (Math.min(5, stats[key]) / 5));
     ctx.fillStyle = selected ? (cls.accent || "#e03c48") : "#6a5d8a";
-    ctx.fillRect(card.x + 22, sy + 1, Math.round(80 * (Math.min(5, stats[key]) / 5)), 4.5);
+    ctx.fillRect(card.x + 22, sy + 1, fillW, 4.5);
+    if (selected && fillW > 2) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      ctx.fillRect(card.x + 22, sy + 1, fillW, 1.5);
+    }
   }
 
   // Bottom progress summary: collection + best area ranks
@@ -564,37 +773,74 @@ function renderHeroCard(card, i) {
     const r2 = saved.records?.area2?.bestRank;
     const rankTag = r2 ? `一：${r1 || "-"} 二：${r2}` : r1 ? `一区 ${r1}` : `魂 ${saved.souls}`;
     ctx.fillStyle = r2 ? "#ffd347" : "#9fe8ff";
-    ctx.fillText(`图鉴 ${col.count}/${col.total} · ${rankTag}`, cx, card.y + 143);
+    ctx.fillText(`图鉴 ${col.count}/${col.total} · ${rankTag}`, cx, cardY + 143);
   } else {
     ctx.fillStyle = "#8f85a6";
-    ctx.fillText("未启程 · 按 Enter 开始", cx, card.y + 143);
+    ctx.fillText("未启程 · 按 Enter 开始", cx, cardY + 143);
   }
 }
 
 function renderTitle() {
-  const selectedCls = CLASSES[currentClassId()];
+  const selectedId = currentClassId();
+  const selectedCls = CLASSES[selectedId];
   const p = game.progress;
+  const t = game.time;
 
-  ctx.fillStyle = "rgba(7, 5, 13, 0.78)";
+  // Translucent twilight wash so the live camp bonfire, wall torches & gothic shafts shine behind the cards
+  ctx.fillStyle = "rgba(7, 5, 13, 0.44)";
   ctx.fillRect(0, 0, W, H);
+  // Darker top crest band & bottom action dock for crisp text contrast
+  ctx.fillStyle = "rgba(7, 5, 13, 0.58)";
+  ctx.fillRect(0, 0, W, 37);
+  ctx.fillRect(0, 195, W, H - 195);
+
+  // Ambient class-colored spotlight pulsing behind the active hero card
+  const activeCard = TITLE_LAYOUT.cards.find((c) => c.id === selectedId);
+  if (activeCard) {
+    drawRadialBloom(
+      TITLE_GLOWS[selectedId] || TITLE_GLOWS.gold,
+      activeCard.x + activeCard.w / 2,
+      activeCard.y + activeCard.h * 0.45,
+      115, 92,
+      0.22 + 0.06 * Math.sin(t * 3.4),
+    );
+  }
+
+  // Deterministic rising bonfire embers + selected-class elemental motes across the title backdrop
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 22; i++) {
+    const phase = (t * (0.09 + (i % 5) * 0.025) + i * 0.137) % 1;
+    const x = ((i * 53 + Math.sin(t * 1.1 + i * 1.9) * 14 + t * (i % 2 ? 4 : -3)) % W + W) % W;
+    const y = H - phase * (H + 10);
+    const sz = i % 4 === 0 ? 2 : 1;
+    ctx.globalAlpha = Math.sin(phase * Math.PI) * (i % 3 === 0 ? 0.65 : 0.42);
+    ctx.fillStyle = i % 3 === 0 ? (selectedCls.accent || "#ff8c38") : (phase < 0.4 ? "#ffd27a" : "#ff7a2c");
+    ctx.fillRect(Math.round(x), Math.round(y), sz, sz);
+  }
+  ctx.restore();
+
+  // Golden glow behind the main title crest
+  drawRadialBloom(TITLE_GLOWS.gold, W / 2, 24, 148, 22, 0.16 + 0.04 * Math.sin(t * 2.8));
+
   ctx.textAlign = "center";
   ctx.fillStyle = "#d95b6a";
   ctx.font = uiFont(TEXT.small, true);
-  ctx.fillText("像素动作 · 四大职业", W / 2, 14);
+  ctx.fillText("✦ 像素动作 · 四大职业 ✦", W / 2, 13.5);
 
   ctx.font = uiFont(TEXT.title, true);
-  ctx.fillStyle = "#180a10";
-  ctx.fillText("暗影地下城 · 抉择你的宿命", W / 2 + 0.8, 32.8);
+  ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(12, 4, 14, 0.94)";
+  ctx.strokeText("暗影地下城 · 抉择你的宿命", W / 2, 31.5);
   ctx.fillStyle = "#ffd347";
-  ctx.fillText("暗影地下城 · 抉择你的宿命", W / 2, 32);
+  ctx.fillText("暗影地下城 · 抉择你的宿命", W / 2, 31.5);
 
   TITLE_LAYOUT.cards.forEach(renderHeroCard);
 
-  // Selected class mechanic highlight
+  // Selected class mechanic highlight pill
   ctx.textAlign = "center";
   ctx.fillStyle = selectedCls.accent || "#ffd347";
   ctx.font = uiFont(TEXT.small, true);
-  ctx.fillText(`✦ ${selectedCls.name}：${selectedCls.tip || selectedCls.role}`, W / 2, 206);
+  ctx.fillText(`✦ ${selectedCls.name}：${selectedCls.tip || selectedCls.role}`, W / 2, 207);
 
   // Left Pill: Loot-Unlock Adventure vs Free Practice Mode
   const mb = TITLE_LAYOUT.modeBtn;
@@ -608,22 +854,41 @@ function renderTitle() {
   ctx.font = uiFont(TEXT.small, true);
   ctx.fillText(isLoot ? "⚔ 刷宝冒险（Tab 切换）" : "🎯 全装练习（Tab 切换）", mb.x + mb.w / 2, mb.y + 13.8);
 
-  // Center CTA: Start / Continue
+  // Center CTA: Start / Continue with periodic sweeping specular gleam
   const btn = TITLE_LAYOUT.startBtn;
-  const pulse = 0.86 + 0.14 * Math.sin(game.time * 5.2);
+  const pulse = 0.90 + 0.10 * Math.sin(t * 5.2);
+  ctx.save();
   ctx.globalAlpha = pulse;
   ctx.fillStyle = selectedCls.accent || "#d93644";
   ctx.fillRect(btn.x, btn.y, btn.w, btn.h);
+  // Subtle top bevel & diagonal shine sweep
+  ctx.beginPath(); ctx.rect(btn.x, btn.y, btn.w, btn.h); ctx.clip();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.18)";
+  ctx.fillRect(btn.x, btn.y, btn.w, 3);
+  const sweep = (t * 0.42) % 1;
+  if (sweep < 0.36) {
+    const sx = btn.x - 30 + (sweep / 0.36) * (btn.w + 60);
+    ctx.fillStyle = "rgba(255, 250, 224, 0.32)";
+    ctx.beginPath();
+    ctx.moveTo(sx, btn.y);
+    ctx.lineTo(sx + 16, btn.y);
+    ctx.lineTo(sx + 4, btn.y + btn.h);
+    ctx.lineTo(sx - 12, btn.y + btn.h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
   ctx.lineWidth = 0.9;
   ctx.strokeStyle = "#ffd347";
   ctx.strokeRect(btn.x + 0.4, btn.y + 0.4, btn.w - 0.8, btn.h - 0.8);
-  ctx.fillStyle = "#fff";
   ctx.font = uiFont(TEXT.large, true);
   const cta = hasProgress()
     ? `继续「${selectedCls.name}」（Enter）`
     : `以「${selectedCls.name}」启程（Enter）`;
+  ctx.lineWidth = 2.0; ctx.lineJoin = "round"; ctx.strokeStyle = "rgba(10, 6, 18, 0.82)";
+  ctx.strokeText(cta, btn.x + btn.w / 2, btn.y + 16.5);
+  ctx.fillStyle = "#fff";
   ctx.fillText(cta, btn.x + btn.w / 2, btn.y + 16.5);
-  ctx.globalAlpha = 1;
 
   // Right Pill: Abyss NG+ Mode (unlocked after clearing Area 2)
   const ab = TITLE_LAYOUT.abyssBtn;
@@ -638,7 +903,7 @@ function renderTitle() {
   ctx.font = uiFont(TEXT.small, true);
   ctx.fillText(canAbyss ? (abyssOn ? "🔥 深渊试炼：开启" : "深渊试炼：关闭") : "🔒 通关二区解锁深渊", ab.x + ab.w / 2, ab.y + 13.8);
 
-  ctx.fillStyle = "#968cab";
+  ctx.fillStyle = "#a89ec0";
   ctx.font = uiFont(TEXT.tiny);
   ctx.fillText("← → 或 1-4 选职业 · Tab 切换刷宝与练习 · 游戏内按 Esc 打开暂停与设置", W / 2, 261.5);
   ctx.textAlign = "left";

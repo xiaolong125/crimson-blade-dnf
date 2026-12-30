@@ -9,7 +9,8 @@ const heroSprites = (classId) => CLASSES[classId].sprites;
 const plateOf = (room) => `scene/${room.plate ?? "plate"}`;
 const looksOf = (type) => FOE_LOOKS[type] ?? [type];
 
-export const TITLE_SPRITES = [plateOf(ROOMS[0]), "props", ...Object.keys(CLASSES).flatMap((id) => [`${heroSprites(id)}/idle0`, `${heroSprites(id)}/idle1`])];
+const IDLE_FRAMES = ["idle0", "idle1", "idle2", "idle3", "idle4", "idle5"];
+export const TITLE_SPRITES = [plateOf(ROOMS[0]), "props", ...Object.keys(CLASSES).flatMap((id) => IDLE_FRAMES.map((f) => `${heroSprites(id)}/${f}`))];
 
 function roomSprites(room, waves = [room.waves, ...(room.waveVariants ?? [])].flat()) {
   return [plateOf(room), ...waves.flat().flatMap((foe) => looksOf(foe.type))];
